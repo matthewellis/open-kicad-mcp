@@ -657,7 +657,8 @@ The owner approved working through M1 to M14 without stopping after each one, wi
 - The regions cover the same area. Two holes that meet at a single corner may come back as two holes instead of one, and the rings may start at another corner or come in another order. Fills of 5000 corners or fewer go through the old path unchanged.
 
 ### 2026-12-18: CI on Linux
-- CI runs on Linux only (owner's decision): the unit job covers Python 3.11 to 3.14 on ubuntu-latest, and the KiCad tests and the harness run as two parallel jobs on ubuntu-24.04. macOS is covered by local runs, because the repository is private and macOS runner minutes cost ten times more.
+- CI runs on Linux only (owner's decision): the unit job covers Python 3.11 to 3.14 on ubuntu-latest, and the KiCad tests and the harness run as two parallel jobs on ubuntu-24.04. macOS is covered by local runs.
+- Push and pull-request runs do only `lint` and `unit` (owner's decision). The KiCad tests and the harness take over an hour each, so they run only through `workflow_dispatch`.
 - `OKM_REQUIRE_KICAD=1` fails a skip for a missing KiCad only when the reason names a major in `OKM_TEST_KICADS` (or names none). Tests parametrised over KiCad 9 and 10 skip their KiCad 9 cases in the KiCad 10 CI job, as they do locally.
 - KiCad tests find an install's stock libraries with `share_of` (`SharedSupport` on macOS, `share/kicad` on Linux) instead of the macOS bundle layout. The CI job installs `kicad-symbols`, `kicad-footprints` and `kicad-templates`; the 3D models are left out for their size.
 - The harness's isolation probe counts ECONNREFUSED as denied for its loopback TCP check on Linux only: bubblewrap's private network namespace has its own loopback, so the harness's live listener is refused there. Other checks still treat ECONNREFUSED as reached.

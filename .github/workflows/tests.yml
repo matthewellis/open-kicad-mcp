@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Tests for every push and pull request. See CONTRIBUTING.md, "Continuous integration".
+# Tests. See CONTRIBUTING.md, "Continuous integration".
+# Every push and pull request:
 # - lint:    ruff, pyright and the spec coverage check.
 # - unit:    pytest without KiCad, on Linux, for each supported Python. macOS is covered by
-#            local runs: the repository is private, and macOS runner minutes cost ten times more.
+#            local runs.
+# Only when started by hand (Actions > tests > Run workflow), as they take over an hour:
 # - kicad:   KiCad 10 from the official PPA, as two parallel jobs. "tests" runs the KiCad tests
 #            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
 #            against every scenario, with kicad-cli and a private KiCad as oracles.
@@ -14,6 +16,7 @@ name: tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -80,6 +83,7 @@ jobs:
   kicad:
     # The KiCad tests and the harness need the same install, and run as two parallel jobs.
     name: kicad 10 (${{ matrix.part }})
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:

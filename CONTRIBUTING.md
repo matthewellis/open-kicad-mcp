@@ -19,7 +19,7 @@ uv run ruff check . && uv run ruff format --check . && uv run pyright
 Tests never connect to a KiCad they did not start. Don't change that.
 
 ## Continuous integration
-`.github/workflows/tests.yml` runs on every push and pull request. It has read-only access to the repository, cancels runs that a newer push replaces, and caches uv's downloads by `uv.lock`.
+`.github/workflows/tests.yml` runs `lint` and `unit` on every push and pull request. The two KiCad jobs take over an hour, so they run only when the workflow is started by hand (Actions, tests, Run workflow, or `gh workflow run tests --ref <branch>`); start them before merging a change that touches the KiCad layer or the tools. The workflow has read-only access to the repository, cancels runs that a newer push replaces, and caches uv's downloads by `uv.lock`.
 
 | Job | Runs on | What it does |
 |---|---|---|
@@ -28,7 +28,7 @@ Tests never connect to a KiCad they did not start. Don't change that.
 | `kicad 10 (tests)` | ubuntu-24.04 | installs KiCad 10 and its stock libraries from `ppa:kicad/kicad-10.0-releases`, then runs `pytest -m kicad` under `xvfb-run` |
 | `kicad 10 (harness)` | ubuntu-24.04 | the same install, then the harness for every domain |
 
-CI runs on Linux only. macOS is covered by local runs (the full suite and the harness, as in [docs/development.md](docs/development.md)): the repository is private, and macOS runner minutes cost ten times more. The PPA carries the latest KiCad 10 release, which can be newer than a local install, so tests that depend on a KiCad release check the installed version.
+CI runs on Linux only. macOS is covered by local runs (the full suite and the harness, as in [docs/development.md](docs/development.md)). The PPA carries the latest KiCad 10 release, which can be newer than a local install, so tests that depend on a KiCad release check the installed version.
 
 The harness job uploads the harness's JSON and Markdown reports as the `harness-reports` artifact.
 
