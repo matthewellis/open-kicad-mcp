@@ -2,8 +2,6 @@
 
 Findings and choices made during implementation. `docs/DECISIONS.md` remains binding.
 
-## M0
-
 ### 2026-12-16: MCP 2026-07-28 re-check (OQ-13)
 
 Sources: the specification pages on modelcontextprotocol.io (index, changelog, basic, versioning, discover, both transports, authorization, tools, subscriptions, cancellation) and the installed `mcp` 2.3.0 package. The pages present the revision as current, but none of those read uses the word "final". The caching and schema pages have not been read yet.

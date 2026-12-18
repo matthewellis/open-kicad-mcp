@@ -282,9 +282,9 @@ These add to `README.md`, `../02-behaviours.md` and, for board reads, "see pcb.m
 
 These checking features were not covered by the core tools: ERC/DRC severity settings and the ERC pin-conflict map, exclusions with comments, the full custom-rules language (only two managed rule generators existed), DRC marker injection, a board/footprint file validator with repair, and constraint resolution ("which rule sets this clearance"). Seven tools are added to the `verification` toolset, plus one parameter on `check_clearance`. Harness scenarios check them against this spec and kicad-cli oracles.
 
-| Toolset | New tools | Phase | Tools |
-|---|---|---|---|
-| `verification` | 7 | M11 (`inject_drc_marker`: M12) | `get_check_settings`, `set_check_settings`, `manage_exclusions`, `get_custom_rules`, `set_custom_rules`, `inject_drc_marker`, `validate_pcb_file` |
+| Toolset | New tools | Tools |
+|---|---|---|
+| `verification` | 7 | `get_check_settings`, `set_check_settings`, `manage_exclusions`, `get_custom_rules`, `set_custom_rules`, `inject_drc_marker`, `validate_pcb_file` |
 
 **Owner ruling on open files (DECISIONS.md).** For the new project-file writers below, domain convention 4's `project_open_in_kicad` warning does not apply: when KiCad has the project open, they write nothing and fail with `not_permitted` (`reason: file_open_in_kicad`, `path`, hint "Close the project in KiCad and retry"). There is no override.
 
@@ -305,7 +305,6 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **Errors:** `not_found`; `invalid_argument` (`reason: parse_failed`).
 - **KiCad versions:** File route (`.kicad_pro` `erc.rule_severities`, `erc.pin_map`; `board.design_settings.rule_severities`); 9, 10, 11. The rule list and defaults per version come from the adapter table (A-INV-VER-05), seeded from the rule ids kicad-cli reports. KiCad 11 (unconfirmed) adds DRC severity settings over IPC; not used.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-SCH-SETUP-003, F-PCB-RULE-004
 - **Scenarios:** SC-INV-VER-001
 
@@ -331,7 +330,6 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **Errors:** `invalid_argument` (unknown rule id, with `known_rules`; unknown pin type; `pin_matrix` not 12 × 12 levels, or with `reset_pin_map`; ERC-only field with `kind: drc`; nothing to change); `not_permitted` (`file_open_in_kicad`); `conflict`; `not_found`.
 - **KiCad versions:** File route; 9, 10, 11. A rule id that exists only in 10 (for example the 10.0 DRC checks for track endpoints off via centre or footprint type mismatch) is refused on a 9 project with `unsupported_capability` (`capability: rule:<id>`, `required_version: "10"`).
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-SCH-SETUP-003, F-SCH-ERC-004, F-SCH-ERC-005, F-PCB-RULE-004
 - **Scenarios:** SC-INV-VER-001, SC-INV-VER-002, SC-INV-VER-012
 
@@ -354,7 +352,6 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **Errors:** `invalid_argument` (unknown rule; empty item list; comment too long); `not_found` (`remove`/`update_comment` entry absent is reported per entry, not as an error); `not_permitted` (`file_open_in_kicad`); `conflict`.
 - **KiCad versions:** File route; 9, 10, 11. Entry string formats differ by version and are produced by the adapter; where a version stores no comment, the comment is dropped with a warning. Verify the exact syntax against KiCad-written files early (OQ-60).
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-SCH-ERC-003, F-PCB-DRC-004
 - **Scenarios:** SC-INV-VER-003, SC-INV-VER-004
 
@@ -374,7 +371,6 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **Errors:** `not_found`; `invalid_argument` (neither or both of `board`/`rules_file`; `validate` without `board`); `external_tool_failed` (validate).
 - **KiCad versions:** File route; 9, 10, 11 (A-INV-VER-03). Constraint types the version does not know are reported in `unknown_constraint_types` (for example time-domain `*_delay` constraints on 9). KiCad 11 (unconfirmed) Get/SetCustomDesignRules over IPC is not used.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PCB-RULE-005, F-PCB-RULE-009
 - **Scenarios:** SC-INV-VER-005
 
@@ -410,7 +406,6 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **Errors:** `invalid_argument` (bad name, duplicate name, missing constraints, unknown constraint type, unbalanced condition, `raw` unparseable with `line`/`column`); `plan_blocked` (`rules_file_unparseable` for an existing file KiCad would ignore; `kicad_rejected` when kicad-cli reports a rule error, with messages; `managed_rule` without `include_managed`); `unsupported_capability` (`capability: fmt_drc_delay_constraints`, `required_version: "10"`, for delay constraints on a KiCad 9 board); `not_permitted` (`file_open_in_kicad`); `stale_target`; `conflict`; `not_found` (delete of absent names is reported as `unchanged`, not an error).
 - **KiCad versions:** File route plus kicad-cli validation; 9, 10, 11. KiCad 10 adds time-domain constraints and the graphical rule editor (which reads and writes this same file). KiCad 11 (unconfirmed) IPC custom-rules commands are not used.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PCB-RULE-005, F-PCB-RULE-006, F-PCB-RULE-007, F-PCB-RULE-008, F-PCB-RULE-009, F-PCB-RULE-010, F-PCB-TUNE-008, F-PCB-KEEP-002
 - **Scenarios:** SC-INV-VER-006, SC-INV-VER-007
 
@@ -431,7 +426,6 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **Errors:** `unsupported_capability` (`capability: ipc_inject_drc_error`, `required_version: "10"`); `kicad_unavailable`; `wrong_document`; `not_found` (item); `invalid_argument`.
 - **KiCad versions:** IPC InjectDrcError, KiCad 10 (`ipc_inject_drc_error`). KiCad 9: always `unsupported_capability`. KiCad 11: probed.
 - **Aliases:** none.
-- **Phase:** M12
 - **Covers:** F-PCB-DRC-006
 - **Scenarios:** SC-INV-VER-008
 
@@ -453,7 +447,6 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **KiCad versions:** Pure-Python scan (A-INV-VER-04) for 9, 10, 11 formats; unknown tokens are not errors. Load probe through kicad-cli 9+.
 - **Aliases:** none.
 - **Notes:** The inventory lists "repair" as GUI actions that change the open document. Writing a repaired copy keeps the tool safe under the open-file ruling and lets the user review before replacing.
-- **Phase:** M11
 - **Covers:** F-PCB-INSP-008, F-FPE-REP-001
 - **Scenarios:** SC-INV-VER-009, SC-INV-VER-010
 
@@ -468,4 +461,4 @@ These checking features were not covered by the core tools: ERC/DRC severity set
 - **Output additions:** `resolution {required_clearance, winning_source: board_minimum|netclass|custom_rule|footprint_override|pad_override|zone, winning_rule|null, candidates [{source, name, value, applies: true|false|unknown, reason}], unevaluated [{rule, reason: unsupported_function|needs_kicad_geometry}], complete: bool}`. When a candidate's applicability is `unknown`, `complete` is false and `meets_requirement` is reported against the largest value that may apply, with `note`.
 - **Side effects / Errors:** unchanged; the rules file is read with the `get_custom_rules` parser (an unparseable file gives `resolution.complete: false`, `reason: rules_file_unparseable`).
 - **KiCad versions:** Pure-Python, best effort (A-INV-VER-01). KiCad's Clearance Resolution inspector is GUI-only on 9/10; KiCad itself remains the authority through `run_drc`.
-- **Phase:** M12 · **Covers:** F-PCB-RULE-011 · **Scenarios:** SC-INV-VER-011
+- **Covers:** F-PCB-RULE-011 · **Scenarios:** SC-INV-VER-011

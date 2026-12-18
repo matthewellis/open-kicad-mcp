@@ -418,7 +418,7 @@ For a project named `<n>` in directory `D`, the project file set is:
 - **Scenarios:** SC-PRJ-032, SC-PRJ-033.
 
 ### `open_schematic_viewer`
-- **Toolset:** project · **Access:** external · **Mode class:** read · **Roadmap:** phase M9 (see 06-roadmap.md).
+- **Toolset:** project · **Access:** external · **Mode class:** read.
 - **Annotations:** readOnlyHint true, destructiveHint false, idempotentHint false, openWorldHint false.
 - **Purpose:** Show a schematic hierarchy to the human user in a viewer that refreshes when the files change.
 - **Input:**
@@ -431,7 +431,7 @@ For a project named `<n>` in directory `D`, the project file set is:
 - **Side effects:** Starts an external process. Writes only into a temp directory outside the project.
 - **Errors:** `not_found` (schematic), `external_tool_failed` (kicad-cli or viewer command failed), `unsupported_capability` (no desktop session, e.g. headless server; refused when `OKM_TEST_SANDBOX=1`).
 - **KiCad versions:** any kicad-cli with `sch export svg`.
-- **Notes:** OKM delegates display to a user-configured command or the OS default SVG handler, so no GUI framework is bundled. A bundled viewer is an owner question (05-open-questions).
+- **Notes:** OKM delegates display to a user-configured command or the OS default SVG handler, so no GUI framework is bundled.
 - **Scenarios:** SC-PRJ-047.
 
 ---
@@ -716,12 +716,12 @@ The stateless model has no server-side "loaded board". Session-style operations 
 
 These tools and parameters close the gaps found when the KiCad feature inventory (`docs/kicad-feature-inventory.md`) was mapped to this catalogue. Every one is verified in the harness against this spec and kicad-cli oracles.
 
-| Toolset | New tools | Phase | Tools |
-|---|---|---|---|
-| `project` | 7 | M11 | `save_project_as_template`, `archive_project`, `import_project_settings`, `manage_embedded_files`, `expand_text`, `get_kicad_project_settings`, `set_kicad_project_settings` |
-| `import` | 1 | M11 | `upgrade_kicad_files` |
-| `vcs` (new) | 2 | M13 | `project_vcs`, `diff_design_files` |
-| `editor` | 1 | M13 | `run_editor_action` |
+| Toolset | New tools | Tools |
+|---|---|---|
+| `project` | 7 | `save_project_as_template`, `archive_project`, `import_project_settings`, `manage_embedded_files`, `expand_text`, `get_kicad_project_settings`, `set_kicad_project_settings` |
+| `import` | 1 | `upgrade_kicad_files` |
+| `vcs` (new) | 2 | `project_vcs`, `diff_design_files` |
+| `editor` | 1 | `run_editor_action` |
 
 Parameter extensions to `create_project`, `open_project`, `launch_kicad`, `get_editor_state` and `set_editor_selection` follow the new entries.
 
@@ -754,7 +754,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `not_found` (project, icon); `conflict` (template exists and `overwrite` false); `invalid_argument` (bad name, icon not PNG, `description_html` too large); `path_not_allowed`; `outcome_uncertain`.
 - **KiCad versions:** File route on 9, 10 and 11 (template layout unchanged since KiCad 5). Files are copied byte for byte, so their format version is kept. No capability needed.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-CORE-003
 - **Scenarios:** SC-INV-PRJ-001, SC-INV-PRJ-002
 
@@ -779,7 +778,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `not_found`; `conflict` (zip or target files exist and `overwrite` false; `reason: file_exists`, `paths`); `invalid_argument` (`reason: unsafe_entry` for absolute paths, `..` components, drive letters, symlinks or device entries; `zip_bomb_suspected` when the expanded size exceeds 50× the archive or 4 GiB; `not_a_zip`); `not_permitted` (`file_open_in_kicad`: unarchive would replace a file KiCad holds); `path_not_allowed`; `outcome_uncertain`.
 - **KiCad versions:** Pure file and zip work; any version. Archives made on 9 and 10 are interchangeable because the files inside keep their format versions.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-ARCH-001, F-PRJ-ARCH-002
 - **Scenarios:** SC-INV-PRJ-003, SC-INV-PRJ-004
 
@@ -801,7 +799,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `not_found`; `invalid_argument` (unknown category; `board_layers` would disable a layer that holds items, `reason: layer_in_use`, `layers`); `unsupported_capability` (`capability: fmt_tuning_profile` or `fmt_component_classes_pcb`, `required_version: "10"`, when the target is a KiCad 9 file and the category needs 10); `not_permitted` (`file_open_in_kicad`: the target project or board is open in KiCad); `stale_target`; `conflict`.
 - **KiCad versions:** File route on 9, 10, 11. Values are re-expressed in the target file's version (A-INV-PRJ-04). 10-only categories into 9 files are refused as above. Live board change is not offered: KiCad 9/10 IPC has no setter for most of these sections, so an open board is refused.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-PROJ-002, F-PCB-SETUP-006
 - **Scenarios:** SC-INV-PRJ-005, SC-INV-PRJ-006
 
@@ -827,7 +824,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `not_found` (file, symbol, embedded name, `path`); `conflict` (name exists on add; `expected_revision`); `invalid_argument` (wrong `symbol` use; file too large); `unsupported_capability` (`capability: fmt_embedded_files`, `required_version: "9"` for older files); `not_permitted` (`file_open_in_kicad` for an open schematic, symbol or footprint file, or an open board when `ipc_embedded_files` is absent, i.e. KiCad 9); `path_not_allowed`.
 - **KiCad versions:** Embedded files exist in KiCad 9 and 10 formats (`fmt_embedded_files`). Closed files: file route on 9/10/11. Open boards: KiCad 10 IPC Get/Add/SetEmbeddedFiles (`ipc_embedded_files`); on 9 an open board is refused. KiCad 11: same, capability-probed.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-PROJ-003, F-SCH-SETUP-004, F-PCB-SETUP-009, F-SYM-PROP-006, F-FPE-PROP-008, F-SCH-SYM-014
 - **Scenarios:** SC-INV-PRJ-007, SC-INV-PRJ-008
 
@@ -850,7 +846,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `not_found` (project, schematic, reference); `invalid_argument` (both or neither of `text`/`items`; text too long; recursion depth exceeded is reported per item, not as an error).
 - **KiCad versions:** Pure-Python evaluator (A-INV-PRJ-02); no KiCad needed. Variables: 9, 10, 11. VCS variables (`${VCSHASH}` and friends, 10) are computed with local `git` when available, else unresolved. `@{…}` expressions are a KiCad 10 feature: for a project whose files are KiCad 9 format, they are left verbatim with warning `expressions_not_supported_in_kicad9`. When KiCad is live, the board-context result may be cross-checked with IPC ExpandTextVariables (`ipc_expand_text_variables`) and a mismatch is reported as warning `kicad_disagrees`.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-PROJ-001, F-SCH-ADV-001, F-SCH-ADV-002, F-SCH-FLD-006, F-PCB-SETUP-005
 - **Scenarios:** SC-INV-PRJ-009, SC-INV-PRJ-010
 
@@ -869,7 +864,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `not_found`; `invalid_argument` (unknown section; `reason: parse_failed` for unreadable JSON).
 - **KiCad versions:** File route; 9, 10, 11. KiCad 10-only keys (hop-over size, annotation reuse, unconstrained pin swap, component classes) appear in `absent` on 9 projects. Key paths per version live in the adapter's settings table (A-INV-PRJ-04).
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-SCH-SETUP-001, F-SCH-BUS-004, F-PRJ-PROJ-001
 - **Scenarios:** SC-INV-PRJ-011
 
@@ -900,7 +894,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `invalid_argument` (schema violation with `field`; reserved variable name; duplicate preset); `unsupported_capability` (`capability: fmt_project_settings_10`, `required_version: "10"` for `annotation`, `pin_swap` or `hop_over_size` on a KiCad 9 project); `not_permitted` (`file_open_in_kicad`: KiCad has the project open; hint to close the project in KiCad); `conflict`; `not_found`.
 - **KiCad versions:** File route on 9, 10, 11. KiCad 9/10 have no IPC setter for these sections (text variables are settable over IPC on the PCB side, but that writes the same `.kicad_pro` through KiCad, which OKM does not rely on). KiCad 11: if the capability probe finds project-settings commands, a future revision may route through them.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-PROJ-001, F-SCH-SETUP-001, F-SCH-SETUP-002, F-SCH-SETUP-005, F-SCH-BUS-004, F-SCH-LBL-005, F-SCH-WIRE-003, F-SCH-WIRE-005, F-SCH-FLD-005, F-SCH-ANN-005, F-PCB-SETUP-005
 - **Scenarios:** SC-INV-PRJ-011, SC-INV-PRJ-012, SC-INV-PRJ-013
 
@@ -925,7 +918,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **KiCad versions:** kicad-cli route only. `sym upgrade` and `fp upgrade`: 9 and 10. `sch upgrade` and `pcb upgrade`: 10 (`cli_sch_upgrade`, `cli_pcb_upgrade`). Third-party library formats accepted are whatever the probed kicad-cli accepts. KiCad 11: format list and flags probed.
 - **Aliases:** none.
 - **Notes:** DECISIONS forbids silent upgrades. This tool upgrades only when asked, defaults to a dry run and to a new output path, and needs a second confirmation for in-place upgrades.
-- **Phase:** M11
 - **Covers:** F-SCH-ADV-003, F-SCH-ADV-004, F-PCB-IMP-006, F-SYM-LIB-005, F-FPE-LIB-005, F-LIB-TBL-006, F-SCH-SYM-013, F-LIB-FMT-001, F-LIB-FMT-002
 - **Scenarios:** SC-INV-PRJ-014, SC-INV-PRJ-015
 
@@ -959,7 +951,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **KiCad versions:** Independent of KiCad for `project` (plain git, X route). `local_history`: KiCad 10 creates the `.history` repository; OKM only reads it and restores from it and never commits into it (KiCad owns it). KiCad's per-project "disable git integration" and remote-update-interval settings are written with `set_kicad_settings`.
 - **Opt-in, default off:** clone, pull and push (`OKM_ENABLE_GIT_REMOTE=1`). Local actions need no configuration.
 - **Aliases:** none.
-- **Phase:** M13
 - **Covers:** F-PRJ-VCS-001, F-PRJ-VCS-002, F-PRJ-HIST-001
 - **Scenarios:** SC-INV-PRJ-016, SC-INV-PRJ-017, SC-INV-PRJ-018
 
@@ -981,7 +972,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Errors:** `not_found`; `invalid_argument` (kinds differ; unparseable file, `reason: parse_failed`); `external_tool_failed` (git or kicad-cli).
 - **KiCad versions:** Pure-Python S-expression/JSON comparison (A-INV-PRJ-07); 9, 10, 11 files, including a 9-vs-10 pair (format-only differences reported once as `format_upgrade`). Netlist part uses kicad-cli 9+.
 - **Aliases:** none.
-- **Phase:** M13
 - **Covers:** F-PRJ-MISC-004 (diff part; merge is on the KiCad 11 watchlist)
 - **Scenarios:** SC-INV-PRJ-019
 
@@ -1001,7 +991,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **KiCad versions:** IPC only. RunAction exists in the 9 and 10 APIs but its behaviour is not guaranteed and action names change between versions; names are validated against a per-version table and unknown names give `invalid_argument` (`reason: unknown_action`) unless `OKM_RUN_ACTION_ALLOWLIST` names them explicitly. KiCad 11: capability-probed.
 - **Aliases:** none.
 - **Notes:** RunAction is a fallback route the inventory marks unverified. Exposing it only behind an allowlist keeps it from becoming a back door around the typed, verified tools and around the GUI-driver exclusion.
-- **Phase:** M13
 - **Covers:** F-API-IPC-006
 - **Scenarios:** SC-INV-PRJ-020
 
@@ -1026,7 +1015,6 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
   - The tool is all-or-nothing: on any error, no file is changed.
 - **KiCad versions:** Format-agnostic (byte-level restore). Works for 9, 10 and 11 files.
 - **Aliases:** none.
-- **Phase:** M11 (needs the M0 journal and backup store; tests from M2 once write tools exist)
 - **Covers:** substitute for the excluded interactive undo/redo features
 - **Scenarios:**
   - Undo after one write restores byte-identical content.
@@ -1048,7 +1036,7 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Output additions:** `template.source` (resolved template path), `template.renamed [{from, to}]`.
 - **Errors additions:** `not_found` (`what: template`); `invalid_argument` (`template` with `template_board`).
 - **KiCad versions:** Template files keep their own format version (a KiCad 9 template yields a 9-format project, reported as warning `template_kicad9_format`).
-- **Phase:** M11 · **Covers:** F-PRJ-CORE-001, F-PRJ-CORE-002 · **Scenarios:** SC-INV-PRJ-002
+- **Covers:** F-PRJ-CORE-001, F-PRJ-CORE-002 · **Scenarios:** SC-INV-PRJ-002
 
 #### `open_project` (+list_files)
   | Field | Type | Req | Default | Notes |
@@ -1056,7 +1044,7 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
   | `list_files` | bool | no | `false` | Also return the whole project folder tree (KiCad's project file tree). |
   | `max_files` | int | no | 2000 | Cap for `files_tree`. |
 - **Output additions:** `files_tree [{path, kind: project|schematic|board|symbol_lib|footprint_lib|design_block_lib|jobset|drawing_sheet|gerber|drill|model|document|other, size, modified}]`, `files_tree_truncated`. Hidden folders (`.history`, `.okm`, `.git`) are omitted.
-- **Phase:** M11 · **Covers:** F-PRJ-CORE-005 · **Scenarios:** SC-INV-PRJ-021
+- **Covers:** F-PRJ-CORE-005 · **Scenarios:** SC-INV-PRJ-021
 
 #### `launch_kicad` (+app, +documents)
   | Field | Type | Req | Default | Notes |
@@ -1065,7 +1053,7 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
   | `documents` | string[] | no | — | Files to open in that program (allowed roots apply). |
 - **Errors additions:** `not_found` (`what: kicad_program`, the program is not installed); `not_permitted` under `OKM_TEST_SANDBOX` as for the base tool.
 - **KiCad versions:** Program names per platform are in the adapter (macOS app bundle paths differ). `wait_ready` applies only to programs with an IPC server (`kicad`, `pcbnew`, `eeschema`).
-- **Phase:** M11 · **Covers:** F-PRJ-CORE-004, F-PRJ-CORE-006 · **Scenarios:** SC-INV-PRJ-022
+- **Covers:** F-PRJ-CORE-004, F-PRJ-CORE-006 · **Scenarios:** SC-INV-PRJ-022
 
 #### `get_editor_state` (+include_board_view)
   | Field | Type | Req | Default | Notes |
@@ -1073,7 +1061,7 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
   | `include_board_view` | bool | no | `false` | For an open PCB editor: visible layers, active layer, flipped view, layer presets and the current variant. |
 - **Output additions:** `board_view {visible_layers, active_layer, flipped|null, presets|null, current_variant|null, source: ipc|prl}`; values KiCad does not expose are `null`.
 - **KiCad versions:** `ipc_visible_layers` and active layer on 9 and 10; current variant needs `ipc_current_variant` (10). Missing capabilities give `null` with the capability name in `unavailable`.
-- **Phase:** M12 · **Covers:** F-PCB-UI-001 (read side) · **Scenarios:** SC-INV-PRJ-023
+- **Covers:** F-PCB-UI-001 (read side) · **Scenarios:** SC-INV-PRJ-023
 
 #### `set_editor_selection` (+interactive_move)
   | Field | Type | Req | Default | Notes |
@@ -1082,4 +1070,4 @@ The new toolset `vcs` is listed after `import` in the README toolset table. It i
 - **Output additions:** `interactive_move {requested, started: bool|null}`; KiCad returns before the user finishes, so OKM reports only that the request was accepted.
 - **Errors additions:** `unsupported_capability` (`capability: ipc_interactive_move`); `invalid_argument` (`interactive_move` with `clear`/`remove`, or with schematic documents).
 - **KiCad versions:** PCB editor only; InteractiveMoveItems on 9 and 10, probed.
-- **Phase:** M12 · **Covers:** F-PCB-FP-003 · **Scenarios:** SC-INV-PRJ-023
+- **Covers:** F-PCB-FP-003 · **Scenarios:** SC-INV-PRJ-023

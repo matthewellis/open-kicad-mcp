@@ -24,7 +24,7 @@ Total: 30 active tools, none deferred.
 - **Project context.** `project` (`.kicad_pro` or its directory) adds that project's tables and sets `${KIPRJMOD}`. A `.kicad_sch` / `.kicad_pcb` path is also accepted: the nearest ancestor directory holding a `.kicad_pro` is used (not merely the file's own folder). Without `project`, only global tables and stock libraries are consulted.
 - **Table precedence.** Project table rows shadow global rows with the same nickname (KiCad behaviour). Nested `Table` rows (KiCad 10) are followed with cycle detection and a depth limit of 4 (A-LIB-02).
 - **No stale indexes.** Any cached index (table contents, parsed libraries, footprint listings) is keyed by the file's revision (content hash or size+mtime of every file it was built from). A library registered or written by any tool is visible to the very next call. There is no "open project" refresh step.
-- **Writes.** All library and table writes use the guarded atomic write of 02-behaviours: build the new content in memory, validate every nested argument before any I/O, splice changes into the original text so every untouched byte is preserved (A-LIB-06), re-parse the result, and rename over the target only if the file still has the revision first read; otherwise `conflict` and nothing written. Line endings (LF/CRLF) and indentation style (tabs/spaces) of an existing file are kept. A KiCad lock file beside a target (`~<filename>.lck`) refuses the write with `not_permitted` (`reason: file_open_in_kicad`, hint to close it in KiCad; no override) (owner ruling, DECISIONS.md "Owner rulings", 2026-12-16). No backup copies are made (safety comes from revision checks; optional backups are an owner question).
+- **Writes.** All library and table writes use the guarded atomic write of 02-behaviours: build the new content in memory, validate every nested argument before any I/O, splice changes into the original text so every untouched byte is preserved (A-LIB-06), re-parse the result, and rename over the target only if the file still has the revision first read; otherwise `conflict` and nothing written. Line endings (LF/CRLF) and indentation style (tabs/spaces) of an existing file are kept. A KiCad lock file beside a target (`~<filename>.lck`) refuses the write with `not_permitted` (`reason: file_open_in_kicad`, hint to close it in KiCad; no override) (owner ruling, DECISIONS.md "Owner rulings", 2026-12-16). Destructive writes are backed up first (00-architecture §11.5).
 - **Format versions.** An existing file keeps the format version it was read with; tools never bump it. New files are written in KiCad 10 format, except that a new symbol library created inside a KiCad 9 project is written in KiCad 9 format with a warning (A-LIB-15). Content that a KiCad 9 file cannot hold (for example `in_pos_files` on a symbol) is omitted with a warning, never forced.
 - **Multi-file libraries.** A `.kicad_symdir` holds one `.kicad_sym` per symbol. Tools that change several shard files stage every new file first and then rename them in order; if a rename fails part-way the result is `outcome_uncertain` naming which shards were replaced. The `revision` of a directory library is the hash over its shards' revisions.
 - **Global tables.** The global table is the user's KiCad config file. Reading it is always allowed; writing it requires the KiCad config directory to be inside the allowed roots (`OKM_ALLOWED_ROOTS`), otherwise `path_not_allowed`. A missing global table is never created (KiCad treats an existing global table as "already set up" and would then skip installing its stock libraries).
@@ -302,7 +302,7 @@ Total: 30 active tools, none deferred.
 - **Errors:** `not_found` (none of the nicknames exist; lists present nicknames); `invalid_argument` (empty list; edited text would not parse, nothing written); table addressing errors; `conflict`.
 - **KiCad versions:** none specific.
 - **Aliases:** none.
-- **Notes:** No backup folder (owner question). Partial match succeeds with `not_found` listing the rest.
+- **Notes:** Partial match succeeds with `not_found` listing the rest.
 - **Scenarios:** SC-LIB-012, SC-LIB-013, SC-LIB-014.
 
 ### `set_library_table_uri`
@@ -635,11 +635,11 @@ SPDX-License-Identifier: Apache-2.0
 
 These tools and parameters close the gaps found when the catalogue was compared with the KiCad feature inventory (`docs/kicad-feature-inventory.md`; full map in `docs/coverage.md`). Every entry is verified against this spec and KiCad oracles.
 
-| Toolset | New tools | Count | Phases |
-|---|---|---|---|
-| `library_authoring` (write) | `edit_library_symbol_pins`, `edit_library_symbol_graphics`, `set_library_symbol_metadata`, `derive_library_symbol`, `manage_library_footprint`, `export_footprints_to_library`, `generate_footprint`, `convert_image`, `register_design_block_library`, `initialize_library_tables`, `set_external_library` | 11 | M11, M12 |
-| `libraries` (read) | `compare_with_library`, `check_library_item` | 2 | M11, M12 |
-| `pcm` (new; network tools opt-in, default off) | `search_pcm_packages`, `manage_pcm_package` | 2 | M13 |
+| Toolset | New tools | Count |
+|---|---|---|
+| `library_authoring` (write) | `edit_library_symbol_pins`, `edit_library_symbol_graphics`, `set_library_symbol_metadata`, `derive_library_symbol`, `manage_library_footprint`, `export_footprints_to_library`, `generate_footprint`, `convert_image`, `register_design_block_library`, `initialize_library_tables`, `set_external_library` | 11 |
+| `libraries` (read) | `compare_with_library`, `check_library_item` | 2 |
+| `pcm` (new; network tools opt-in, default off) | `search_pcm_packages`, `manage_pcm_package` | 2 |
 
 New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm` 2). Ten existing tools gain parameters (end of this section).
 
@@ -678,7 +678,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** one guarded atomic write of the library file (or the affected `.kicad_symdir` shard), or of the schematic for an embedded copy. Every untouched byte is kept (A-LIB-06). `export_csv` writes only the CSV, and its mode class is still write; use `list_symbol_pins` to read pins without writing.
 - **Errors:** `invalid_argument` (bad tokens; `add` of a number that already exists in the same unit and body style without `allow_duplicate_number: true`; `unit` or `body_style` beyond the symbol's count; CSV header unknown, with the expected header; malformed stacked notation); `not_found` (library, symbol, pin selected by `match`); `unsupported_capability` (stacked notation, or `body_style` > 2, on a KiCad 9 file: `capability: fmt_stacked_pins` / `fmt_body_styles`, `required_version: "10"`); `not_permitted` (`reason: file_open_in_kicad`); `conflict`.
 - **KiCad versions:** 10 baseline, file route only (the IPC API has no symbol editor on 9 or 10). On 9 the same pin model is written in 9 syntax, without stacked pins or named body styles. On 11, a symbol-editor IPC route is not assumed; unknown pin tokens are preserved.
-- **Phase:** M11
 - **Covers:** F-SYM-PIN-001, F-SYM-PIN-002, F-SYM-PIN-003, F-SYM-PIN-004, F-SYM-PIN-005, F-SYM-PIN-006, F-SYM-PIN-007, F-SCH-SYM-015
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-001, SC-INV-LIB-002, SC-INV-LIB-003, SC-INV-LIB-004
@@ -706,7 +705,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** one guarded atomic write; pins untouched except by `move_anchor`.
 - **Errors:** `invalid_argument` (bad shape; bezier with ≠ 4 points; unit or body style out of range); `not_found`; `unsupported_capability` (`body_style` > 2 on a KiCad 9 file: `fmt_body_styles`, `required_version: "10"`); `not_permitted` (`file_open_in_kicad`); `conflict`.
 - **KiCad versions:** file route on 9, 10, 11. A rounded-rectangle radius is written only on KiCad 10 files (on 9: a plain rectangle and a warning). Bezier curves exist in both.
-- **Phase:** M11
 - **Covers:** F-SYM-GFX-001, F-SYM-GFX-002, F-SYM-GFX-003, F-SCH-SYM-015
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-005, SC-INV-LIB-006
@@ -738,7 +736,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** one guarded atomic write of the symbol's top-level block.
 - **Errors:** `invalid_argument` (empty patch; jumper group with < 2 pins; a pin in two groups; unit name key beyond the unit count); `not_found`; `unsupported_capability` (any of `unit_names`, `body_style_names` with > 2 entries, `jumper_pin_groups`, `duplicate_pin_numbers_are_jumpers`, `power: local`, `in_pos_files` on a KiCad 9 file: `capability` one of `fmt_unit_names`, `fmt_body_styles`, `fmt_jumper_pins`, `fmt_local_power`, `fmt_in_pos_files`, `required_version: "10"`); `not_permitted` (`file_open_in_kicad`); `conflict`.
 - **KiCad versions:** file route. 10 baseline. On 9 only the 9-era fields are accepted (others refused as above). 11: unknown symbol-level tokens are preserved.
-- **Phase:** M11
 - **Covers:** F-SYM-PROP-001, F-SYM-PROP-002, F-SYM-PROP-003, F-SYM-PROP-004, F-SYM-PROP-005, F-SYM-PROP-007, F-SCH-FPA-005, F-SCH-SYM-016, F-SCH-SYM-003
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-007, SC-INV-LIB-008, SC-INV-LIB-009
@@ -762,7 +759,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** one atomic write per library touched (two for cross-library flatten, run as one journal transaction).
 - **Errors:** `invalid_argument` (derive from a derived symbol: KiCad allows only one level, `reason: base_is_derived`; cross-library derive); `not_found`; `conflict` (name exists); `not_permitted` (`file_open_in_kicad`).
 - **KiCad versions:** file route, 9 and 10 identical.
-- **Phase:** M11
 - **Covers:** F-SYM-NEW-002
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-010
@@ -786,7 +782,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** `copy`/`import`/`export` write one file; `rename` writes the new file, rewrites the internal `footprint "<name>"` token, then removes the old file (journal transaction); `delete` removes one file.
 - **Errors:** `invalid_argument` (name rules; `import` of a file whose root is not `footprint`); `not_found`; `conflict` (target exists without `overwrite`); `not_permitted` (`file_open_in_kicad`).
 - **KiCad versions:** file route; files keep their version.
-- **Phase:** M11
 - **Covers:** F-FPE-LIB-002, F-FPE-ANCH-001
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-011, SC-INV-LIB-012
@@ -810,7 +805,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** one `.kicad_mod` per footprint, written in the board's format version.
 - **Errors:** `not_found` (board, references); `conflict` (exists without `overwrite`); `not_permitted` (`file_open_in_kicad` for an existing library file); `kicad_unavailable` (`board_source: live`).
 - **KiCad versions:** 9 and 10 (file route; live read via IPC document serialisation where probed, `ipc_save_document_string`).
-- **Phase:** M11
 - **Covers:** F-PCB-FP-016, F-PCB-FP-012, F-FPE-LIB-003
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-013
@@ -836,7 +830,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** one `.kicad_mod` (KiCad 10 format, or 9 when the library is all-9, as `create_footprint`), plus the optional VRML file. Pure-Python implementation; no KiCad needed.
 - **Errors:** `invalid_argument` (missing or inconsistent dimensions, e.g. `lead_span.min` < body width; pitch × pins inconsistent with body; QR text over capacity, with the capacity); `conflict` (exists); `not_permitted` (`file_open_in_kicad`).
 - **KiCad versions:** independent of KiCad; written format per the target library. KiCad 11's footprint wizards over IPC (unconfirmed) are not used.
-- **Phase:** M12
 - **Covers:** F-FPE-WIZ-001, F-FPE-WIZ-002, F-FPE-WIZ-003
 - **Aliases:** none.
 - **Notes:** IPC-7351B formulas are public; the per-kind fillet goal tables (J_T, J_H, J_S per density) are owner-authored data transcribed from IPC-7351B (open question).
@@ -865,7 +858,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** symbol: a symbol with reference `#LOGO`, hidden value, excluded from BOM and board, body drawn as filled polygons (`fill: outline`). Footprint: as `create_footprint_from_image` on the chosen layer (copper layers produce unconnected copper polygons; attributes `board_only`, excluded from position files and BOM). Drawing sheet: one `polygon` item per outline in the drawing-sheet poly-polygon form. PostScript: filled paths, one page sized to the image. Tracing per A-LIB-14, output per A-INV-LIB-07. Pure-Python (Pillow, HPND licence); no KiCad needed.
 - **Errors:** as `create_footprint_from_image`, plus `invalid_argument` (`layer` for a non-footprint output; both width and height with `lock_aspect`); `not_permitted` (`file_open_in_kicad`).
 - **KiCad versions:** independent of KiCad; written formats follow the target file's version or 10 for new files.
-- **Phase:** M12
 - **Covers:** F-IMG-IN-001, F-IMG-OPT-001, F-IMG-OUT-001, F-IMG-OUT-002, F-IMG-OUT-003, F-IMG-OUT-004
 - **Aliases:** none.
 - **Notes:** `create_footprint_from_image` remains as the silkscreen shortcut; both share A-LIB-14.
@@ -879,7 +871,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Output / side effects:** as `register_footprint_library`, on `design-block-lib-table` (root `design_block_lib_table`). Project scope creates the table if absent.
 - **Errors:** as `register_footprint_library`; `not_permitted` (`file_open_in_kicad` when KiCad holds the project and the table).
 - **KiCad versions:** design-block tables exist in 9 and 10 (file route). 11: unknown row options preserved.
-- **Phase:** M12
 - **Covers:** F-LIB-TBL-003, F-SCH-DB-001
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-019
@@ -899,7 +890,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** writes each selected global table.
 - **Errors:** `path_not_allowed` (config dir outside allowed roots); `not_found` (no default template found; no previous version); `conflict` (table exists without `replace`); `not_permitted` (`reason: file_open_in_kicad`, when a KiCad of that version (or of an unknown version) is running with the same config folder, because it rewrites its tables on exit; a KiCad that uses another config folder does not block it).
 - **KiCad versions:** 9 and 10 config layouts; version directory chosen per A-LIB-01.
-- **Phase:** M11
 - **Covers:** F-PRJ-MISC-001, F-LIB-TBL-005
 - **Aliases:** none.
 - **Notes:** This is the only tool that may create a missing global table, and only by explicit call (the domain rule "a missing global table is never created" still holds for every other tool).
@@ -923,7 +913,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** writes the JSON definition file; optional table row.
 - **Errors:** `invalid_argument` (schema; credential values; unknown field keys); `not_permitted` (`provider_disabled` for an HTTP test when not enabled; `file_open_in_kicad`); `external_tool_failed` (`reason: odbc_driver_missing`); `network_error`.
 - **KiCad versions:** both formats exist in 9 and 10 (file route). KiCad 11 direct SQLite/Access libraries are on the watchlist, not here.
-- **Phase:** M12
 - **Covers:** F-LIB-DB-001, F-LIB-HTTP-001, F-LIB-FMT-001
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-021, SC-INV-LIB-022
@@ -947,7 +936,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** none, except the optional SVGs in `output_dir`.
 - **Errors:** `not_found` (reference; library or item: `library_found: false` is returned as success with `identical: false` and a single `library_missing` difference); `invalid_argument`.
 - **KiCad versions:** file route on 9 and 10. Placed-footprint normalisation removes board placement (position, rotation, side), nets and instance fields before comparing (A-INV-LIB-10).
-- **Phase:** M11
 - **Covers:** F-SCH-SYM-012, F-PCB-FP-011
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-023, SC-INV-LIB-024
@@ -970,7 +958,6 @@ New total for this file: 45 tools (`libraries` 13, `library_authoring` 30, `pcm`
 - **Side effects:** none.
 - **Errors:** `not_found`; `invalid_argument` (unknown check id, listing valid ones).
 - **KiCad versions:** independent; reads 9 and 10 formats. Rules on KiCad-10-only constructs (jumper groups, stacked pins) run only where the item has them. Pure-Python.
-- **Phase:** M12
 - **Covers:** F-SYM-CHK-001, F-SCH-INSP-005, F-FPE-CHK-001, F-PCB-INSP-007
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-025, SC-INV-LIB-026
@@ -999,7 +986,6 @@ KiCad's Plugin and Content Manager, driven headlessly. **Opt-in, default off:** 
 - **Side effects:** caches repository JSON under OKM's cache directory (not KiCad's).
 - **Errors:** `not_permitted` (`provider_disabled`); `network_error`; `invalid_argument` (repository JSON fails validation, with the failing path).
 - **KiCad versions:** repository schema as used by KiCad 9 and 10 (A-INV-LIB-08); unknown keys ignored.
-- **Phase:** M13
 - **Covers:** F-LIB-PCM-001
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-027
@@ -1025,7 +1011,6 @@ KiCad's Plugin and Content Manager, driven headlessly. **Opt-in, default off:** 
 - **Side effects:** download to a temporary file; sha256 check against the repository metadata (mismatch aborts); safe extraction (no absolute paths, no `..`, no links, size caps) into KiCad's per-version third-party directory; update of KiCad's installed-packages file and, for libraries, of the global tables (A-INV-LIB-08). All targets must lie inside allowed roots. `uninstall` removes only files recorded for that package. `pin` sets the pinned flag so `update` skips it.
 - **Errors:** `not_permitted` (`provider_disabled`; `file_open_in_kicad` when a KiCad of that version is running with the same config folder, since it rewrites the PCM state and tables on exit); `path_not_allowed`; `network_error`; `invalid_argument` (no compatible version; checksum mismatch, `reason: checksum_mismatch`; unsafe archive member); `not_found`; `conflict` (already installed at that version, for `install`).
 - **KiCad versions:** 9 and 10 PCM layout (file route). On 11 the layout is probed; unknown metadata preserved.
-- **Phase:** M13
 - **Covers:** F-LIB-PCM-002, F-LIB-PCM-003, F-LIB-PCM-004, F-LIB-PCM-005, F-API-IPC-009
 - **Aliases:** none.
 - **Scenarios:** SC-INV-LIB-028, SC-INV-LIB-029
@@ -1034,7 +1019,7 @@ KiCad's Plugin and Content Manager, driven headlessly. **Opt-in, default off:** 
 
 ### Parameter extensions to existing tools
 
-Each extension ships in M11 unless noted. Existing behaviour is unchanged when the new fields are absent. Existing tools in this file now refuse writes to files KiCad holds with `not_permitted` (`reason: file_open_in_kicad`), replacing `conflict` / `document_open_in_kicad` (owner ruling).
+Existing behaviour is unchanged when the new fields are absent. Existing tools in this file now refuse writes to files KiCad holds with `not_permitted` (`reason: file_open_in_kicad`), replacing `conflict` / `document_open_in_kicad` (owner ruling).
 
 #### `edit_footprint_pad` (extended)
 New input rows:
@@ -1058,7 +1043,7 @@ New input rows:
   | `array` | object `{count, pitch {x, y}, rows?, columns?, numbering: "sequential"|"bga"|"rows_then_columns", start, skip_letters: ["I","O","Q","S","X","Z"]}` | no | — | With `add`: create an array of pads from the given one. |
   | `push_to` | enum `all`\|`same_shape`\|`same_type` or string[] | cond. | — | For `push_properties`. |
 
-Output additions: `added[]`, `deleted[]`, `renumbered {old: new}`. Errors: `unsupported_capability` (`post_machining`, `backdrill`, `die_delay`, `pressfit` on a KiCad 9 file; `required_version: "10"`). **Covers:** F-PCB-PAD-001…007 (library side), F-FPE-PAD-001, F-FPE-PAD-003, F-FPE-PAD-004, F-FPE-PAD-005. **Phase:** M11. **Scenarios:** SC-INV-LIB-030, SC-INV-LIB-031.
+Output additions: `added[]`, `deleted[]`, `renumbered {old: new}`. Errors: `unsupported_capability` (`post_machining`, `backdrill`, `die_delay`, `pressfit` on a KiCad 9 file; `required_version: "10"`). **Covers:** F-PCB-PAD-001…007 (library side), F-FPE-PAD-001, F-FPE-PAD-003, F-FPE-PAD-004, F-FPE-PAD-005. **Scenarios:** SC-INV-LIB-030, SC-INV-LIB-031.
 
 #### `set_footprint_graphics` (extended)
 New Graphic kinds: `{type: "text", text, x, y, angle, size, thickness, bold, italic, justify, knockout, hidden}` | `{type: "textbox", start, end, text, size, border, margins}` | `{type: "table", origin, column_widths[], row_heights[], cells[][], border}` | `{type: "dimension", kind: aligned|orthogonal|radial|leader|center, points, height, format}` | `{type: "barcode", kind: code39|code128|datamatrix|qr|micro_qr, text, x, y, size, knockout}` (KiCad 10, `fmt_barcode`) | `{type: "rule_area", outline[], keep_out: {tracks, vias, pads, zones, footprints}, layers[]}` (footprint keepout) | `{type: "image", path, x, y, scale}` (footprint reference image, editor only).
@@ -1069,7 +1054,7 @@ New input rows:
   | `merge_into_pads` | bool | no | false | |
   | `uuids` | string[] | no | — | Restrict `replace`/`delete` to these items. |
 
-`layer` may now be an inner copper or inner user layer for KiCad 10 files (`fmt_fp_inner_layers`). Errors: `unsupported_capability` (barcode or inner-layer item on a KiCad 9 file, `required_version: "10"`). **Covers:** F-FPE-GFX-001, F-FPE-GFX-002, F-FPE-PROP-004, F-FPE-PROP-009, F-PCB-KEEP-004. **Phase:** M11 (tables and dimensions M12). **Scenarios:** SC-INV-LIB-032, SC-INV-LIB-033.
+`layer` may now be an inner copper or inner user layer for KiCad 10 files (`fmt_fp_inner_layers`). Errors: `unsupported_capability` (barcode or inner-layer item on a KiCad 9 file, `required_version: "10"`). **Covers:** F-FPE-GFX-001, F-FPE-GFX-002, F-FPE-PROP-004, F-FPE-PROP-009, F-PCB-KEEP-004. **Scenarios:** SC-INV-LIB-032, SC-INV-LIB-033.
 
 #### `set_footprint_metadata` (extended)
 New input rows:
@@ -1082,7 +1067,7 @@ New input rows:
   | `duplicate_pad_numbers_are_jumpers` | bool | no | — | KiCad 10. |
   | `type` | enum `smd`\|`through_hole`\|`unspecified` | no | — | Shortcut for the mounting attribute. |
 
-Errors: `unsupported_capability` for jumper fields and custom copper layer modes on KiCad 9 files. **Covers:** F-FPE-PROP-001, F-FPE-PROP-002, F-FPE-PROP-003, F-FPE-PROP-005, F-FPE-PROP-007. **Phase:** M11. **Scenarios:** SC-INV-LIB-034.
+Errors: `unsupported_capability` for jumper fields and custom copper layer modes on KiCad 9 files. **Covers:** F-FPE-PROP-001, F-FPE-PROP-002, F-FPE-PROP-003, F-FPE-PROP-005, F-FPE-PROP-007. **Scenarios:** SC-INV-LIB-034.
 
 #### `set_symbol_property` (extended)
   | Field | Type | Req | Default | Notes |
@@ -1091,7 +1076,7 @@ Errors: `unsupported_capability` for jumper fields and custom copper layer modes
   | `include_derived` | bool | no | false | |
   | `only_if_missing` | bool | no | false | Skip symbols that already have the property. |
 
-Output gains `results[] {symbol, action}`. **Covers:** F-SYM-FLD-001. **Phase:** M11. **Scenarios:** SC-INV-LIB-035.
+Output gains `results[] {symbol, action}`. **Covers:** F-SYM-FLD-001. **Scenarios:** SC-INV-LIB-035.
 
 #### `create_symbol` (extended)
   | Field | Type | Req | Default | Notes |
@@ -1100,7 +1085,7 @@ Output gains `results[] {symbol, action}`. **Covers:** F-SYM-FLD-001. **Phase:**
   | `power` | adds enum `global`\|`local` beside `true`/`false` | no | — | `local` is KiCad 10 (`fmt_local_power`). |
   | `body_style_names` | string[] | no | — | KiCad 10. |
 
-**Covers:** F-SYM-LIB-002, F-SYM-PROP-007, F-SYM-NEW-001. **Phase:** M11. **Scenarios:** SC-INV-LIB-036.
+**Covers:** F-SYM-LIB-002, F-SYM-PROP-007, F-SYM-NEW-001. **Scenarios:** SC-INV-LIB-036.
 
 #### `set_library_table_uri` (extended)
   | Field | Type | Req | Default | Notes |
@@ -1112,10 +1097,10 @@ Output gains `results[] {symbol, action}`. **Covers:** F-SYM-FLD-001. **Phase:**
   | `description`, `options` | string | no | — | |
   | `table_type` | adds `design_block` | — | — | |
 
-**Covers:** F-LIB-TBL-005. **Phase:** M11. **Scenarios:** SC-INV-LIB-037.
+**Covers:** F-LIB-TBL-005. **Scenarios:** SC-INV-LIB-037.
 
 #### `list_library_table` (extended)
-`table_type` adds `design_block` (`design-block-lib-table`). **Covers:** F-LIB-TBL-003. **Phase:** M12. **Scenarios:** SC-INV-LIB-019.
+`table_type` adds `design_block` (`design-block-lib-table`). **Covers:** F-LIB-TBL-003. **Scenarios:** SC-INV-LIB-019.
 
 #### `register_symbol_library` and `register_footprint_library` (extended)
   | Field | Type | Req | Default | Notes |
@@ -1123,11 +1108,11 @@ Output gains `results[] {symbol, action}`. **Covers:** F-SYM-FLD-001. **Phase:**
   | `row_type` | enum `library`\|`table` | no | `library` | `table` registers another library table file as a nested `Table` row (KiCad 10, `fmt_nested_lib_tables`); `library_path` is then a table file. Cycles are refused (`invalid_argument`, `reason: table_cycle`). On a KiCad 9 installation: `unsupported_capability`. |
   | `library_type` | enum `KiCad`\|`Legacy`\|`Altium`\|`Eagle`\|`CADSTAR`\|`EasyEDA`\|`EasyEDAPro`\|`Database`\|`HTTP`\|`GEDA` | no | `KiCad` | Plug-in type written in the row, so third-party libraries can be used in place (symbol and footprint sets per KiCad's table docs). |
 
-**Covers:** F-LIB-TBL-004, F-LIB-FMT-001, F-LIB-FMT-002. **Phase:** M11. **Scenarios:** SC-INV-LIB-038.
+**Covers:** F-LIB-TBL-004, F-LIB-FMT-001, F-LIB-FMT-002. **Scenarios:** SC-INV-LIB-038.
 
 #### `search_symbols` (extended)
   | Field | Type | Req | Default | Notes |
   |---|---|---|---|---|
   | `include_external` | bool | no | false | Also search rows of type `Database` (query through the configured ODBC source, read-only `SELECT` built from the `.kicad_dbl` field map) and `HTTP` (parts endpoint). HTTP search is opt-in, default off (`OKM_ENABLE_HTTP_LIBRARIES=1`); without it HTTP rows are skipped with warning `provider_disabled`. |
 
-Results from external libraries carry `source: "database"|"http"`. **Covers:** F-LIB-DB-001, F-LIB-HTTP-001. **Phase:** M12. **Scenarios:** SC-INV-LIB-022.
+Results from external libraries carry `source: "database"|"http"`. **Covers:** F-LIB-DB-001, F-LIB-HTTP-001. **Scenarios:** SC-INV-LIB-022.

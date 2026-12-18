@@ -639,7 +639,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-035
 
 ### `export_schematic_hpgl`
-- **Toolset:** export · **Access:** write-file · **Roadmap:** phase M8.
+- **Toolset:** export · **Access:** write-file.
 - **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint true, openWorldHint false.
 - **Purpose:** Plot every schematic sheet to HPGL pen-plotter files, where the installed kicad-cli still offers HPGL.
 - **Input:** as `export_schematic_dxf`, plus `pen_size_mm` (number, default 0.5) and `origin` (`bottom_left` | `centre` | `page_fit` | `content_fit`, default `bottom_left`).
@@ -813,15 +813,15 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 
 ## Inventory-derived additions
 
-These tools and parameters come from the KiCad feature inventory (`docs/kicad-feature-inventory.md`). Every entry is verified against this spec and kicad-cli or pure-Python oracles. Each entry lists the inventory feature IDs it covers (**Covers**) and its roadmap phase (**Phase**, see 06-roadmap: M11 inventory core gaps, M12 inventory advanced, M13 inventory external-process and live-only).
+These tools and parameters come from the KiCad feature inventory (`docs/kicad-feature-inventory.md`). Every entry is verified against this spec and kicad-cli or pure-Python oracles. Each entry lists the inventory feature IDs it covers (**Covers**).
 
 | Toolset | New tools | Tools |
 |---|---|---|
-| `export` | 4 | `export_library_svg` (M11), `export_pcb_ps` (M11), `export_board_report` (M12), `run_netlist_generator` (M13) |
-| `jobsets` (new) | 2 | `manage_jobset` (M11), `run_jobset` (M11) |
-| `gerber` (new) | 4 | `inspect_gerbers` (M12), `compare_gerbers` (M12), `render_gerbers` (M12), `import_gerbers_to_board` (M13) |
+| `export` | 4 | `export_library_svg`, `export_pcb_ps`, `export_board_report`, `run_netlist_generator` |
+| `jobsets` (new) | 2 | `manage_jobset`, `run_jobset` |
+| `gerber` (new) | 4 | `inspect_gerbers`, `compare_gerbers`, `render_gerbers`, `import_gerbers_to_board` |
 
-Ten new tools; with the 21 existing tools this file now specifies 31 active tools. Parameter extensions to existing export tools follow the new entries; they ship in M11 unless stated otherwise.
+Ten new tools; with the 21 existing tools this file now specifies 31 active tools. Parameter extensions to existing export tools follow the new entries.
 
 Domain conventions E1–E9 apply to every new `export`-class tool here. Additional rules for the new toolsets:
 
@@ -858,7 +858,6 @@ Domain conventions E1–E9 apply to every new `export`-class tool here. Addition
 - **Errors:** E7. `not_found` (`what: symbol`/`footprint`, with suggestions) for unknown items; `invalid_argument` for `layers` with `kind: symbol`, or `include_hidden_*` with `kind: footprint`; `unsupported_capability` (`capability: cli_sym_export_svg` / `cli_fp_export_svg`) when the subcommand is missing.
 - **KiCad versions:** 9 and 10: kicad-cli (`sym export svg`, `fp export svg`; capabilities `cli_sym_export_svg`, `cli_fp_export_svg`). `.kicad_symdir` libraries (KiCad 10) are exported by first assembling a temporary single-file library copy when the probed kicad-cli cannot read a symdir. 11: probe-driven.
 - **Covers:** F-SYM-LIB-006, F-SYM-LIB-007, F-FPE-LIB-006
-- **Phase:** M11
 - **Aliases:** none
 - **Algorithm:** A-INV-EXP-07
 - **Scenarios:** SC-INV-EXP-001, SC-INV-EXP-002
@@ -889,7 +888,6 @@ Domain conventions E1–E9 apply to every new `export`-class tool here. Addition
 - **Errors:** E7. `invalid_argument` for scales outside 0.5–2.0. On KiCad 9: `unsupported_capability` (`capability: cli_pcb_export_ps`, `required_version: "10"`); KiCad 9 offers board PostScript only in the GUI.
 - **KiCad versions:** 10: kicad-cli `pcb export ps` (`cli_pcb_export_ps`); the exact flag names for scale, width correction and A4 are taken from the probe (E4). 9: refused as above. 11: probe-driven.
 - **Covers:** F-FAB-PLOT-004
-- **Phase:** M11
 - **Aliases:** none
 - **Scenarios:** SC-INV-EXP-003, SC-INV-EXP-004
 
@@ -913,7 +911,6 @@ Domain conventions E1–E9 apply to every new `export`-class tool here. Addition
 - **Errors:** E7 (no kicad-cli errors). `invalid_argument` (`reason: parse_failed`) for an unreadable board; `invalid_argument` for `units` with a format other than `footprint_rpt`.
 - **KiCad versions:** Pure-Python writer from the board file; no KiCad needed. Reads 9 and 10 boards (11 best effort; unknown tokens ignored and reported in `omitted`). KiCad 10 board features with no counterpart in the target format (backdrill, via protection, barcodes) are listed in `omitted`.
 - **Covers:** F-FAB-RPT-001, F-FAB-CMP-001, F-FAB-HYP-001, F-PCB-INSP-005
-- **Phase:** M12
 - **Aliases:** none
 - **Notes:** HyperLynx output is marked `experimental`: it is written from the publicly available description of the HYP format (A-INV-EXP-03) and validated only structurally (round-trip parse) until an owner-approved reader is available (OQ-EXP-INV-02).
 - **Algorithm:** A-INV-EXP-01, A-INV-EXP-03
@@ -939,7 +936,6 @@ Domain conventions E1–E9 apply to every new `export`-class tool here. Addition
 - **Errors:** E7. `not_permitted` (`reason: generator_not_allowlisted`, listing configured names) for an unknown generator; `not_permitted` under `OKM_TEST_SANDBOX` for `python`/`command`; `external_tool_failed` (`tool: generator name`, `exit_code`, `stderr_tail`) for a failing or output-less generator; `external_tool_failed` (`reason: timeout`).
 - **KiCad versions:** 9 and 10 (kicadxml netlist; `variant` needs KiCad 10 and the probed `cli_sch_netlist_variant` flag, else `unsupported_capability` `required_version: "10"`). 11: probe-driven.
 - **Covers:** F-SCH-BOM-003, F-SCH-NET-002
-- **Phase:** M13
 - **Aliases:** none
 - **Algorithm:** A-INV-EXP-06
 - **Scenarios:** SC-INV-EXP-008, SC-INV-EXP-009
@@ -971,7 +967,6 @@ KiCad jobsets (`.kicad_jobset`, JSON) store an ordered list of output jobs plus 
 - **Errors:** `not_found` (file, job id, destination id); `invalid_argument` (unknown job type for this KiCad, unknown settings key, destination job id that does not exist, `position` out of range, `parse_failed`); `conflict` (revision, target exists); `not_permitted` (`reason: file_open_in_kicad`) when KiCad holds the jobset or its project open (E11); `unsupported_capability` (`capability: fmt_jobset_job_<type>`, `required_version`) for a job type the target KiCad lacks (e.g. `pcb_export_stats` for a project opened by KiCad 9).
 - **KiCad versions:** Jobsets exist in 9 and 10 (file route). The available job types are taken from the version table plus the `kicad-cli jobset` probe; 10-only types on a KiCad 9 project fail as above. 11: unknown job types and keys are kept on round trip.
 - **Covers:** F-PRJ-JOB-001, F-PRJ-JOB-002, F-PRJ-JOB-003, F-PRJ-JOB-005, F-PRJ-JOB-006, F-PRJ-JOB-007
-- **Phase:** M11
 - **Aliases:** none
 - **Algorithm:** A-INV-EXP-04
 - **Scenarios:** SC-INV-EXP-010, SC-INV-EXP-011, SC-INV-EXP-012
@@ -996,7 +991,6 @@ KiCad jobsets (`.kicad_jobset`, JSON) store an ordered list of output jobs plus 
 - **Errors:** E7; `not_found` (project, jobset, destination id); `not_permitted` (`reason: command_not_allowlisted`, naming the job) when the jobset contains an `execute_command` job whose command is not on the `jobset_commands` allowlist (E12), checked before running; `external_tool_failed` when kicad-cli fails or a job fails with `stop_on_error` (partial results reported in `outcome`: `status: partial`, `failed_items` = failed jobs); `unsupported_capability` (`capability: cli_jobset_run`) when the subcommand is missing.
 - **KiCad versions:** 9 and 10: `kicad-cli jobset run` (`cli_jobset_run`). 10 adds `${JOBSET_OUTPUT_WORK_PATH}` and the per-job run log (`fmt_jobset_run_log`); on 9 per-job status is derived from kicad-cli's output lines and the presence of each job's outputs, and is marked `status_source: inferred`. 11: probe-driven.
 - **Covers:** F-PRJ-JOB-004, F-PRJ-JOB-005, F-PRJ-JOB-006, F-PRJ-JOB-007, F-PRJ-JOB-008
-- **Phase:** M11
 - **Aliases:** none
 - **Algorithm:** A-INV-EXP-05
 - **Scenarios:** SC-INV-EXP-013, SC-INV-EXP-014, SC-INV-EXP-015
@@ -1034,7 +1028,6 @@ Shared input: a **Gerber set** is one of: `files` (array of paths), `directory` 
 - **Errors:** `not_found`; `path_not_allowed`; `invalid_argument` (not exactly one set source; `archive_unsafe` for traversal, symlinks or over-limit size; `no_recognised_files`; `query_point` file not in the set).
 - **KiCad versions:** Pure-Python implementation; no KiCad needed (A-GBR-01..04). Independent of KiCad version. KiCad 11's `kicad-cli gerber info` (unconfirmed) is not used; if confirmed later it may serve as an extra oracle in tests only.
 - **Covers:** F-GBR-LOAD-001, F-GBR-LOAD-002, F-GBR-LOAD-003, F-GBR-LAY-001, F-GBR-ATTR-001, F-GBR-ATTR-002, F-GBR-ATTR-003, F-GBR-MEAS-001, F-GBR-CLI-001
-- **Phase:** M12
 - **Aliases:** none
 - **Algorithm:** A-GBR-01, A-GBR-02, A-GBR-03, A-GBR-04
 - **Scenarios:** SC-INV-GBR-001, SC-INV-GBR-002, SC-INV-GBR-003, SC-INV-GBR-004, SC-INV-GBR-005
@@ -1061,7 +1054,6 @@ Shared input: a **Gerber set** is one of: `files` (array of paths), `directory` 
 - **Errors:** as `inspect_gerbers`; `invalid_argument` (`pairs` missing for `explicit`; a pair file not in its set).
 - **KiCad versions:** Pure-Python implementation; no KiCad needed (A-GBR-05).
 - **Covers:** F-GBR-DISP-002, F-GBR-CLI-001
-- **Phase:** M12
 - **Aliases:** none
 - **Algorithm:** A-GBR-05
 - **Scenarios:** SC-INV-GBR-006, SC-INV-GBR-007, SC-INV-GBR-008
@@ -1094,7 +1086,6 @@ Shared input: a **Gerber set** is one of: `files` (array of paths), `directory` 
 - **Errors:** as `inspect_gerbers`; `invalid_argument` for a `layers[].file` not in the set, `highlight` with no X2 attributes in any file (`reason: no_attributes`), or a png larger than 100 megapixels (`reason: image_too_large`).
 - **KiCad versions:** Pure-Python implementation; no KiCad needed (A-GBR-06). PNG uses OKM's SVG→PNG renderer (OQ-29).
 - **Covers:** F-GBR-LAY-001, F-GBR-DISP-001, F-GBR-DISP-002, F-GBR-DISP-003, F-GBR-ATTR-001, F-GBR-PRN-001, F-GBR-CLI-001
-- **Phase:** M12
 - **Aliases:** none
 - **Algorithm:** A-GBR-06
 - **Scenarios:** SC-INV-GBR-009, SC-INV-GBR-010
@@ -1123,7 +1114,6 @@ Shared input: a **Gerber set** is one of: `files` (array of paths), `directory` 
 - **Errors:** as `inspect_gerbers`; `conflict` (`reason: target_exists`); `invalid_argument` (unknown KiCad layer name in `layer_map`, two files mapped to one copper layer, `copper_layers` smaller than mapped inner layers).
 - **KiCad versions:** Pure-Python implementation; writes the KiCad 10 board format by default and the 9 format on request (no 10-only tokens are needed). Result validated with `kicad-cli pcb drc` load when available (warning `not_validated` otherwise).
 - **Covers:** F-GBR-EXP-001
-- **Phase:** M13
 - **Aliases:** none
 - **Algorithm:** A-GBR-07
 - **Scenarios:** SC-INV-GBR-011, SC-INV-GBR-012
@@ -1139,7 +1129,7 @@ These rows are added to the existing entries' input tables. Version-gated option
 - **Validation:** the name must be registered in the project (as `export_bom`); `project` is located next to the input when omitted.
 - **Applies to:** `export_gerbers`, `export_pcb_pdf`, `export_pcb_svg`, `export_pcb_dxf`, `export_pcb_ps`, `export_position_file`, `export_ipc2581`, `export_odb`, `export_3d` (formats `step`, `brep`, `glb`, `ply`, `stl`, `vrml`, `xao` only; `stpz`, `u3d`, `pdf3d` reject it with `invalid_argument`), `export_netlist` (schematic input), `export_schematic_pdf`, `export_schematic_svg`, `export_schematic_dxf`, `export_schematic_ps`.
 - **KiCad versions:** 10 (`cli_variant`; KiCad 10 design variants, `fmt_variants`). On 9: `unsupported_capability` (`capability: cli_variant`, `required_version: "10"`). OQ-65 asked whether 10's plots and position files accept `--variant`; the 10.0.6 `--help` walk in the inventory confirms they do, so OQ-65 can close.
-- **Covers:** F-SCH-VAR-005, F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-016, SC-INV-EXP-017
+- **Covers:** F-SCH-VAR-005, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-016, SC-INV-EXP-017
 
 #### `export_gerbers`
 | Field | Type | Req | Default | Notes |
@@ -1148,7 +1138,7 @@ These rows are added to the existing entries' input tables. Version-gated option
 | `plot_invisible_text` | bool | no | false | `--plot-invisible-text`. 9 only (`cli_plot_invisible_text`); KiCad 10 removed the flag → `unsupported_capability` (`capability: cli_plot_invisible_text`, `detected: "10"`, message "removed in KiCad 10"). |
 | `variant` | string | no | | E-EXT-V |
 
-Already present and therefore not new (coverage note): subtract mask from silk is `subtract_soldermask` (E9); board plot settings are `layer_selection: board_plot_settings`; fab-layer sketch-pads and DNP hide/sketch/cross-out are the E9 fab-layer options. Output gains `zones_checked` (bool). **Covers:** F-FAB-GBR-003, F-FAB-GBR-004, F-FAB-GBR-006 (existing fields), F-FAB-GBR-007, F-FAB-GBR-008, F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-018, SC-INV-EXP-019
+Already present and therefore not new (coverage note): subtract mask from silk is `subtract_soldermask` (E9); board plot settings are `layer_selection: board_plot_settings`; fab-layer sketch-pads and DNP hide/sketch/cross-out are the E9 fab-layer options. Output gains `zones_checked` (bool). **Covers:** F-FAB-GBR-003, F-FAB-GBR-004, F-FAB-GBR-006 (existing fields), F-FAB-GBR-007, F-FAB-GBR-008, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-018, SC-INV-EXP-019
 
 #### `export_drill`
 | Field | Type | Req | Default | Notes |
@@ -1157,7 +1147,7 @@ Already present and therefore not new (coverage note): subtract mask from silk i
 | `report_path` | string | no | `<output>/<board>-drl.rpt` | `--report-path`; must lie inside `output` (staged with the drill files) |
 | `generate_tenting` | bool | no | false | `--generate-tenting`: via tenting/protection file for the fab (KiCad 10 via protection) |
 
-All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupported_capability` `required_version: "10"`. Output gains `report_file`, `tenting_files[]`. **Covers:** F-FAB-DRL-004, F-FAB-DRL-005 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-020
+All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupported_capability` `required_version: "10"`. Output gains `report_file`, `tenting_files[]`. **Covers:** F-FAB-DRL-004, F-FAB-DRL-005 · **Scenarios:** SC-INV-EXP-020
 
 #### `export_pcb_pdf`
 | Field | Type | Req | Default | Notes |
@@ -1168,7 +1158,7 @@ All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupporte
 | `check_zones` | bool | no | false | `--check-zones` |
 | `variant` | string | no | | E-EXT-V |
 
-`scale`, `background_color`, `exclude_property_popups`, `check_zones`: KiCad 10 (`cli_pdf_scale`, `cli_pdf_bg_color`, `cli_pdf_no_property_popups`, `cli_check_zones`); 9 → `unsupported_capability` `required_version: "10"`. **Covers:** F-FAB-PLOT-001, F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-021
+`scale`, `background_color`, `exclude_property_popups`, `check_zones`: KiCad 10 (`cli_pdf_scale`, `cli_pdf_bg_color`, `cli_pdf_no_property_popups`, `cli_check_zones`); 9 → `unsupported_capability` `required_version: "10"`. **Covers:** F-FAB-PLOT-001, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-021
 
 #### `export_pcb_svg`
 | Field | Type | Req | Default | Notes |
@@ -1177,7 +1167,7 @@ All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupporte
 | `check_zones` | bool | no | false | `--check-zones`; 10 only |
 | `variant` | string | no | | E-EXT-V |
 
-**Covers:** F-FAB-PLOT-002, F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-021
+**Covers:** F-FAB-PLOT-002, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-021
 
 #### `export_pcb_dxf`
 | Field | Type | Req | Default | Notes |
@@ -1187,7 +1177,7 @@ All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupporte
 | `check_zones` | bool | no | false | `--check-zones`; 10 only |
 | `variant` | string | no | | E-EXT-V |
 
-**Covers:** F-FAB-PLOT-003, F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-021
+**Covers:** F-FAB-PLOT-003, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-021
 
 #### `export_3d`
 | Field | Type | Req | Default | Applies to | Notes |
@@ -1198,7 +1188,7 @@ All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupporte
 | `no_extra_pad_thickness` | bool | no | false | `step`, `brep`, `glb`, `ply`, `stl`, `xao` | `--no-extra-pad-thickness`; 10 only (`cli_no_extra_pad_thickness`) |
 | `variant` | string | no | | see E-EXT-V | |
 
-`idf` output adds `idf {board_file, library_file, components, holes, outline_points}`; it works for 9 and 10 boards without kicad-cli. **Covers:** F-FAB-3D-004, F-FAB-3D-006, F-PCB-VAR-002 · **Phase:** M11 (`idf` M12) · **Scenarios:** SC-INV-EXP-022, SC-INV-EXP-023
+`idf` output adds `idf {board_file, library_file, components, holes, outline_points}`; it works for 9 and 10 boards without kicad-cli. **Covers:** F-FAB-3D-004, F-FAB-3D-006, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-022, SC-INV-EXP-023
 
 #### `export_ipc2581`
 | Field | Type | Req | Default | Notes |
@@ -1206,7 +1196,7 @@ All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupporte
 | `bom_revision` | string | no | | `--bom-rev`; 10 only (`cli_ipc2581_bom_rev`) |
 | `variant` | string | no | | E-EXT-V |
 
-**Covers:** F-FAB-IPC-002, F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-024
+**Covers:** F-FAB-IPC-002, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-024
 
 #### `export_odb`
 | Field | Type | Req | Default | Notes |
@@ -1214,14 +1204,14 @@ All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupporte
 | `check_zones` | bool | no | false | `--check-zones`; 10 only |
 | `variant` | string | no | | E-EXT-V |
 
-**Covers:** F-FAB-ODB-001, F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-024
+**Covers:** F-FAB-ODB-001, F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-024
 
 #### `export_position_file`
 | Field | Type | Req | Default | Notes |
 |---|---|---|---|---|
 | `variant` | string | no | | E-EXT-V; footprints excluded from position files for that variant are omitted by KiCad |
 
-**Covers:** F-PCB-VAR-002 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-016
+**Covers:** F-PCB-VAR-002 · **Scenarios:** SC-INV-EXP-016
 
 #### `export_schematic_pdf`, `export_schematic_svg`, `export_schematic_dxf`, `export_schematic_ps`
 | Field | Type | Req | Default | Notes |
@@ -1229,4 +1219,4 @@ All three: KiCad 10 (`cli_drill_report`, `cli_drill_tenting`); 9 → `unsupporte
 | `draw_hop_over` | bool | no | false | `--draw-hop-over`: draw wire hop-overs at unconnected crossings, sized by the project's hop-over setting. 10 only (`cli_draw_hop_over`); 9 → `unsupported_capability` `required_version: "10"` |
 | `variant` | string | no | | E-EXT-V (`${VARIANT}`/`${VARIANT_DESC}` text variables then resolve in the plot) |
 
-**Covers:** F-SCH-WIRE-005, F-SCH-VAR-005 · **Phase:** M11 · **Scenarios:** SC-INV-EXP-017, SC-INV-EXP-025
+**Covers:** F-SCH-WIRE-005, F-SCH-VAR-005 · **Scenarios:** SC-INV-EXP-017, SC-INV-EXP-025
