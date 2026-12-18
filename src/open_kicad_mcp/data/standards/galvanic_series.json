@@ -1,0 +1,51 @@
+{
+  "license": "Apache-2.0",
+  "source": {
+    "standard": "MIL-STD-889 (anodic index tables published with it)",
+    "edition": "potential-based editions, before D",
+    "table": "Anodic index, gold = 0 V"
+  },
+  "verification": {
+    "method": "Transcribed from a published reproduction, not from the standard itself. 'sources' counts the consulted reproductions that show the value.",
+    "checked": "2026-12-16",
+    "complete": false,
+    "consulted": [
+      "https://en.wikipedia.org/wiki/Galvanic_corrosion (all rows; cites Roberge, Handbook of Corrosion Engineering)",
+      "https://www.engineersedge.com/galvanic_capatability.htm (search extract: part of the table)",
+      "https://us.misumi-ec.com/blog/galvanic-compatiblity-and-corrosion-table/ (search extract: copper, brass, magnesium)"
+    ],
+    "notes": [
+      "Rows with sources = 1 rest on one secondary source.",
+      "The Misumi table gives other values for tin, lead, cadmium and zinc.",
+      "Monel is left out: the reproduction lists it at two values."
+    ]
+  },
+  "rows": [
+    {"metal": "gold", "anodic_index_v": 0.0, "sources": 2},
+    {"metal": "rhodium on silver-plated copper", "anodic_index_v": 0.05, "sources": 2},
+    {"metal": "silver", "anodic_index_v": 0.15, "sources": 2},
+    {"metal": "nickel", "anodic_index_v": 0.3, "sources": 1},
+    {"metal": "titanium", "anodic_index_v": 0.3, "sources": 1},
+    {"metal": "copper", "anodic_index_v": 0.35, "sources": 2},
+    {"metal": "brass", "anodic_index_v": 0.4, "sources": 2},
+    {"metal": "bronze", "anodic_index_v": 0.4, "sources": 1},
+    {"metal": "high brass", "anodic_index_v": 0.45, "sources": 1},
+    {"metal": "stainless steel, 18% chromium", "anodic_index_v": 0.5, "sources": 2},
+    {"metal": "chromium plating", "anodic_index_v": 0.6, "sources": 1},
+    {"metal": "tin plating", "anodic_index_v": 0.6, "sources": 1},
+    {"metal": "stainless steel, 12% chromium", "anodic_index_v": 0.6, "sources": 1},
+    {"metal": "tin-lead solder", "anodic_index_v": 0.65, "sources": 2},
+    {"metal": "lead", "anodic_index_v": 0.7, "sources": 2},
+    {"metal": "aluminium, 2000 series wrought", "anodic_index_v": 0.75, "sources": 1},
+    {"metal": "iron", "anodic_index_v": 0.85, "sources": 1},
+    {"metal": "carbon steel", "anodic_index_v": 0.85, "sources": 1},
+    {"metal": "aluminium, other wrought", "anodic_index_v": 0.9, "sources": 1},
+    {"metal": "aluminium, silicon casting", "anodic_index_v": 0.9, "sources": 1},
+    {"metal": "aluminium, other casting", "anodic_index_v": 0.95, "sources": 2},
+    {"metal": "cadmium plating", "anodic_index_v": 0.95, "sources": 2},
+    {"metal": "galvanized steel", "anodic_index_v": 1.2, "sources": 2},
+    {"metal": "zinc", "anodic_index_v": 1.25, "sources": 1},
+    {"metal": "magnesium", "anodic_index_v": 1.75, "sources": 2},
+    {"metal": "beryllium", "anodic_index_v": 1.85, "sources": 1}
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "license": "Apache-2.0",
+  "source": {
+    "standard": "IPC-7351B",
+    "edition": "B (2010)",
+    "table": "Table 3-2 (gull-wing leads, pitch greater than 0.625 mm); courtyard excess of the same tables",
+    "title": "Generic Requirements for Surface Mount Design and Land Pattern Standard: solder fillet goals"
+  },
+  "verification": {
+    "method": "Transcribed from published reference pages, not from the standard itself. A value is kept only when at least two independent pages agree; families where the pages disagree, or where only one page or a copy of the standard itself gives values, are left out.",
+    "checked": "2026-12-17",
+    "complete": false,
+    "consulted": [
+      "https://pcbsync.com/ipc-7351-land-pattern/",
+      "https://www.pcb-3d.com/tutorials/create-a-footprint-using-ipc-compliant-footprint-wizard-part-1/",
+      "https://www.atlaspcb.com/blog/pcb-land-pattern-design-ipc-7351b-footprint-standards/"
+    ],
+    "missing": {
+      "chip": "Toe agrees (0.55/0.35/0.15) but heel and side differ between the pages.",
+      "chip_small": "Only one page gives values.",
+      "molded": "No page consulted gives values.",
+      "gull_wing_fine": "No page consulted separates pitches of 0.625 mm or less.",
+      "no_lead": "The pages disagree (one repeats the gull-wing values).",
+      "bga": "Only one page gives a land-to-ball ratio, and no table."
+    },
+    "notes": [
+      "IPC-7351B gives other heel goals for gull wings whose Smin is at most Amax; they are not included."
+    ]
+  },
+  "levels": ["most", "nominal", "least"],
+  "courtyard_excess": [0.5, 0.25, 0.1],
+  "families": {
+    "gull_wing": {
+      "applies": "Gull-wing leads, pitch greater than 0.625 mm",
+      "toe": [0.55, 0.35, 0.15],
+      "heel": [0.45, 0.35, 0.25],
+      "side": [0.05, 0.03, 0.01]
+    }
+  },
+  "bga_lands": []
+}

@@ -1,0 +1,28 @@
+{
+  "license": "Apache-2.0",
+  "source": {
+    "standard": "IPC-6011 and IPC-6012",
+    "edition": "IPC-6012F according to one summary; the others name no revision",
+    "table": "Performance classes; minimum annular ring; hole plating (Table 3-2)"
+  },
+  "verification": {
+    "method": "Transcribed from published summaries, not from the standards themselves. Only values on which two summaries agree are given; null means not verified.",
+    "checked": "2026-12-16",
+    "complete": false,
+    "consulted": [
+      "https://jlcpcb.com/blog/ipc-6012-standards",
+      "https://resources.altium.com/p/meeting-standards-ipc-6012-class-3-annular-ring",
+      "https://www.protoexpress.com/?p=15234"
+    ],
+    "notes": [
+      "Class 2 external ring: the summaries disagree (0.050 mm, or breakout below 90 degrees).",
+      "Class 1 values and the thin-area plating values have one source each, so they are left out.",
+      "The IPC-2221 producibility levels are not transcribed."
+    ]
+  },
+  "rows": [
+    {"class": "1", "name": "General electronic products", "description": "Products whose main need is that the finished assembly works.", "key_minima": {"annular_ring_external_mm": null, "annular_ring_internal_mm": null, "breakout_internal_deg": null, "hole_plating_average_um": null, "hole_plating_thin_um": null}},
+    {"class": "2", "name": "Dedicated service electronic products", "description": "Products that need long life and steady service, where a stop is undesirable but not critical.", "key_minima": {"annular_ring_external_mm": null, "annular_ring_internal_mm": null, "breakout_internal_deg": 90, "hole_plating_average_um": 20, "hole_plating_thin_um": null}},
+    {"class": "3", "name": "High reliability electronic products", "description": "Products that must work on demand, where a failure is not acceptable.", "key_minima": {"annular_ring_external_mm": 0.05, "annular_ring_internal_mm": 0.025, "breakout_internal_deg": 0, "hole_plating_average_um": 25, "hole_plating_thin_um": null}}
+  ]
+}

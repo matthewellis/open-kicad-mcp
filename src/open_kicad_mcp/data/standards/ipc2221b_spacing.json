@@ -1,0 +1,35 @@
+{
+  "license": "Apache-2.0",
+  "source": {
+    "standard": "IPC-2221B",
+    "edition": "B (2012)",
+    "table": "Table 6-1",
+    "title": "Electrical conductor spacing"
+  },
+  "verification": {
+    "method": "Transcribed from published reproductions, not from the standard itself. Every cell agrees in the first three.",
+    "checked": "2026-12-16",
+    "complete": true,
+    "consulted": [
+      "https://help.altair.com/pollex/topics/pollex/verification/dfe_ipc_material_r.htm",
+      "https://www.sfcircuits.com/pcb-school/pcb-line-spacing-clearance-creepage",
+      "https://www.ema-eda.com/ema-resources/blog/pcb-clearance-and-creepage-distance-table/",
+      "https://philipmcgaw.com/creepage-and-clearance/"
+    ],
+    "notes": [
+      "The fourth reproduction gives 2.5 mm, not 1.25 mm, for B2 at 251-300 V; its other cells agree."
+    ]
+  },
+  "rows": [
+    {"band": "0-15", "max_v": 15, "unit": "mm", "B1": 0.05, "B2": 0.1, "B3": 0.1, "B4": 0.05, "A5": 0.13, "A6": 0.13, "A7": 0.13},
+    {"band": "16-30", "max_v": 30, "unit": "mm", "B1": 0.05, "B2": 0.1, "B3": 0.1, "B4": 0.05, "A5": 0.13, "A6": 0.25, "A7": 0.13},
+    {"band": "31-50", "max_v": 50, "unit": "mm", "B1": 0.1, "B2": 0.6, "B3": 0.6, "B4": 0.13, "A5": 0.13, "A6": 0.4, "A7": 0.13},
+    {"band": "51-100", "max_v": 100, "unit": "mm", "B1": 0.1, "B2": 0.6, "B3": 1.5, "B4": 0.13, "A5": 0.13, "A6": 0.5, "A7": 0.13},
+    {"band": "101-150", "max_v": 150, "unit": "mm", "B1": 0.2, "B2": 0.6, "B3": 3.2, "B4": 0.4, "A5": 0.4, "A6": 0.8, "A7": 0.4},
+    {"band": "151-170", "max_v": 170, "unit": "mm", "B1": 0.2, "B2": 1.25, "B3": 3.2, "B4": 0.4, "A5": 0.4, "A6": 0.8, "A7": 0.4},
+    {"band": "171-250", "max_v": 250, "unit": "mm", "B1": 0.2, "B2": 1.25, "B3": 6.4, "B4": 0.4, "A5": 0.4, "A6": 0.8, "A7": 0.4},
+    {"band": "251-300", "max_v": 300, "unit": "mm", "B1": 0.2, "B2": 1.25, "B3": 12.5, "B4": 0.4, "A5": 0.4, "A6": 0.8, "A7": 0.8},
+    {"band": "301-500", "max_v": 500, "unit": "mm", "B1": 0.25, "B2": 2.5, "B3": 12.5, "B4": 0.8, "A5": 0.8, "A6": 1.5, "A7": 0.8},
+    {"band": ">500", "max_v": null, "unit": "mm/V", "B1": 0.0025, "B2": 0.005, "B3": 0.025, "B4": 0.00305, "A5": 0.00305, "A6": 0.00305, "A7": 0.00305}
+  ]
+}
