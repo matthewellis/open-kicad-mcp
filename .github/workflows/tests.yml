@@ -127,12 +127,12 @@ jobs:
           EOF
       - name: pytest -m kicad
         if: ${{ matrix.part == 'tests' }}
-        # -v names each test as it starts, so a hang shows which one; faulthandler dumps every
+        # -vv names each test as it starts and shows whole assertion diffs, so a hang shows which one; faulthandler dumps every
         # thread's stack when a test runs over 15 minutes.
         timeout-minutes: 140
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
-          uv run pytest -m kicad --ignore=tests/real_world -rs -v --durations=25
+          uv run pytest -m kicad --ignore=tests/real_world -rs -vv --durations=25
           -o faulthandler_timeout=900
       - name: Harness (every domain)
         if: ${{ matrix.part == 'harness' }}

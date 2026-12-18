@@ -62,3 +62,17 @@ def test_a_scenario_gets_its_own_kicad(kicad_install: SandboxInstall) -> None:
     engine = Engine(okm_config(), None, [kicad_install])
     asyncio.run(engine.run(load_scenario(raw, "x")))
     assert [step.problems for step in engine.results.okm] == [[], []]
+
+
+def test_a_scenario_for_a_missing_kicad_is_skipped() -> None:
+    raw = {
+        "id": "S",
+        "title": "t",
+        "fixture": "F-EMPTY",
+        "kicad_version": "9",
+        "step": [{"write": {"file": "x", "text": ""}}, {"tool": "get_kicad_status"}],
+    }
+    engine = Engine(okm_config(), None, [])
+    asyncio.run(engine.run(load_scenario(raw, "x")))
+    found = [(step.verdict, step.problems) for step in engine.results.okm]
+    assert found == [("skipped", ["KiCad 9 is not installed"])] * 2

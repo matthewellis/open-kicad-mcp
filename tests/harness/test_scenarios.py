@@ -60,6 +60,11 @@ def test_expected_errors(tmp_path: Path) -> None:
     assert len(problems(tmp_path, data, False, error="conflict", error_field="x")) == 2
     assert problems(tmp_path, data, False) == ["expected success, got not_found"]
     assert problems(tmp_path, {}, error="conflict") == ["expected conflict, but the call succeeded"]
+    either = ["unsupported_capability", "not_found"]
+    assert problems(tmp_path, data, False, error=either) == []
+    assert problems(tmp_path, data, False, error=["conflict", "busy"]) == [
+        "expected conflict or busy, got not_found"
+    ]
 
 
 def test_file_actions(tmp_path: Path) -> None:

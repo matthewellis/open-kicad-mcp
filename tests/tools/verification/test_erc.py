@@ -49,10 +49,15 @@ async def test_scn_sc_ver_001(tools: KiCadTools, tmp_path: Path) -> None:
     assert result["error_count"] >= 2
     assert json.loads(report.read_bytes()) == result
 
-    assert result["coordinates"]["status"] == "corrected"
     pin = next(v for v in result["violations"] if "R9 Pin 1" in v["items"][0]["description"])
     assert pin["pos"] == {"x": 50.8, "y": 46.99}
-    assert pin["kicad_reported_pos"] == {"x": 0.508, "y": 0.4699}
+    release = tuple(int(n) for n in result["kicad_cli_version"].split(".")[:3])
+    if release < (10, 0, 7):  # these write ERC positions 100 times too small
+        assert result["coordinates"]["status"] == "corrected"
+        assert pin["kicad_reported_pos"] == {"x": 0.508, "y": 0.4699}
+    else:
+        assert result["coordinates"]["status"] == "verbatim"
+        assert pin["kicad_reported_pos"] == {"x": 50.8, "y": 46.99}
     assert pin["sheet"] == {"path": "/", "page": "1"}
 
     errors = await tools.ok("run_erc", schematic=str(project.schematic), severity="error", limit=1)

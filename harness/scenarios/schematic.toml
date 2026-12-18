@@ -1610,8 +1610,8 @@ kicad = "demo/demo.kicad_pcb"
 [[scenario.step]]
 tool = "edit_variant"
 args = { project = "{work}/demo/demo.kicad_pro", action = "set_current", variant = "LITE", target = "live_board", board = "{work}/demo/demo.kicad_pcb" }
-# KiCad 10.0.6 has no variant commands in its API; a later release may answer not_found instead.
-expect.error = "unsupported_capability"
+# KiCad 10.0.6 has no variant commands in its API; 10.0.9 has them and does not know LITE.
+expect.error = ["unsupported_capability", "not_found"]
 expect.unchanged = true
 
 [[scenario]]

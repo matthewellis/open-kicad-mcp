@@ -367,12 +367,23 @@ async def delete_all(path: Path) -> None:
 async def test_live_placement_matches_the_file_route(
     live_board: Path, tmp_path: Path, kicad_install: SandboxInstall, side: str
 ) -> None:
-    major = int(kicad_install.version.split(".")[0])
-    file = write_divider_project(tmp_path, major=major).board
+    version = tuple(int(n) for n in kicad_install.version.split("."))
+    file = write_divider_project(tmp_path, major=version[0]).board
+    carried = 0
     try:
         for i, (library, name) in enumerate(STOCK):
             options = {"lib_id": f"{library}:{name}", "rotation": 45.0 * i, "side": side}
-            plan = adder(stock(kicad_install, library, name), **options)
+            definition = stock(kicad_install, library, name)
+            plan = adder(definition, **options)
+            if lost_by_api(definition, version):
+                # Some library releases add items the API cannot carry: KiCad must not get them.
+                with pytest.raises(OkmError) as refused:
+                    await edit_board(
+                        context(live_board.parent), str(live_board), plan, operation="p"
+                    )
+                assert refused.value.reason == "api_unrepresentable_item", name
+                continue
+            carried += 1
             live = await edit_board(
                 context(live_board.parent), str(live_board), plan, operation="p"
             )
@@ -382,6 +393,8 @@ async def test_live_placement_matches_the_file_route(
             assert differences(by_text(b), by_text(a)) == [], name
     finally:
         await delete_all(live_board)
+    if not carried:
+        pytest.skip("this library release has no stock footprint here that the API can carry")
 
 
 @pytest.mark.kicad

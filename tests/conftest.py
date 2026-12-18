@@ -75,7 +75,7 @@ def unavailable(reason: str) -> NoReturn:
 #: sandbox's own refusals and the fixtures' "not installed".
 _MISSING_KICAD = re.compile(
     r"KiCad exited|private API socket|no display is available|private KiCad is not supported"
-    r"|sandbox-exec is missing|no KiCad|KiCad \\d+ is not installed|KiCad did not"
+    r"|sandbox-exec is missing|no KiCad (\d+ )?installed|KiCad \d+ is not installed|KiCad did not"
 )
 
 

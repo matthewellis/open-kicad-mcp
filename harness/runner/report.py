@@ -32,7 +32,8 @@ def to_markdown(results: Results, meta: dict[str, Any]) -> str:
         verdicts = Counter(step.verdict for step in results.okm if step.tool == tool)
         found = ", ".join(f"{count} {verdict}" for verdict, count in sorted(verdicts.items()))
         out.append(f"| `{tool}` | {found} |")
-    for title, wanted in (("Failures", "fail"), ("Missing tools", "missing")):
+    sections = (("Failures", "fail"), ("Missing tools", "missing"), ("Skipped", "skipped"))
+    for title, wanted in sections:
         steps = [step for step in results.okm if step.verdict == wanted]
         if not steps:
             continue

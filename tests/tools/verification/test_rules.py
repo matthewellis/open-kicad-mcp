@@ -93,8 +93,10 @@ async def test_layer_limits_for_vias(tools: KiCadTools, tmp_path: Path) -> None:
         min_via_diameter=0.8,
         min_hole_size=0.5,
     )
-    assert len(await found(tools, project, "via_diameter")) == 1
-    assert len(await found(tools, project, "drill_out_of_range")) == 1
+    result = await tools.ok("run_drc", board=str(project.board), limit=1000)
+    rules = sorted(v["rule"] for v in result["violations"])
+    assert rules.count("via_diameter") == 1, (rules, rules_of(project).read_text())
+    assert rules.count("drill_out_of_range") == 1, rules
 
 
 def void(_: object) -> None:

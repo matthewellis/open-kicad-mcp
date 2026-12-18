@@ -528,12 +528,16 @@ async def _remove(board: Path, uuids: list[str]) -> None:
 
 
 async def test_scn_pcb_066_unrepresentable_footprint(
-    live: Tools, live_board: Path, major: int
+    live: Tools, live_board: Path, major: int, kicad_install: SandboxInstall
 ) -> None:
     if major < 10:
         pytest.skip("KiCad 9 footprints have no pad-to-unit map")
     library(live_board.parent, '(units (unit (name "A") (pins "1")))')
     before = await live.ok("get_board_info", board=str(live_board))
+    if tuple(int(n) for n in kicad_install.version.split(".")) >= (10, 0, 8):
+        # The API carries the pad-to-unit map from 10.0.8 on, so the footprint goes through.
+        await live.ok("add_mounting_hole", board=str(live_board), x=9, y=9, footprint="Lib:Hole")
+        return
     error = await live.fail(
         "add_mounting_hole", board=str(live_board), x=9, y=9, footprint="Lib:Hole"
     )
@@ -554,7 +558,9 @@ async def test_live_artwork_and_picture(live: Tools, live_board: Path, tmp_path:
     shown, image = await picture(live, board=board, layers=["F.Cu"], width=400, height=400)
     assert shown["source"] == "live"
     assert image.convert("RGB").getpixel((120, 120)) == (200, 52, 52)
-    assert image.convert("RGB").getpixel((190, 190)) == (0, 16, 35)
+    rgb = image.convert("RGB")
+    row = [rgb.getpixel((x, 190)) for x in range(100, 280, 10)]
+    assert rgb.getpixel((190, 190)) == (0, 16, 35), (image.size, row)
 
 
 async def test_scn_pcb_025_live_origins(live: Tools, live_board: Path) -> None:

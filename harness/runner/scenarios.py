@@ -15,7 +15,9 @@ board open. It starts after the file actions that come before the first other st
 
 ``kicad_version = "9"`` (or ``"10"``) builds the fixture in that KiCad's file format, gives OKM that
 release's kicad-cli, and opens the private KiCad with that release. Without it the newest installed
-KiCad is used.
+KiCad is used. When that release is not installed, the scenario's steps are ``skipped``.
+
+``expect.error`` is one error kind, or a list of the kinds a correct server may give.
 
 A step can have a ``name``. Later steps of the same scenario can then use what it returned:
 ``{steps.<name>.<path>}`` in an argument is replaced by the value at that dotted path of the named
@@ -331,8 +333,10 @@ def _check_error(want: Mapping[str, Any], reply: Reply) -> list[str]:
     if reply.ok:
         return [f"expected {want['error']}, but the call succeeded"]
     wrong = []
-    if reply.error_kind != want["error"]:
-        wrong.append(f"expected {want['error']}, got {reply.error_kind}")
+    # A list names every kind a correct server may give, such as one per KiCad release.
+    kinds = want["error"] if isinstance(want["error"], list) else [want["error"]]
+    if reply.error_kind not in kinds:
+        wrong.append(f"expected {' or '.join(kinds)}, got {reply.error_kind}")
     for key in ("field", "reason"):
         found = lookup(reply.data, f"error.{key}")
         expected = want.get(f"error_{key}")
