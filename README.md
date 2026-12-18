@@ -23,7 +23,7 @@ Assistants are good at the reasoning parts of electronics design: choosing parts
 
 - **KiCad 10**, including `kicad-cli`, installed in the usual place or on `PATH`. KiCad 9 support is planned; KiCad 11 is supported on a best-effort basis.
 - **Python 3.11+** and **[uv](https://docs.astral.sh/uv/)**.
-- Optional: to edit a board live while it is open in KiCad, enable the API in KiCad (**Preferences → Plugins → Enable KiCad API**). Without it, the server works on the saved files.
+- Optional: to edit a board live while it is open in KiCad, turn on **Enable KiCad API** in KiCad's preferences, on the **Plugins** page (on macOS: **KiCad → Settings… → Plugins**). Without it, the server works on the saved files.
 
 ## Install
 
@@ -54,7 +54,7 @@ claude mcp add kicad --scope user -- open-kicad-mcp
 
 ### Claude Desktop
 
-Edit `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`), or open it from **Settings → Developer → Edit Config**:
+Edit `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`, Linux: `~/.config/Claude/`), or open it from **Settings → Developer → Edit Config**:
 
 ```json
 {
@@ -79,7 +79,7 @@ command = "open-kicad-mcp"
 
 ### Gemini CLI
 
-In `~/.gemini/settings.json` (or `.gemini/settings.json` in a project):
+Google replaced Gemini CLI with Antigravity CLI in June 2026. Existing Gemini CLI installs read MCP servers from `~/.gemini/settings.json` (or `.gemini/settings.json` in a project):
 
 ```json
 {
@@ -89,37 +89,37 @@ In `~/.gemini/settings.json` (or `.gemini/settings.json` in a project):
 }
 ```
 
-### VS Code (GitHub Copilot agent mode)
+For Antigravity CLI, see its own documentation.
 
-In `.vscode/mcp.json` in your workspace, or with **MCP: Add Server** from the Command Palette:
+### VS Code (GitHub Copilot)
+
+Run **MCP: Add Server** from the Command Palette, or add a `.mcp.json` file at the root of your workspace:
 
 ```json
 {
-  "servers": {
+  "mcpServers": {
     "kicad": { "type": "stdio", "command": "open-kicad-mcp" }
   }
 }
 ```
 
-### Cursor and Windsurf
+The older `.vscode/mcp.json` file, with a top-level `servers` key, is deprecated.
 
-Cursor reads `~/.cursor/mcp.json` (or `.cursor/mcp.json` in a project), and Windsurf reads `~/.codeium/windsurf/mcp_config.json`. Both use the same shape:
+### Other clients
+
+Most other MCP clients, including Cursor and Windsurf, take a JSON entry of this shape under an `mcpServers` key. Check the client's documentation for where its config file lives.
 
 ```json
-{
-  "mcpServers": {
-    "kicad": { "command": "open-kicad-mcp" }
-  }
-}
+"kicad": { "command": "open-kicad-mcp" }
 ```
 
 ### ChatGPT and other web apps
 
-Web apps connect only to remote MCP servers over HTTPS. The server can run over HTTP (see below), but it binds to localhost and is meant for local use, so this setup isn't covered here.
+OpenAI's MCP support connects to a server by URL over the internet. This server runs on your machine and its HTTP transport listens only on localhost, so that setup isn't covered here.
 
 ### If your client struggles with 415 tools
 
-By default the server lists every tool. Some clients cap the number of tools they accept, or choose tools less well when there are hundreds. For those, start with the small starter kit instead:
+By default the server lists every tool. Some clients cap the number of tools they accept (VS Code's Local agent, for example, stops at 128 tools per request), or choose tools less well when there are hundreds. For those, start with the small starter kit instead:
 
 ```json
 "kicad": { "command": "open-kicad-mcp", "env": { "OKM_EAGER_TOOLSETS": "0" } }
