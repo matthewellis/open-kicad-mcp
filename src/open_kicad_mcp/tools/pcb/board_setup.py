@@ -1,0 +1,321 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Tools that change the board setup: layers, stackup and origins."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from kipy.board import Board
+from kipy.geometry import Vector2
+from kipy.proto.board.board_commands_pb2 import BoardOriginType
+from pydantic import Field
+
+from open_kicad_mcp.errors import ErrorKind, OkmError
+from open_kicad_mcp.kicad.board import (
+    LAYER_IDS,
+    ORIGINS,
+    BoardDoc,
+    BoardEdit,
+    edit_board,
+    is_copper,
+    open_live_board,
+)
+from open_kicad_mcp.kicad.board.geometry import Point, snap_point, to_nm
+from open_kicad_mcp.kicad.board.layers import layer_from_ipc, layer_to_ipc
+from open_kicad_mcp.kicad.board.schemas import (
+    BoardEditInput,
+    BoardEditOutput,
+    BoardPath,
+    Millimetres,
+    PositiveMm,
+)
+from open_kicad_mcp.kicad.board.stackup import (
+    add_default_stackup,
+    enable_layer,
+    general_thickness,
+    read_stackup,
+    require_stackup,
+    set_row,
+)
+from open_kicad_mcp.kicad.sexpr import build
+from open_kicad_mcp.server import ToolContext
+from open_kicad_mcp.toolsets import ToolInput, ToolOutput
+
+from .board_info import LayerRow, StackupRow, layer_row, origins
+
+
+def _bad(field: str, reason: str, message: str, hint: str | None = None) -> OkmError:
+    return OkmError(ErrorKind.INVALID_ARGUMENT, message, field=field, reason=reason, hint=hint)
+
+
+# add_layer --------------------------------------------------------------------------------------
+
+
+class AddLayerInput(BoardEditInput):
+    layer: Annotated[
+        str,
+        Field(description="Canonical name: In1.Cu to In30.Cu, User.1 to User.45 or F.Adhes."),
+    ]
+    user_name: Annotated[str | None, Field(min_length=1)] = None
+    type: Annotated[
+        Literal["signal", "power", "mixed", "jumper"] | None,
+        Field(description="Copper layers only. Default: signal."),
+    ] = None
+
+
+class AddLayerOutput(BoardEditOutput):
+    added_layers: list[LayerRow]
+    copper_layer_count: int
+    already_enabled: bool
+    stackup_rows_added: int
+
+
+async def add_layer(args: AddLayerInput, ctx: ToolContext) -> AddLayerOutput:
+    name = args.layer
+    if name not in LAYER_IDS:
+        raise _bad(
+            "layer",
+            "non_canonical_layer",
+            f"{name!r} is not one of KiCad's layer names.",
+            "Pass a name such as In1.Cu or User.1, and your own name as user_name.",
+        )
+    if args.type is not None and not is_copper(name):
+        raise _bad("type", "not_a_copper_layer", "Only copper layers have a type.")
+
+    def plan(edit: BoardEdit) -> tuple[list[str], list[str], bool]:
+        layers = edit.board.layers
+        taken = {n for row in layers if row.name != name for n in (row.name, row.user_name)}
+        if args.user_name is not None and (
+            args.user_name in taken or (args.user_name in LAYER_IDS and args.user_name != name)
+        ):
+            raise _bad(
+                "user_name", "duplicate_name", f"The board has a layer {args.user_name!r} already."
+            )
+        outcome: list[tuple[list[str], list[str]]] = []
+        edit.set(
+            lambda board: outcome.append(enable_layer(board.root, name, args.type, args.user_name)),
+            read=lambda board: list(board.layers),
+        )
+        return *outcome[0], name in layers
+
+    result = await edit_board(
+        ctx,
+        args.board,
+        plan,
+        operation="add_layer",
+        expected_revision=args.expected_revision,
+        file_only=True,
+    )
+    added, rows, already = result.value
+    if rows:
+        ctx.warn(
+            "stackup_defaults_inserted",
+            "The new stackup rows hold KiCad's default values, and the board thickness follows "
+            "them. Set the real values with set_stackup_layer or in Board Setup.",
+        )
+    layers = result.board.layers
+    return AddLayerOutput(
+        added_layers=[layer_row(layer) for layer in layers if layer.name in added],
+        copper_layer_count=len(layers.copper),
+        already_enabled=already,
+        stackup_rows_added=len(rows),
+        **result.fields(),
+    )
+
+
+# set_stackup_layer ------------------------------------------------------------------------------
+
+
+class SetStackupLayerInput(BoardEditInput):
+    index: Annotated[int | None, Field(ge=0, description="Row of get_board_stackup.")] = None
+    layer: Annotated[
+        str | None, Field(description="Canonical or user name, or a label such as dielectric 1.")
+    ] = None
+    sublayer: Annotated[int, Field(ge=0)] = 0
+    thickness: PositiveMm | None = None
+    epsilon_r: Annotated[
+        float | None, Field(gt=0, allow_inf_nan=False, description="Dielectrics only.")
+    ] = None
+    loss_tangent: Annotated[
+        float | None, Field(ge=0, allow_inf_nan=False, description="Dielectrics only.")
+    ] = None
+    material: Annotated[str | None, Field(min_length=1, description="Dielectrics only.")] = None
+    create_stackup: Annotated[
+        bool,
+        Field(
+            description="When the board has no stackup yet, first write the one KiCad would. "
+            "Alone, only that."
+        ),
+    ] = False
+
+
+class SetStackupLayerOutput(BoardEditOutput):
+    layer: StackupRow
+    general_thickness: float | None
+
+
+def _stackup_rows(board: BoardDoc) -> list[dict[str, Any]] | None:
+    stackup = read_stackup(board.root)
+    return None if stackup is None else [r.to_dict() for r in stackup.rows]
+
+
+async def set_stackup_layer(args: SetStackupLayerInput, ctx: ToolContext) -> SetStackupLayerOutput:
+    given = {
+        name: value
+        for name in ("thickness", "material", "epsilon_r", "loss_tangent")
+        if (value := getattr(args, name)) is not None
+    }
+    if not given and not args.create_stackup:
+        raise _bad(
+            "thickness", "no_value", "Give a thickness, epsilon_r, loss_tangent or material."
+        )
+
+    def plan(edit: BoardEdit) -> int:
+        if args.create_stackup and read_stackup(edit.board.root) is None:
+            edit.set(lambda board: add_default_stackup(board.root), read=_stackup_rows)
+        if not given:
+            return 0
+        row = require_stackup(edit.board.root).find(args.index, args.layer)
+        if row is None:
+            wanted = args.layer if args.layer is not None else f"row {args.index}"
+            raise OkmError(
+                ErrorKind.NOT_FOUND,
+                f"The stackup has no {wanted}.",
+                what="stackup_row",
+                name=wanted,
+            )
+        if row.type != "dielectric" and (wrong := sorted(given.keys() - {"thickness"})):
+            raise _bad(wrong[0], "not_a_dielectric", f"{row.name} is not a dielectric.")
+        if row.type in ("silkscreen", "solderpaste"):
+            raise _bad("thickness", "no_thickness", f"KiCad keeps no thickness for {row.name}.")
+        if args.sublayer >= len(row.plies):
+            raise _bad("sublayer", "out_of_range", f"{row.name} has {len(row.plies)} sub-layer(s).")
+        edit.set(
+            lambda board: set_row(board.root, row, args.sublayer, given),
+            read=lambda board: (
+                [r.to_dict() for r in require_stackup(board.root).rows],
+                general_thickness(board.root),
+            ),
+        )
+        return row.index
+
+    result = await edit_board(
+        ctx,
+        args.board,
+        plan,
+        operation="set_stackup_layer",
+        expected_revision=args.expected_revision,
+        file_only=True,
+    )
+    row = require_stackup(result.board.root).rows[result.value]
+    return SetStackupLayerOutput(
+        layer=StackupRow(**row.to_dict()),
+        general_thickness=general_thickness(result.board.root),
+        **result.fields(),
+    )
+
+
+# set_board_origin -------------------------------------------------------------------------------
+
+
+class SetBoardOriginInput(BoardEditInput):
+    type: Literal["drill", "grid", "both"] = "drill"
+    x: Millimetres
+    y: Millimetres
+
+
+class SetBoardOriginOutput(BoardEditOutput):
+    drill_origin: dict[str, float]
+    grid_origin: dict[str, float]
+
+
+def _write_origin(board: BoardDoc, kind: str, point: Point) -> None:
+    """KiCad leaves an origin at 0, 0 out of the file."""
+    head = ORIGINS[kind]
+    setup = board.root.find("setup")
+    if setup is None:
+        table = board.root.find("layers")
+        assert table is not None
+        setup = board.root.insert_after(table, build("setup"))
+    old = setup.find(head)
+    if point == (0, 0):
+        if old is not None:
+            setup.remove(old)
+    elif old is None and (plot := setup.find("pcbplotparams")) is not None:
+        setup.insert_before(plot, build(head, *point))
+    else:
+        setup.set_child(head, *point)
+
+
+async def set_board_origin(args: SetBoardOriginInput, ctx: ToolContext) -> SetBoardOriginOutput:
+    point = snap_point((args.x, args.y))
+    kinds = ("drill", "grid") if args.type == "both" else (args.type,)
+
+    def plan(edit: BoardEdit) -> None:
+        for kind in kinds:
+
+            def send(board: Board, kind: str = kind) -> None:
+                where = Vector2.from_xy(to_nm(point[0]), to_nm(point[1]))
+                board.set_origin(BoardOriginType.Value(f"BOT_{kind.upper()}"), where)
+
+            edit.set(
+                lambda board, kind=kind: _write_origin(board, kind, point),
+                read=lambda board, kind=kind: board.origin(kind),
+                send=send,
+                capability="ipc_board_origin",
+            )
+
+    result = await edit_board(
+        ctx,
+        args.board,
+        plan,
+        operation="set_board_origin",
+        expected_revision=args.expected_revision,
+    )
+    return SetBoardOriginOutput(**origins(result.board), **result.fields())
+
+
+# set_active_layer -------------------------------------------------------------------------------
+
+
+class SetActiveLayerInput(ToolInput):
+    board: BoardPath
+    layer: str
+
+
+class SetActiveLayerOutput(ToolOutput):
+    layer: str
+    display_name: str
+    previous_layer: str | None
+
+
+async def set_active_layer(args: SetActiveLayerInput, ctx: ToolContext) -> SetActiveLayerOutput:
+    live = await open_live_board(ctx, args.board)
+    layers = (await live.snapshot()).layers
+    name = layers.resolve(args.layer)
+    layer = layers.get(name)
+    assert layer is not None
+
+    async def active() -> str:
+        answer: Any = await live.query(
+            lambda b: b.get_active_layer(), capability="set_active_layer"
+        )
+        return layer_from_ipc(answer)
+
+    previous = await active()
+    if previous != name:
+        await live.command(
+            lambda b: b.set_active_layer(layer_to_ipc(name)),
+            operation="set_active_layer",
+            capability="set_active_layer",
+        )
+        if (now := await active()) != name:
+            raise OkmError(
+                ErrorKind.READBACK_MISMATCH,
+                f"KiCad's active layer is {now}, not {name}.",
+                operation="set_active_layer",
+                details=[now],
+            )
+    return SetActiveLayerOutput(
+        layer=name, display_name=layer.display_name, previous_layer=previous
+    )
