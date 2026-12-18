@@ -11,7 +11,6 @@ import asyncio
 import contextlib
 import json
 import os
-import tempfile
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -31,6 +30,8 @@ from open_kicad_mcp.kicad.specctra import SpecctraError, parse_specctra
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.settings import resolve_path
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
+
+from ...kicad.process import scratch_dir
 
 Json = dict[str, Any]
 Interface = Literal["auto", "mcp", "cli"]
@@ -149,7 +150,7 @@ async def check_freerouting(
     version: str | None = None
     tail: str | None = None
     java = fr.Java(required_major=required)
-    with tempfile.TemporaryDirectory(prefix="okm-java-", ignore_cleanup_errors=True) as raw:
+    with scratch_dir("okm-java-") as raw:
         work = Path(os.path.realpath(raw))
         try:
             java, notes = await asyncio.to_thread(fr.find_java, ctx.settings, required, work)
@@ -393,7 +394,7 @@ def find_engine(ctx: ToolContext, jar_path: str | None) -> tuple[fr.Found, fr.Ja
             "through KiCad's plugin manager. check_freerouting shows where it looked.",
         )
     required = fr.required_java(found.path)
-    with tempfile.TemporaryDirectory(prefix="okm-java-", ignore_cleanup_errors=True) as raw:
+    with scratch_dir("okm-java-") as raw:
         java, _ = fr.find_java(ctx.settings, required, Path(os.path.realpath(raw)))
     if not java.version_ok or java.path is None:
         raise OkmError(

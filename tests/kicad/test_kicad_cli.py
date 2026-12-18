@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 from open_kicad_mcp.kicad.formats import FileType, inspect_file, stamp
+from open_kicad_mcp.kicad.libraries import share_of
+from open_kicad_mcp.kicad.sandbox import find_sandbox_installs
 from open_kicad_mcp.kicad.sexpr import build, parse, parse_file
 from tests.fixtures.generator import (
     EXPECTED_NETLIST,
@@ -23,10 +25,10 @@ from tests.fixtures.generator import (
 
 pytestmark = pytest.mark.kicad
 
-INSTALLS = {
-    9: Path("/Applications/KiCad9/KiCad.app/Contents"),
-    10: Path("/Applications/KiCad/KiCad.app/Contents"),
-}
+#: The kicad-cli of each installed major, newest release first.
+INSTALLS: dict[int, Path] = {}
+for _install in find_sandbox_installs():
+    INSTALLS.setdefault(int(_install.version.split(".")[0]), _install.cli)
 
 
 @dataclass
@@ -36,7 +38,7 @@ class Cli:
 
     @property
     def shared(self) -> Path:
-        return INSTALLS[self.major] / "SharedSupport"
+        return share_of(str(INSTALLS[self.major]))
 
     def run(self, *args: str | Path) -> str:
         # All three folders are private: kicad-cli otherwise reads the user's own libraries.
@@ -46,7 +48,7 @@ class Cli:
             folder.mkdir(exist_ok=True)
             env[key] = str(folder)
         done = subprocess.run(
-            [INSTALLS[self.major] / "MacOS/kicad-cli", *args],
+            [INSTALLS[self.major], *args],
             env=env,
             capture_output=True,
             text=True,
@@ -60,7 +62,7 @@ class Cli:
 
 @pytest.fixture(scope="module", params=[9, 10])
 def cli(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Cli:
-    if not (INSTALLS[request.param] / "MacOS/kicad-cli").exists():
+    if request.param not in INSTALLS:
         pytest.skip(f"KiCad {request.param} is not installed")
     return Cli(request.param, tmp_path_factory.mktemp(f"home{request.param}"))
 

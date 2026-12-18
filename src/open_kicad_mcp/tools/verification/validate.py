@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -18,6 +17,8 @@ from open_kicad_mcp.kicad.sexpr import read_bytes
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.settings import resolve_path
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
+
+from ...kicad.process import scratch_dir
 
 MAX_PROBE_BYTES = 64 << 20
 
@@ -100,7 +101,7 @@ async def _ask_kicad(path: Path, command: str, timeout_s: int, ctx: ToolContext)
             return CliCheck(ran=False, reason=reason)
     except OkmError as exc:
         return CliCheck(ran=False, reason=exc.message)
-    with tempfile.TemporaryDirectory(prefix="okm-lint-", ignore_cleanup_errors=True) as tmp:
+    with scratch_dir("okm-lint-") as tmp:
         copy = Path(tmp) / path.name
         copy.write_bytes(path.read_bytes())
         try:

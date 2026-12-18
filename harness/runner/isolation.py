@@ -312,7 +312,7 @@ def prove() -> Proof:
         remove_root(root)
         remove_root(other)
     raw = dict(re.findall(r"^(\w+)=(\S+)$", out.stdout, re.MULTILINE))
-    proof = Proof({name: verdict_of(value) for name, value in raw.items()})
+    proof = Proof({name: verdict_of(value, check=name) for name, value in raw.items()})
     expected = 11 if has_kicad_dir else 8
     if out.returncode != 0 or len(proof.verdicts) != expected:
         raise IsolationError(f"the isolation probe failed: {out.stderr.strip()[:300]}")
@@ -321,13 +321,20 @@ def prove() -> Proof:
     return proof
 
 
-def verdict_of(raw: str, platform: str | None = None) -> str:
-    """``allowed``, ``denied`` when the error is one isolation gives here, else ``other:NAME``."""
+def verdict_of(raw: str, platform: str | None = None, *, check: str = "") -> str:
+    """``allowed``, ``denied`` when the error is one isolation gives here, else ``other:NAME``.
+
+    On Linux, bubblewrap's private network namespace has its own loopback device, so the
+    ``tcp`` check's connection to the harness's live listener is refused there: for that
+    check alone, ECONNREFUSED proves the listener was out of reach.
+    """
     if raw == "allowed":
         return raw
     number = int(raw.removeprefix("errno:")) if raw.startswith("errno:") else -1
     name = errno.errorcode.get(number, str(number))
     system = "linux" if (platform or sys.platform).startswith("linux") else "darwin"
+    if system == "linux" and check == "tcp" and name == "ECONNREFUSED":
+        return "denied"
     return "denied" if name in DENIED[system] else f"other:{name}"
 
 

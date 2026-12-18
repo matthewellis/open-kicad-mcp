@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import tempfile
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -32,6 +31,7 @@ from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.settings import resolve_path
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
+from ...kicad.process import scratch_dir
 from .autoroute import (
     ExportOptionsInput,
     PlanSpecctraSesImportOutput,
@@ -132,7 +132,7 @@ async def run_gate(
     refill: bool,
 ) -> DrcGate:
     """DRC of the candidate board, with the board's own project settings and rules."""
-    with tempfile.TemporaryDirectory(prefix="okm-candidate-", ignore_cleanup_errors=True) as raw:
+    with scratch_dir("okm-candidate-") as raw:
         target = keep or Path(os.path.realpath(raw)) / board.name
         fr.publish_new(candidate, target)
         _copy_beside(board, target, ".kicad_pro")
@@ -460,7 +460,7 @@ async def autoroute(args: AutorouteInput, ctx: ToolContext) -> AutorouteOutput:
     if keep is not None and not keep.is_dir():
         raise bad("keep_artifacts", "keep_artifacts must be an existing folder.", "no_folder")
     several = args.attempts > 1
-    with tempfile.TemporaryDirectory(prefix="okm-autoroute-", ignore_cleanup_errors=True) as raw:
+    with scratch_dir("okm-autoroute-") as raw:
         staging = Path(os.path.realpath(raw))
         stem = Path(args.board).stem
         dsn, manifest_path = staging / f"{stem}.dsn", staging / f"{stem}.dsn.okm.json"

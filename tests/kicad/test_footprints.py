@@ -40,6 +40,7 @@ from open_kicad_mcp.kicad.board.footprints import (
     require_flip,
 )
 from open_kicad_mcp.kicad.board.items import Facts, differences
+from open_kicad_mcp.kicad.libraries import share_of
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall
 from open_kicad_mcp.kicad.sexpr import Node, build, parse, parse_file, sym
 from tests.fixtures.generator import write_divider_project
@@ -331,10 +332,9 @@ async def test_failed_flip_drops_the_commit(
 
 
 def stock(install: SandboxInstall, library: str, name: str) -> Node:
-    for folder in install.editor.parents:
-        found = folder / f"SharedSupport/footprints/{library}.pretty/{name}.kicad_mod"
-        if found.is_file():
-            return parse_file(found).root
+    found = share_of(str(install.cli)) / f"footprints/{library}.pretty/{name}.kicad_mod"
+    if found.is_file():
+        return parse_file(found).root
     pytest.skip("this KiCad has no footprint libraries")
 
 

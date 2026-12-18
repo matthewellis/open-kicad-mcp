@@ -93,6 +93,11 @@ def test_linux_refusals_count_as_denied() -> None:
     ):
         assert isolation.verdict_of(raw, "linux") == verdict, raw
     assert isolation.verdict_of(f"errno:{errno.ENOENT}", "darwin") == "other:ENOENT"
+    # A private network namespace refuses the connection to the harness's live listener.
+    refused = f"errno:{errno.ECONNREFUSED}"
+    assert isolation.verdict_of(refused, "linux", check="tcp") == "denied"
+    assert isolation.verdict_of(refused, "linux", check="other_socket") == "other:ECONNREFUSED"
+    assert isolation.verdict_of(refused, "darwin", check="tcp") == "other:ECONNREFUSED"
 
 
 def test_bubblewrap_hides_home_and_temp_and_mounts_back(folder: Path) -> None:

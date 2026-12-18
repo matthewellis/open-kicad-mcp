@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import re
 import secrets
-import tempfile
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +27,7 @@ from .custom_rules import check_condition, parse_rules
 from .design_rules import DRC_RULES, severities
 from .documents import blank_board, blank_project, new_uuid
 from .netclasses import read_project
+from .process import scratch_dir
 from .schematic import walk_hierarchy
 from .sexpr import Node, build, quote, read_bytes, sym
 
@@ -122,7 +122,7 @@ class RulesVerdict:
 
 
 async def _probe(runner: cli.CliRunner, board: bytes, project: bytes, rules: str) -> cli.DrcReport:
-    with tempfile.TemporaryDirectory(prefix="okm-drc-", ignore_cleanup_errors=True) as folder:
+    with scratch_dir("okm-drc-") as folder:
         path = Path(folder) / "probe.kicad_pcb"
         path.write_bytes(board)
         path.with_suffix(".kicad_pro").write_bytes(project)

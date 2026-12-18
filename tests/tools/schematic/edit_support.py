@@ -10,6 +10,7 @@ from open_kicad_mcp.kicad.cli import CliRunner, run_erc
 from open_kicad_mcp.kicad.discovery import private_env
 from open_kicad_mcp.kicad.documents import LibTableRow, blank_schematic, library_table
 from open_kicad_mcp.kicad.formats import FileType
+from open_kicad_mcp.kicad.libraries import share_of
 from open_kicad_mcp.kicad.netlist import Netlist, export_netlist
 from open_kicad_mcp.kicad.sexpr import Node, parse
 from tests.helpers import Tools
@@ -69,7 +70,7 @@ def stock_libraries(tools: KiCadTools, *names: str) -> None:
     """Give the folder a table with some of the installed KiCad's own libraries."""
     cli = tools.server.settings.kicad_cli
     assert cli is not None
-    symbols = Path(cli).parents[1] / "SharedSupport/symbols"
+    symbols = share_of(cli) / "symbols"
     rows = [LibTableRow(n, str(symbols / f"{n}.kicad_sym")) for n in names]
     table = library_table(FileType.SYMBOL_LIB_TABLE, rows)
     (tools.root / "sym-lib-table").write_bytes(table.to_bytes())

@@ -93,13 +93,19 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - name: Install KiCad 10, Xvfb and bubblewrap
+      - name: Install KiCad 10, its libraries, Xvfb and bubblewrap
+        # The stock symbol and footprint libraries and the project templates are separate
+        # packages. The 3D models (kicad-packages3d, several GB) are left out.
         run: |
           sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends kicad xvfb xauth bubblewrap
+          sudo apt-get install --yes --no-install-recommends \
+            kicad kicad-symbols kicad-footprints kicad-templates \
+            xvfb xauth bubblewrap poppler-utils
           kicad-cli version
-          command -v pcbnew kicad-cli bwrap
+          command -v pcbnew kicad-cli bwrap pdftotext
+          ls /usr/share/kicad
+          ls /usr/share/kicad/template | head -20
       - name: Allow bubblewrap's user namespaces
         # Ubuntu 24.04 limits unprivileged user namespaces through AppArmor. The harness isolates
         # each server it starts with bubblewrap, which needs them. This runner is disposable.

@@ -47,6 +47,10 @@ def test_an_existing_default_socket_is_never_touched(api_dir: Path) -> None:
         assert real.lstat().st_ino == before
 
 
+@pytest.mark.skipif(
+    sys.platform != "darwin",
+    reason="the placeholder is used only on macOS; Linux reuses a freed inode number at once",
+)
 def test_a_replaced_socket_is_not_removed(api_dir: Path) -> None:
     real = api_dir / "api.sock"
     with socket.socket(socket.AF_UNIX) as server:

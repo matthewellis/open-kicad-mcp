@@ -14,7 +14,7 @@ import pytest
 
 from open_kicad_mcp.kicad.discovery import private_env
 from open_kicad_mcp.kicad.documents import blank_schematic
-from open_kicad_mcp.kicad.libraries import load_symbols
+from open_kicad_mcp.kicad.libraries import load_symbols, share_of
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 from open_kicad_mcp.kicad.sexpr import build, parse_file, quote
 from tests.helpers import Tools
@@ -46,7 +46,7 @@ def stock(
 
 
 async def test_stock_tables(stock: Tools, kicad_install: SandboxInstall) -> None:
-    share = kicad_install.cli.parent.parent / "SharedSupport"
+    share = share_of(str(kicad_install.cli))
     for tool, table in (
         ("list_symbol_libraries", "sym-lib-table"),
         ("list_footprint_libraries", "fp-lib-table"),

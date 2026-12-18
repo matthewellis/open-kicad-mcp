@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import math
 import shutil
-import tempfile
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from itertools import product
@@ -38,6 +37,7 @@ from open_kicad_mcp.projects import ProjectFiles, resolve_project
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
+from ...kicad.process import scratch_dir
 from .exclusions import NO_ITEM, StoredEntry, parse_entry, uuids_of
 from .measure_copper import closest_points
 from .settings import (
@@ -228,7 +228,7 @@ async def _add(
         raise OkmError(
             ErrorKind.NOT_FOUND, f"The project has no {source.name}.", what=role, path=str(source)
         )
-    with tempfile.TemporaryDirectory(prefix="okm-excl-", ignore_cleanup_errors=True) as folder:
+    with scratch_dir("okm-excl-") as folder:
         copy = _Copy(Path(folder), files, args.kind, runner, settings)
         active = await copy.active(rows)
         wanted: list[_Wanted] = []

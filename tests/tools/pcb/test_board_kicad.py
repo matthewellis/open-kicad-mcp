@@ -18,6 +18,7 @@ from open_kicad_mcp.kicad.board.holes import STOCK_HOLES
 from open_kicad_mcp.kicad.board.render import HIGHLIGHT
 from open_kicad_mcp.kicad.cli import run_drc
 from open_kicad_mcp.kicad.discovery import private_env
+from open_kicad_mcp.kicad.libraries import share_of
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall
 from open_kicad_mcp.kicad.sexpr import build, parse
 from open_kicad_mcp.tools.pcb import board_render
@@ -276,7 +277,7 @@ async def test_scn_pcb_017_every_stock_hole(
     tools: Tools, tmp_path: Path, major: int, kicad_install: SandboxInstall
 ) -> None:
     path = empty_board(tmp_path, major)
-    share = next(p for p in kicad_install.cli.parents if p.name == "Contents") / "SharedSupport"
+    share = share_of(str(kicad_install.cli))
     path.with_suffix(".kicad_pro").write_text("{}")  # KiCad 9 wants it before it reads the table
     (tmp_path / "fp-lib-table").write_text(
         '(fp_lib_table (version 7)\n  (lib (name "MountingHole")(type "KiCad")'

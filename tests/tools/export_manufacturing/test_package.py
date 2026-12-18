@@ -22,6 +22,7 @@ from open_kicad_mcp.kicad.sexpr import Node, build, parse, sym
 from tests.fixtures.generator import FixtureProject
 from tests.helpers import Tools
 from tests.kicad.board_fakes import serve_board
+from tests.kicad.test_cli import fake_cli
 from tests.kicad.test_ipc import FakeKiCad, fake
 
 from .boards import footprint, write_fab_project
@@ -115,9 +116,14 @@ async def test_scn_sc_exp_049(kicad_install: SandboxInstall, cli: str, tmp_path:
     assert not out.exists() or not any(out.iterdir())
 
 
+def _unused_cli(tmp_path: Path) -> str:
+    """A kicad-cli for checks that refuse before any export runs."""
+    return fake_cli(tmp_path, "sys.exit('kicad-cli must not run')\n")
+
+
 async def test_scn_sc_exp_042_048_and_policy_refusals(tmp_path: Path) -> None:
     project = write_package_project(tmp_path / "p", major=10)
-    tools = Tools(tmp_path)
+    tools = Tools(tmp_path, kicad_cli=_unused_cli(tmp_path))
     out = tmp_path / "out"
     args = {"board": str(project.board), "output_dir": str(out)}
     project.schematic.unlink()
@@ -204,7 +210,7 @@ async def test_scn_sc_exp_043(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("KICAD_API_SOCKET", raising=False)
     project = write_package_project(tmp_path / "p", major=10)
     out = tmp_path / "out"
-    error = await Tools(tmp_path).fail(
+    error = await Tools(tmp_path, kicad_cli=_unused_cli(tmp_path)).fail(
         "export_manufacturing_package",
         board=str(project.board),
         output_dir=str(out),

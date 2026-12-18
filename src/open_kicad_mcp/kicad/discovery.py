@@ -8,7 +8,6 @@ import plistlib
 import re
 import shutil
 import sys
-import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -16,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from ..errors import ErrorKind, OkmError
-from .process import program_output
+from .process import program_output, scratch_dir
 
 CLI_ENV_VAR = "OKM_KICAD_CLI"
 GUI_ENV_VAR = "OKM_KICAD_BINARY"
@@ -213,7 +212,7 @@ def private_env(root: Path, base: Mapping[str, str] | None = None) -> dict[str, 
 
 @contextmanager
 def temporary_private_env(base: Mapping[str, str] | None = None) -> Iterator[dict[str, str]]:
-    with tempfile.TemporaryDirectory(prefix="okm-env-", ignore_cleanup_errors=True) as root:
+    with scratch_dir("okm-env-") as root:
         yield private_env(Path(os.path.realpath(root)), base)
 
 

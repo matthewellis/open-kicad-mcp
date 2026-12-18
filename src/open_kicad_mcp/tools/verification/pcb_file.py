@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import tempfile
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -22,6 +21,7 @@ from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.settings import resolve_path
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
+from ...kicad.process import scratch_dir
 from .validate import MAX_PROBE_BYTES
 
 CheckName = Literal[
@@ -186,7 +186,7 @@ async def _load(
             return LoadCheck(ran=False, reason=reason)
     except OkmError as exc:
         return LoadCheck(ran=False, reason=exc.message)
-    with tempfile.TemporaryDirectory(prefix="okm-lint-", ignore_cleanup_errors=True) as folder:
+    with scratch_dir("okm-lint-") as folder:
         if is_board:
             copy, made = Path(folder) / "copy.kicad_pcb", Path(folder) / "copy.svg"
             command = ["pcb", "export", "svg", "--mode-single", "-l", "Edge.Cuts", "-o", made, copy]

@@ -16,6 +16,7 @@ from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall, SandboxUn
 from open_kicad_mcp.kicad.sexpr import Node, build, sym
 from open_kicad_mcp.tools.routing import zones as zone_tools
 from tests.helpers import Tools
+from tests.kicad.test_cli import fake_cli
 
 from ..export_manufacturing.conftest import private_tools
 from .test_teardrops import apply, routed
@@ -39,9 +40,11 @@ def _uuidless_teardrop(zone: Node) -> Node:
 
 
 async def test_uuidless_teardrops_from_a_fill(
-    tools: Tools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The rebuild of complex_hierarchy: every new teardrop had no uuid, so read-back failed."""
+    # The fill itself is replaced below, so the kicad-cli the tool finds is never run.
+    tools = Tools(tmp_path, kicad_cli=fake_cli(tmp_path, "sys.exit('kicad-cli must not run')\n"))
     made, _ = routed(10)
     pour(made)
     board = made.write(tmp_path)
