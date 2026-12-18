@@ -4,20 +4,23 @@ An open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) s
 
 > **Status: alpha.** All 415 tools in the spec are implemented and tested against KiCad 10. Tool interfaces may still change before 1.0, and the package is not yet on PyPI (install it from a clone, as shown below).
 
-## Why this project exists
+## Why use open-kicad-mcp
 
-Assistants are good at the reasoning parts of electronics design: choosing parts, checking a circuit, and the tedious, error-prone edits. Through MCP they can do that work in KiCad directly. To be useful on a real design, the server has to meet some requirements, and this project is built around them.
+Assistants are good at the reasoning parts of electronics design (choosing parts, checking a circuit) and at the tedious, error-prone edits. An MCP server lets them do that work in KiCad directly. There is more than one way to connect an assistant to KiCad, though, and a design file is not something to experiment on. Before you trust any KiCad MCP server with a real project, ask it the questions below. Each answer for this project points to where you can check it.
 
-- **The whole design, not just the board.** KiCad 9 and 10's IPC API reaches only the PCB editor, and only while KiCad is open. open-kicad-mcp also works through `kicad-cli` and KiCad's documented file formats, so it covers schematics, hierarchy, libraries, checks and manufacturing outputs, with or without KiCad running. The aim is to cover every KiCad feature that can be automated: the [feature inventory](docs/kicad-feature-inventory.md) lists 591 of them, and [docs/coverage.md](docs/coverage.md) maps each one to a tool or a recorded exclusion.
-- **Safe on a real project.** Your design files are the product, so the server treats them carefully:
-  - Every write is atomic, and a timestamped backup is taken before any destructive change. `undo_last_edit` reverts the server's last edits.
-  - A file is never written in a newer format than it was read in, and content the server doesn't understand is kept as it is.
-  - A file that KiCad has open is never written behind its back. The change goes through KiCad's own API, or the tool refuses and tells you to close the file.
-  - Edits carry revisions, so a stale edit is refused, and large changes are shown as a plan before they are applied.
-- **Checked against KiCad itself.** Results are tested against KiCad's own tools (kicad-cli ERC, DRC and netlist export, plus a sandboxed KiCad), not against the server's own idea of the design. As a test, KiCad's demo designs were rebuilt from scratch through the tools: all 11 demos with a schematic came out with equivalent netlists, and their copper matches within 1 µm ([scorecard](docs/rebuild-scorecard.md)).
-- **Built for current MCP.** It targets the stateless MCP revision (2026-07-28) on the official Python SDK, and works over stdio and Streamable HTTP. Older clients are served through the SDK's compatibility layer.
-- **Private by default.** The server makes no network calls unless you configure it to. Online part search (JLCPCB/LCSC, Digi-Key, a parts registry), git remotes and KiCad's Plugin and Content Manager are opt-in plug-ins.
-- **Open and permissive.** It is written from scratch in Python against KiCad's public interfaces only, and licensed under Apache-2.0, so it can be used and embedded freely.
+| Question | open-kicad-mcp | Where to check |
+|---|---|---|
+| Does it cover the whole design, or only the board? | Schematics, hierarchy, libraries, PCB, routing, ERC/DRC and fabrication outputs: 415 tools. It works through `kicad-cli` and KiCad's file formats, and through KiCad's IPC API when the PCB editor is open, so it doesn't need KiCad running. | [docs/spec/](docs/spec/) |
+| Is coverage measured, or only claimed? | Each of the 591 automatable features in a KiCad feature inventory maps to a tool or to a recorded exclusion with its reason. CI fails if anything is unaccounted for. | [docs/coverage.md](docs/coverage.md), `scripts/check_coverage.py` |
+| Is its output checked against KiCad, or against itself? | Against KiCad: kicad-cli ERC, DRC and netlist export, plus a private, sandboxed KiCad. KiCad's demo designs were rebuilt from scratch through the tools: all 11 with a schematic have equivalent netlists, and their copper matches within 1 µm. | [docs/rebuild-scorecard.md](docs/rebuild-scorecard.md) |
+| What happens to a file KiCad has open? | It is never written behind KiCad's back. The change goes through KiCad's API, or the tool refuses and says what to close. | [docs/DECISIONS.md](docs/DECISIONS.md) "File safety" |
+| Can a bad edit be undone? | Every write is atomic, a backup is taken before any destructive change, and `undo_last_edit` reverts the server's own edits. Stale edits are refused by revision, and large changes are shown as a plan first. | [docs/development.md](docs/development.md) "How writes work" |
+| Will it upgrade or mangle my files? | No. A file is never written in a newer format than it was read in. Unknown content is kept, and untouched files round-trip byte for byte. A runner checks this against public KiCad projects. | [docs/real-world-testing.md](docs/real-world-testing.md) |
+| What can it reach beyond my project? | Only folders you allow (`OKM_ALLOWED_ROOTS`). It makes no network calls unless you turn a provider on. `OKM_MODE=readonly` or `manufacturing` hides every editing tool. | [Configuration](#configuration) |
+| Is it current with MCP? | Built on the stateless MCP revision (2026-07-28) and the official Python SDK, over stdio and Streamable HTTP. Older clients are served through the SDK's compatibility layer. | [docs/DECISIONS.md](docs/DECISIONS.md) "Protocol" |
+| Can I use and ship it freely? | Apache-2.0, with only permissive runtime dependencies (LGPL only if unmodified and installed separately). It is written from scratch against KiCad's public interfaces. | [LICENSE](LICENSE), [docs/DECISIONS.md](docs/DECISIONS.md) "Licence" |
+
+**Working with files open in KiCad.** With the board open in KiCad's PCB editor and the KiCad API turned on, about 90 PCB tools edit the live board, and you see each change in KiCad as it happens. KiCad 10 has no API for the schematic editor, so schematic edits need the schematic closed in KiCad. The PCB editor can stay open, except for the few edits that also change project settings. Live schematic editing is planned for KiCad 11, whose API adds it ([evaluation](docs/live-editing-evaluation.md)).
 
 ## Requirements
 
@@ -163,6 +166,7 @@ The full list is in [docs/spec/02-behaviours.md](docs/spec/02-behaviours.md) §8
 - [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/decision-log.md](docs/decision-log.md): project decisions.
 - [docs/spec/](docs/spec/): the functional specification of every tool.
 - [docs/real-world-testing.md](docs/real-world-testing.md): tests against public KiCad designs.
+- [docs/live-editing-evaluation.md](docs/live-editing-evaluation.md): what KiCad's IPC API allows while a document is open, and the options.
 
 ## Licence
 
