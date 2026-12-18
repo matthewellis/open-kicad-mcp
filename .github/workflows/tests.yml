@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Tests for every push and pull request. See CONTRIBUTING.md, "Continuous integration".
+# - lint:    ruff, pyright and the spec coverage check.
+# - unit:    pytest without KiCad, on Linux and macOS, for each supported Python.
+# - kicad:   KiCad 10 from the official PPA. The KiCad tests run against private sandboxed
+#            instances under Xvfb, then the harness checks open-kicad-mcp against every
+#            scenario, with kicad-cli and a private KiCad as oracles.
+# The real_world suite reads designs fetched by hand, so it is left out (tests/real_world).
+
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Never reach a KiCad that the tests did not launch (tests/conftest.py also enforces this).
+  OKM_TEST_SANDBOX: "1"
+  PYTHONUNBUFFERED: "1"
+  FORCE_COLOR: "1"
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install
+        run: uv sync --all-extras --locked
+      - name: ruff check
+        run: uv run ruff check .
+      - name: ruff format
+        run: uv run ruff format --check .
+      - name: pyright
+        run: uv run pyright
+      - name: Spec coverage
+        run: uv run python scripts/check_coverage.py
+
+  unit:
+    name: unit (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        # requires-python = ">=3.11" in pyproject.toml
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: uv sync --all-extras --locked
+      - name: pytest (no KiCad)
+        run: uv run pytest -m "not kicad" --ignore=tests/real_world -rs -q
+
+  kicad:
+    name: kicad 10 + harness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      OKM_TEST_KICADS: "10"
+      # A KiCad test that skips because KiCad could not start fails instead (tests/conftest.py).
+      OKM_REQUIRE_KICAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install KiCad 10, Xvfb and bubblewrap
+        run: |
+          sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends kicad xvfb xauth bubblewrap
+          kicad-cli version
+          command -v pcbnew kicad-cli bwrap
+      - name: Allow bubblewrap's user namespaces
+        # Ubuntu 24.04 limits unprivileged user namespaces through AppArmor. The harness isolates
+        # each server it starts with bubblewrap, which needs them. This runner is disposable.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install
+        run: uv sync --all-extras --locked
+      - name: Check the sandbox finds KiCad 10
+        run: |
+          uv run python - <<'EOF'
+          from open_kicad_mcp.kicad.sandbox import find_sandbox_installs
+          installs = find_sandbox_installs()
+          print(installs)
+          assert any(i.version.startswith("10.") for i in installs), "no KiCad 10 for the sandbox"
+          EOF
+      - name: pytest -m kicad
+        run: >-
+          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
+          uv run pytest -m kicad --ignore=tests/real_world -rs -q
+      - name: Harness (every domain)
+        if: ${{ !cancelled() }}
+        run: >-
+          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
+          uv run python -m harness.runner --output harness/runs
+      - name: Upload the harness reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-reports
+          path: |
+            harness/runs/*.json
+            harness/runs/*.md
+          if-no-files-found: warn
+          retention-days: 30

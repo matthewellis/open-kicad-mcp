@@ -1,0 +1,9 @@
+{
+  "name": "open-kicad-mcp",
+  "version": "0.0.1",
+  "description": "KiCad schematic, PCB, review and manufacturing work through the open-kicad-mcp server, with skills that teach a safe, checked design flow.",
+  "author": { "name": "open-kicad-mcp contributors" },
+  "license": "Apache-2.0",
+  "keywords": ["kicad", "pcb", "schematic", "eda", "mcp"],
+  "mcpServers": "./.mcp.json"
+}

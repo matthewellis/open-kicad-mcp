@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "open-kicad-mcp": {
+      "command": "uvx",
+      "args": ["open-kicad-mcp", "serve", "--transport", "stdio"],
+      "env": {}
+    }
+  }
+}
