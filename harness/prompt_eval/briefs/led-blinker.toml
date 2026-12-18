@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+title = "555 LED blinker"
+prompt = """
+Design a through-hole LED blinker for a beginner soldering kit.
+
+- A NE555 in astable mode blinks a red 5 mm LED at about 1 Hz.
+- It runs from a 9 V battery through a 2-pin screw terminal, with a 100 µF bulk capacitor and a 100 nF decoupling capacitor at the 555.
+- Pick resistor values for the timing and for about 10 mA of LED current, and say what you chose.
+- Through-hole parts only, two layers, no larger than 50 x 40 mm, with four M3 mounting holes in the corners.
+"""
+
+[expect]
+copper_layers = 2
+max_width_mm = 50
+max_height_mm = 40
+min_components = 8

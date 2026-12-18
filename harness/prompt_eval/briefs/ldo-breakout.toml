@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+title = "USB-C to 3.3 V LDO breakout"
+prompt = """
+Design a small 3.3 V power breakout board.
+
+- Power comes in on a USB-C receptacle (power only, 5 V). Add the 5.1 kΩ CC pull-downs so a USB-C charger supplies 5 V.
+- An AMS1117-3.3 LDO makes 3.3 V, with the input and output capacitors its datasheet asks for.
+- A green power LED with a series resistor on the 3.3 V rail.
+- A 1x4 2.54 mm pin header with 5V, 3V3, GND, GND.
+- Two-layer board, no larger than 30 x 20 mm, with a ground pour on both layers.
+- SMD parts in 0805 where there is a choice.
+"""
+
+[expect]
+copper_layers = 2
+max_width_mm = 30
+max_height_mm = 20
+min_components = 8

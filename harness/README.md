@@ -14,6 +14,7 @@ It exits with 0 when every step passes, 1 when a step fails or a tool is missing
 - `runner/`: the engine. `runner/scenarios.py` describes the scenario file format.
 - `scenarios/<domain>.toml`: fixtures, tool-call steps, and what the spec expects.
 - `rebuild/`: rebuilds KiCad's demo designs through the tools and compares the results (`docs/rebuild-scorecard.md`).
+- `prompt_eval/`: Claude builds whole designs from written briefs through the server; the results are scored, drawn and reviewed (`prompt_eval/README.md`).
 - `real_world/`: the catalog of public KiCad designs used by the `real_world` tests (`docs/real-world-testing.md`).
 - `runs/`: report output (git-ignored).
 

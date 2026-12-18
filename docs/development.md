@@ -36,6 +36,7 @@ harness/
   runner/             scenario harness engine
   scenarios/          scenarios per domain
   rebuild/            rebuilds KiCad's demo designs through the tools (docs/rebuild-scorecard.md)
+  prompt_eval/        Claude builds designs from written briefs; scored, drawn and reviewed
   real_world/         catalog of public KiCad designs
 plugin/               Claude Code plugin and skills
 scripts/              coverage check and real-world tooling
@@ -89,7 +90,30 @@ Each tool has:
 3. **Acceptance scenarios** from `docs/spec/04-acceptance-scenarios.md`, implemented as tests named `test_scn_<id>`.
 4. **Harness scenarios** in `harness/scenarios/`, run with `uv run python -m harness.runner` (see `harness/README.md`).
 
+5. **Prompt evaluation** (`harness/prompt_eval/`): end-to-end runs where Claude Code builds a whole design from a written brief, using only this server. See "Prompt evaluation" below.
+
 The `real_world` marker selects opt-in tests that read public KiCad designs in place. They never run in CI; see `docs/real-world-testing.md`.
+
+## Prompt evaluation
+
+The tests and the harness check that each tool does what the spec says. The prompt evaluation checks something else: whether Claude, given a plain-language brief and only this server, can produce a finished design, and where the server or the skills get in its way.
+
+```
+uv run python -m harness.prompt_eval --list
+uv run python -m harness.prompt_eval --show ldo-breakout   # read the exact prompt first
+uv run python -m harness.prompt_eval ldo-breakout
+```
+
+For each brief, a run:
+1. starts a headless Claude Code session with no built-in tools, no skills or user settings, and one MCP server: this one, inside the harness sandbox;
+2. scores what the session left behind with kicad-cli;
+3. draws the schematic and board;
+4. has a second Claude session review and rate the result and propose improvements, each tagged `server`, `skills`, `brief` or `harness`;
+5. writes `harness/runs/prompt-eval/<run>/report.html` and `feedback.md`, and appends to `history.jsonl`.
+
+Briefs live in `harness/prompt_eval/briefs/`. Reference briefs are written by an agent (`--write-briefs <design>`) from a design in the reference library, outside this repository, and are stored beside that design; their runs are also compared with the original. Review a brief with `--show` before running it.
+
+Use it as a loop: run the briefs, act on `feedback.md` (a tool's errors or defaults, a skill's guidance), run them again, and compare the history in the report. Every brief costs a full Claude session, so run one at a time while iterating. `harness/prompt_eval/README.md` has the options and the isolation details.
 
 ## The KiCad sandbox
 
