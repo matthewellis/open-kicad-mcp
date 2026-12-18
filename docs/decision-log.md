@@ -655,3 +655,10 @@ The owner approved working through M1 to M14 without stopping after each one, wi
 ### 2026-12-18: splitting large stored fills before the union
 - A stored zone fill is one ring whose holes are joined to the edge by cuts. Turning it into regions with holes used one Clipper union, which slows down sharply with size: 40 s for one fill of 30000 corners on a public board, so get_net_lengths there timed out. Fills with more than 5000 corners are now first split into simple rings (`SimplifyPolygon`) and then joined; the same board takes 4 s and gives identical output.
 - The regions cover the same area. Two holes that meet at a single corner may come back as two holes instead of one, and the rings may start at another corner or come in another order. Fills of 5000 corners or fewer go through the old path unchanged.
+
+### 2026-12-18: CI on Linux
+- `OKM_REQUIRE_KICAD=1` fails a skip for a missing KiCad only when the reason names a major in `OKM_TEST_KICADS` (or names none). Tests parametrised over KiCad 9 and 10 skip their KiCad 9 cases in the KiCad 10 CI job, as they do locally.
+- KiCad tests find an install's stock libraries with `share_of` (`SharedSupport` on macOS, `share/kicad` on Linux) instead of the macOS bundle layout. The CI job installs `kicad-symbols`, `kicad-footprints` and `kicad-templates`; the 3D models are left out for their size.
+- The harness's isolation probe counts ECONNREFUSED as denied for its loopback TCP check on Linux only: bubblewrap's private network namespace has its own loopback, so the harness's live listener is refused there. Other checks still treat ECONNREFUSED as reached.
+- Temporary folders that a given-up kicad-cli or router may hold are made with `scratch_dir` and removed with `shutil.rmtree(ignore_errors=True)`. On Linux, `TemporaryDirectory(ignore_cleanup_errors=True)` still raised IsADirectoryError or RecursionError when a folder inside could not be removed.
+- PLY export is skipped in the KiCad tests when kicad-cli was built with Open CASCADE before 7.7 (`version --format about`), as on Ubuntu 24.04; kicad-cli refuses it there.

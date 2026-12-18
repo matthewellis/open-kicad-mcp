@@ -31,7 +31,7 @@ The `kicad` job uploads the harness's JSON and Markdown reports as the `harness-
 
 Notes:
 - **Private KiCads only.** Each KiCad test starts its own private KiCad, with its own home, config folder and `TMPDIR`. On Linux, KiCad's API socket is in its temporary folder, so it stays in the sandbox's folder. Xvfb gives KiCad a display.
-- **No silent skips.** The `kicad` job sets `OKM_REQUIRE_KICAD=1`. A KiCad test that would skip because KiCad is missing or would not start fails instead. Every other skip reason is listed with `-rs`.
+- **No silent skips.** The `kicad` job sets `OKM_REQUIRE_KICAD=1`. A KiCad test that would skip because a KiCad major in `OKM_TEST_KICADS` is missing or would not start fails instead. Every other skip reason is listed with `-rs`.
 - **Harness isolation on Linux.** The harness runs each server under bubblewrap (`bwrap`): a read-only file system, an empty home, `/tmp` and `/run`, and no network. The job allows the user namespaces that bubblewrap needs, which Ubuntu 24.04 limits by default. The harness proves the isolation before it starts any server, as it does with `sandbox-exec` on macOS.
 - **Never in CI:**
   - the `real_world` suite, which reads designs fetched by hand (`tests/real_world` is ignored; see [docs/real-world-testing.md](docs/real-world-testing.md));
