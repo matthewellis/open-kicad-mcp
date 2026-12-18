@@ -54,7 +54,7 @@ No calculator writes files, contacts KiCad or the network, or keeps state betwee
 
 ## Inventory-derived additions
 
-All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-only in 9 and 10). Phase **M11**. Scenarios are `SC-INV-CALC-001` onwards in `04-acceptance-scenarios.md`.
+All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-only in 9 and 10). Scenarios are `SC-INV-CALC-001` onwards in `04-acceptance-scenarios.md`.
 
 ### `calc_track_current`
 - **Toolset:** `calculators` · **Mode class:** read · **Access:** read
@@ -81,7 +81,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (missing `current`/`width` for the mode; non-positive values; both `copper_thickness_um` and `copper_oz`).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-01). No capability needed.
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-TW-001
 - **Notes:** IPC-2221's chart covers currents up to 35 A, rises of 10–100 K and cross-sections up to 700 mil²; outside that a warning `outside_validity_range` is added (A-CALC-01). IPC-2152 has no closed-form equation and is not implemented; the output `assumptions.standard` is `"IPC-2221B"`.
 - **Scenarios:** SC-INV-CALC-001, SC-INV-CALC-002, SC-INV-CALC-003
@@ -111,7 +110,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (`antipad_diameter` ≤ `pad_diameter`; `pad_diameter` ≤ hole + 2 × plating; non-positive sizes).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-02).
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-VIA-001
 - **Notes:** The capacitance and inductance are the closed-form approximations from Johnson & Graham, *High-Speed Digital Design* (1993); they are first-order estimates and are labelled so in `assumptions`. The current estimate treats the barrel as an external conductor in the IPC-2221 equation (`assumptions.ampacity_model: "ipc2221_external_barrel"`).
 - **Scenarios:** SC-INV-CALC-004, SC-INV-CALC-005
@@ -150,7 +148,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (missing geometry for the type; `thickness_um` ≥ stripline `ground_spacing`; coax `inner_diameter` ≥ `outer_diameter`; `solve_for: gap` on an uncoupled type; `reason: target_unreachable` with `reachable` interval).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-03). The routing tool `set_tuning_profile` (`compute_from_stackup`) calls this calculator internally.
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-TL-001
 - **Notes:** Models: Hammerstad & Jensen (1980) for microstrip with their thickness correction; Kirschning & Jansen (1984) static even/odd model for coupled microstrip; Cohn (1954) exact zero-thickness and Wheeler (1978) finite-thickness stripline; Cohn (1955) edge-coupled stripline (zero thickness, with a warning when `thickness_um` > 0); Wen (1969) / Ghione & Naldi conformal mapping for CPW and grounded CPW (zero thickness); Pozar, *Microwave Engineering*, for coax, rectangular waveguide and the loss approximations; Lefferson (1971) effective permittivity for twisted pairs. Dispersion is not modelled; `assumptions.quasi_static: true`.
 - **Scenarios:** SC-INV-CALC-006, SC-INV-CALC-007, SC-INV-CALC-008, SC-INV-CALC-009, SC-INV-CALC-010
@@ -188,7 +185,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (missing inputs for the action; `ratio` outside (0,1); unknown colour; a value that needs more significant digits than the band count allows (`reason: not_representable`); every candidate excluded).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-04).
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-ESER-001, F-CALC-CC-001
 - **Scenarios:** SC-INV-CALC-011, SC-INV-CALC-012, SC-INV-CALC-013, SC-INV-CALC-014
 
@@ -216,7 +212,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (`vout` ≤ `vref`; missing resistor; negative solved resistor (`reason: target_unreachable`)).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-05).
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-REG-001
 - **Scenarios:** SC-INV-CALC-015, SC-INV-CALC-016
 
@@ -239,7 +234,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (`attenuation_db` below the minimum loss for the impedance ratio, `reason: target_unreachable`; z_out ≠ z_in for bridged Tee or splitter).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-06).
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-ATT-001
 - **Scenarios:** SC-INV-CALC-017, SC-INV-CALC-018
 
@@ -265,7 +259,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (no or several cross-section inputs; `melting_point` ≤ `ambient`).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-07).
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-FUSE-001
 - **Scenarios:** SC-INV-CALC-019, SC-INV-CALC-020
 
@@ -291,7 +284,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (missing inputs for the mode; `velocity_factor` out of range).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-08). For a board line, the caller first gets `er_eff` from `calc_transmission_line`.
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-WAVE-001 (and track length/delay budgeting)
 - **Scenarios:** SC-INV-CALC-021, SC-INV-CALC-022
 
@@ -321,7 +313,6 @@ All nine tools below are inventory-derived (KiCad's Calculator Tools are GUI-onl
 - **Errors:** `invalid_argument` (unknown metal, category or class; negative voltage).
 - **KiCad versions:** independent of KiCad; pure Python (A-CALC-09).
 - **Aliases:** none
-- **Phase:** M11
 - **Covers:** F-CALC-SP-001, F-CALC-BC-001, F-CALC-CABLE-001, F-CALC-GALV-001
-- **Notes:** The numeric contents of the IPC-2221B spacing table, the IPC-6012 class minima and the anodic-index list are factual data transcribed by the project owner from the named standards (open question in 05-open-questions); until they are supplied the tool returns these three tables with `rows: []` and warning `table_data_missing`. The wire-gauge table needs no transcription.
+- **Notes:** The numeric contents of the IPC-2221B spacing table, the IPC-6012 class minima and the anodic-index list are factual data transcribed by the project owner from the named standards (OQ-75); until they are supplied the tool returns these three tables with `rows: []` and warning `table_data_missing`. The wire-gauge table needs no transcription.
 - **Scenarios:** SC-INV-CALC-023, SC-INV-CALC-024, SC-INV-CALC-025

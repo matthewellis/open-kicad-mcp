@@ -11,7 +11,7 @@ This file specifies the copper-routing tools of open-kicad-mcp: board nets, stra
 | `routing` | 26 | Net inventory, track/via/zone editing and queries, net classes |
 | `autoroute` | 6 | Freerouting discovery, own DSN exporter, routing job, SES plan/apply, one-shot autoroute |
 
-No tool in this file is deferred. The optional native KiCad Specctra exporter bridge (a `native_bridge_mode` option on `export_specctra_dsn`) is scheduled for roadmap phase M10 and needs an in-KiCad plugin, so it is also listed as an owner question.
+No tool in this file is deferred. The optional native KiCad Specctra exporter bridge (a `native_bridge_mode` option on `export_specctra_dsn`) is not built: it needs an in-KiCad plugin (open question OQ-03).
 
 ## Domain conventions
 
@@ -587,7 +587,7 @@ The Freerouting JAR is located by A-RTE-13. Its path may be fixed with the `OKM_
 - **Errors:** `conflict` (an output exists); `invalid_argument` (extensions; manifest = output); `plan_blocked` (`unsupported_profile`, with one reason per violated profile rule, e.g. `unlocked_routing`, `routed_arc`, `zone_present`, `custom_rules_present`, `layer_count`, `pad_shape`, `missing_netclass_rules`, `pad_too_close_to_edge`, `outline_not_closed`); `stale_target` (board changed during capture); `kicad_unavailable` (live requested).
 - **KiCad versions:** 9 and 10 boards. Live capture uses KiCad's board serialisation over IPC.
 - **Aliases:** `export_dsn`.
-- **Notes:** Only OKM's exporter is in scope; KiCad's built-in exporter (reachable only through pcbnew or a GUI plugin bridge) is not used, so the `native_bridge_mode` option is not offered until roadmap phase M10 (needs a KiCad plugin; owner question). Net selection is part of the export. The profile covers 2 or 4 copper layers, inner power planes, more pad shapes, arcs in the outline and multi-outline keepouts.
+- **Notes:** Only OKM's exporter is in scope; KiCad's built-in exporter (reachable only through pcbnew or a GUI plugin bridge) is not used, so the `native_bridge_mode` option is not offered (it needs a KiCad plugin; OQ-03). Net selection is part of the export. The profile covers 2 or 4 copper layers, inner power planes, more pad shapes, arcs in the outline and multi-outline keepouts.
 - **Scenarios:** SC-RTE-040, SC-RTE-041, SC-RTE-042.
 
 ### `route_specctra_dsn`
@@ -692,8 +692,6 @@ These entries close the gaps found when the KiCad feature inventory (`docs/kicad
 
 With these, the `routing` toolset has 37 tools (`autoroute` unchanged at 6).
 
-Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `get_board_connected_items`, `edit_board_net`, `get_net_lengths`, `set_component_classes` and all parameter extensions. M12 (inventory advanced): `cleanup_tracks`, `edit_track_geometry`, `set_tuning_profile`, `add_copper_thieving`. M13 (live-only and complex generators): `set_tuning_pattern`.
-
 ### Rules that apply to every addition (owner rulings, DECISIONS.md 2026-12-16)
 
 - **Files KiCad has open.** No tool here writes a `.kicad_pcb`, `.kicad_pro` or `.kicad_dru` on disk while KiCad holds it (lock file present, or IPC reports the document open). `live_preferred` tools make the change through IPC instead. Where IPC does not cover the change (any `file_only` or `project_file` tool, or a `live_preferred` tool whose change needs a missing IPC capability), the call fails with `not_permitted` (`reason: file_open_in_kicad`, `path`, hint "Close <file> in KiCad and retry"). There is no override. This replaces, for these entries, the `unsafe_file_fallback` and `project_open_in_kicad` outcomes used by older entries.
@@ -741,7 +739,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 10: file and IPC (zone settings types incl. `ZoneLayerOverride`, `ZoneCornerSmoothingMode`, `HatchFillSettings`). 9: file and IPC for every field except `layer_overrides` (10 only; `unsupported_capability`); corner smoothing over IPC is capability-probed (`ipc_zone_corner_smoothing`), and if missing on a live 9 board the call is `unsupported_capability` rather than a file write. 11: unknown zone tokens preserved.
 - **Algorithm:** A-INV-RTE-09.
 - **Covers:** F-PCB-ZONE-003, F-PCB-ZONE-004, F-PCB-ZONE-005, F-PCB-ZONE-006, F-PCB-ZONE-007, F-PCB-ZONE-008 (priorities), F-PCB-ZONE-010.
-- **Phase:** M11.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-001, SC-INV-RTE-002, SC-INV-RTE-003.
 
@@ -767,7 +764,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 9 and 10: file route (per-pad/via teardrop blocks exist in both). 10: live route through the pad/via teardrop settings types (`ipc_pad_teardrop`); on a live 9 board without that capability the call refuses (`unsupported_capability`), it never edits the open file. Track-to-track teardrops use the board's teardrop defaults (`set_board_setup` section `teardrop_defaults`).
 - **Algorithm:** A-INV-RTE-07.
 - **Covers:** F-PCB-TEAR-003.
-- **Phase:** M11.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-004.
 
@@ -793,7 +789,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** same on 9 and 10 (file and IPC create/delete). Pure-Python geometry; no KiCad algorithm is invoked.
 - **Algorithm:** A-INV-RTE-01 (uses A-INV-RTE-03 connectivity).
 - **Covers:** F-PCB-TRK-009.
-- **Phase:** M12.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-005.
 
@@ -820,7 +815,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** same on 9 and 10. Arc tracks are written as KiCad arc tracks (start, mid, end).
 - **Algorithm:** A-INV-RTE-02.
 - **Covers:** F-PCB-TRK-006, F-PCB-TRK-007 (break).
-- **Phase:** M12.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-006, SC-INV-RTE-007.
 
@@ -845,7 +839,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 10 live: `GetConnectedItems` (`ipc_connected_items`). 9 live and all saved boards: OKM's copper connectivity graph (A-INV-RTE-03) on the board read from KiCad (live serialisation) or the file. Results are equivalent within the documented limits (zone connectivity uses stored fills).
 - **Algorithm:** A-INV-RTE-03.
 - **Covers:** F-PCB-TRK-011.
-- **Phase:** M11.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-008.
 
@@ -872,7 +865,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 9: file (net table plus item net references) and IPC. 10: no net table; nets are item names; file and IPC. 11: same as 10 unless a net table is present.
 - **Algorithm:** A-INV-RTE-12.
 - **Covers:** F-PCB-TRK-012 (rename/delete).
-- **Phase:** M11.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-009.
 
@@ -908,7 +900,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **Additional input:** `require_generator` (bool, default false), see versions.
 - **Algorithm:** A-INV-RTE-04, A-INV-RTE-05.
 - **Covers:** F-PCB-TUNE-001, F-PCB-TUNE-002, F-PCB-TUNE-003, F-PCB-TUNE-004, F-PCB-TUNE-006.
-- **Phase:** M13.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-010, SC-INV-RTE-011.
 
@@ -936,7 +927,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 10: file route (`.kicad_pro`). 9: refused as above. 11: profile keys not known to OKM are preserved on rewrite. No IPC route on 9/10.
 - **Algorithm:** A-INV-RTE-10.
 - **Covers:** F-PCB-TUNE-005.
-- **Phase:** M12.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-012.
 
@@ -966,7 +956,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 9 and 10, file and live (live via board serialisation over IPC). Pad-to-die delay and tuning profiles are KiCad 10; on 9 those fields are `null`. Results are compared in tests with KiCad's Net Inspector CSV export from fixture boards produced in the GUI by the fixture author.
 - **Algorithm:** A-INV-RTE-05 (uses A-INV-RTE-03).
 - **Covers:** F-PCB-INSP-004, F-PCB-TUNE-006, F-PCB-TUNE-007.
-- **Phase:** M11.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-013.
 
@@ -990,7 +979,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 10: file route. 9: classes come only from the schematic; PCB rules refused as above. 11: unknown rule kinds preserved. Readable through `get_kicad_project_settings` section `component_classes`.
 - **Algorithm:** A-INV-RTE-11.
 - **Covers:** F-PCB-NC-005, F-SCH-NC-005 (class definitions).
-- **Phase:** M11.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-014.
 
@@ -1024,7 +1012,6 @@ Phases (06-roadmap): M11 (inventory core gaps): `edit_zone`, `set_teardrops`, `g
 - **KiCad versions:** 9 and 10 (plain board shapes and groups; file and IPC). 11: KiCad's native thieving fill (`ThievingFillSettings`) is on the KiCad 11 watchlist; if the probe later finds `ipc_thieving_fill` a future `native: true` option may use it. Pure-Python pattern generation.
 - **Algorithm:** A-INV-RTE-06.
 - **Covers:** F-PCB-ZONE-013 (equivalent output on 9/10).
-- **Phase:** M12.
 - **Aliases:** none.
 - **Scenarios:** SC-INV-RTE-015.
 
@@ -1051,10 +1038,10 @@ Closes the OQ-11 gap (blind, buried and micro vias) and adds KiCad 10 via machin
 - **Output additions:** via shape gains `padstack`, `protection`, `backdrill`, `post_machining`, `teardrop`, `unconnected_layer_removal` (read back; `null` where the file version has no such field).
 - **Errors:** `invalid_argument` (`layer_pair` missing for non-through, start = end, layers not enabled, backdrill diameter ≤ drill, must-cut layer outside the span); `unsupported_capability` (`protection`, `backdrill` or `post_machining` on a KiCad 9 board or a live 9 KiCad: `capability: fmt_via_protection|fmt_backdrill|fmt_via_post_machining`, `required_version: "10"`; live 10 without the matching `ipc_via_post_machining`/`ipc_via_protection` property support).
 - **Versions:** blind/buried/micro and padstacks: 9 and 10 (file and IPC `ViaType`, `PadStack`). Protection, backdrill, post-machining: 10 only (file tokens per A-INV-RTE-08; IPC properties on 10). `other_net_contact` is evaluated only on layers the via spans.
-- **Algorithm:** A-INV-RTE-08. **Covers:** F-PCB-VIA-001, F-PCB-VIA-002, F-PCB-VIA-004, F-PCB-VIA-005, F-PCB-VIA-006, F-PCB-TEAR-002 (vias), F-PCB-PAD-010 (vias). **Phase:** M11. **Scenarios:** SC-INV-RTE-016, SC-INV-RTE-017, SC-INV-RTE-018.
+- **Algorithm:** A-INV-RTE-08. **Covers:** F-PCB-VIA-001, F-PCB-VIA-002, F-PCB-VIA-004, F-PCB-VIA-005, F-PCB-VIA-006, F-PCB-TEAR-002 (vias), F-PCB-PAD-010 (vias). **Scenarios:** SC-INV-RTE-016, SC-INV-RTE-017, SC-INV-RTE-018.
 
 #### `modify_vias` (extension)
-Each `items[]` entry accepts the same new fields as `add_via` (`via_type`, `layer_pair`, `padstack`, `protection`, `backdrill`, `post_machining`, `teardrop`, `unconnected_layer_removal`); `null` clears an optional block. Changing `via_type` or `layer_pair` re-runs `other_net_contact` on the new span and refuses when attached tracks would end on layers the via no longer spans (`plan_blocked`, `reasons[].code: orphaned_track_end`). Same version rules and errors as `add_via`. **Covers:** F-PCB-VIA-002, F-PCB-VIA-004..006, F-PCB-TEAR-002, F-PCB-PAD-010. **Phase:** M11. **Scenarios:** SC-INV-RTE-019.
+Each `items[]` entry accepts the same new fields as `add_via` (`via_type`, `layer_pair`, `padstack`, `protection`, `backdrill`, `post_machining`, `teardrop`, `unconnected_layer_removal`); `null` clears an optional block. Changing `via_type` or `layer_pair` re-runs `other_net_contact` on the new span and refuses when attached tracks would end on layers the via no longer spans (`plan_blocked`, `reasons[].code: orphaned_track_end`). Same version rules and errors as `add_via`. **Covers:** F-PCB-VIA-002, F-PCB-VIA-004..006, F-PCB-TEAR-002, F-PCB-PAD-010. **Scenarios:** SC-INV-RTE-019.
 
 #### `route_trace` and `modify_trace` (extension)
 
@@ -1062,7 +1049,7 @@ Each `items[]` entry accepts the same new fields as `add_via` (`via_type`, `laye
 |---|---|---|---|---|
 | `solder_mask_margin` | number \| null | no | null | Opens the solder mask over the track (KiCad's track mask opening) with this expansion, mm; `null` = no opening (default); 0 = opening the size of the track. Outer copper layers only (`invalid_argument`, `reason: mask_on_inner_layer`) |
 
-Output track shape gains `solder_mask_margin`. Versions: 9 and 10, file and IPC (capability `ipc_track_mask`; when missing on a live board: `unsupported_capability`, no file write). **Covers:** F-PCB-TRK-004. **Phase:** M11. **Scenarios:** SC-INV-RTE-020.
+Output track shape gains `solder_mask_margin`. Versions: 9 and 10, file and IPC (capability `ipc_track_mask`; when missing on a live board: `unsupported_capability`, no file write). **Covers:** F-PCB-TRK-004. **Scenarios:** SC-INV-RTE-020.
 
 #### `add_zone` (extension)
 
@@ -1077,7 +1064,7 @@ Output track shape gains `solder_mask_margin`. Versions: 9 and 10, file and IPC 
 | `corner_smoothing`, `corner_radius` | as `edit_zone` | no | `none` | |
 | `layer_overrides` | object | no | | KiCad 10 only, as `edit_zone` |
 
-Versions and errors as `edit_zone`. **Covers:** F-PCB-ZONE-004..007, F-PCB-ZONE-010. **Phase:** M11. **Scenarios:** SC-INV-RTE-021.
+Versions and errors as `edit_zone`. **Covers:** F-PCB-ZONE-004..007, F-PCB-ZONE-010. **Scenarios:** SC-INV-RTE-021.
 
 #### `list_zones` (extension)
 
@@ -1087,7 +1074,7 @@ Versions and errors as `edit_zone`. **Covers:** F-PCB-ZONE-004..007, F-PCB-ZONE-
 | `fill_simplify_tolerance` | number ≥ 0 | no | 0 | Douglas–Peucker tolerance for returned outlines, mm |
 | `max_fill_points` | int | no | 50000 | per call; above it `fill_truncated: true` |
 
-Zone shape gains `fill` `{layer: [{outline: [{x,y}], holes: [[{x,y}]]}]}`, `fill_truncated`, and the full property set of `edit_zone`. Live: `ZoneFilledPolygons` (9/10). Saved file: the stored `filled_polygon` blocks (empty when the file has none; `is_filled: false`). **Covers:** F-PCB-ZONE-011, F-PCB-ZONE-008 (zone manager listing). **Phase:** M11. **Scenarios:** SC-INV-RTE-021.
+Zone shape gains `fill` `{layer: [{outline: [{x,y}], holes: [[{x,y}]]}]}`, `fill_truncated`, and the full property set of `edit_zone`. Live: `ZoneFilledPolygons` (9/10). Saved file: the stored `filled_polygon` blocks (empty when the file has none; `is_filled: false`). **Covers:** F-PCB-ZONE-011, F-PCB-ZONE-008 (zone manager listing). **Scenarios:** SC-INV-RTE-021.
 
 #### `refill_zones` (extension)
 
@@ -1095,7 +1082,7 @@ Zone shape gains `fill` `{layer: [{outline: [{x,y}], holes: [[{x,y}]]}]}`, `fill
 |---|---|---|---|---|
 | `action` | enum `fill` \| `unfill` | no | `fill` | `unfill` removes stored fill polygons of the selected zones (or all) |
 
-`unfill` works on the file path without kicad-cli (it is a pure edit) and live through IPC zone updates (capability `ipc_zone_unfill`, else `unsupported_capability` while KiCad holds the board). Output gains `action`. **Covers:** F-PCB-ZONE-002 (unfill), F-PCB-ZONE-012 (selected zones). **Phase:** M11. **Scenarios:** SC-INV-RTE-022.
+`unfill` works on the file path without kicad-cli (it is a pure edit) and live through IPC zone updates (capability `ipc_zone_unfill`, else `unsupported_capability` while KiCad holds the board). Output gains `action`. **Covers:** F-PCB-ZONE-002 (unfill), F-PCB-ZONE-012 (selected zones). **Scenarios:** SC-INV-RTE-022.
 
 #### `add_rule_area` (extension)
 
@@ -1104,7 +1091,7 @@ Zone shape gains `fill` `{layer: [{outline: [{x,y}], holes: [[{x,y}]]}]}`, `fill
 | `placement` | object | no | | `{source_type: sheet|component_class|group, source: string}`: makes the rule area a placement rule area whose members are the footprints from that sheet path, component class or group |
 | `keep_out` | object | no | as before | may be all false when `placement` is given |
 
-Output zone shape gains `placement`. Versions: 9 and 10 (file and IPC `PlacementRuleSourceType`); `component_class` as source needs a project with component classes (any version that has them; on 9 only schematic-defined classes). Unknown sheet path, class or group: `not_found`. **Covers:** F-PCB-KEEP-003. **Phase:** M11. **Scenarios:** SC-INV-RTE-023.
+Output zone shape gains `placement`. Versions: 9 and 10 (file and IPC `PlacementRuleSourceType`); `component_class` as source needs a project with component classes (any version that has them; on 9 only schematic-defined classes). Unknown sheet path, class or group: `not_found`. **Covers:** F-PCB-KEEP-003. **Scenarios:** SC-INV-RTE-023.
 
 #### `create_netclass` (extension)
 
@@ -1114,7 +1101,7 @@ Output zone shape gains `placement`. Versions: 9 and 10 (file and IPC `Placement
 | `pcb_color` | string \| null | no | | net class colour used for PCB net colouring |
 | `tuning_profile` | string \| null | no | | KiCad 10: name of an existing tuning profile (`set_tuning_profile`); on a 9 project `unsupported_capability` (`fmt_tuning_profile`, `required_version: "10"`); unknown profile `not_found` |
 
-Same `project_file` rules; the old `project_open_in_kicad` warning is replaced by the owner ruling: while KiCad has the project open the call fails `not_permitted` (`file_open_in_kicad`). **Covers:** F-SCH-NC-001, F-SCH-NC-004, F-PCB-NC-004. **Phase:** M11. **Scenarios:** SC-INV-RTE-024.
+Same `project_file` rules; the old `project_open_in_kicad` warning is replaced by the owner ruling: while KiCad has the project open the call fails `not_permitted` (`file_open_in_kicad`). **Covers:** F-SCH-NC-001, F-SCH-NC-004, F-PCB-NC-004. **Scenarios:** SC-INV-RTE-024.
 
 #### `assign_net_to_class` (extension)
 
@@ -1124,7 +1111,7 @@ Same `project_file` rules; the old `project_open_in_kicad` warning is replaced b
 | `pattern_kind` | enum `wildcard` \| `regex` | no | `wildcard` | KiCad accepts both forms in one pattern field; OKM validates a regex compiles and that a wildcard uses only `*` and `?` (semantics to confirm, OQ-59) |
 | `replace_existing` | bool | no | false | remove other patterns that map the same text to another class |
 
-Output gains `matched_nets[]` (board nets the pattern matches now) and `patterns[]` as stored. `allow_absent_net` does not apply to patterns; a pattern matching nothing gives warning `pattern_matches_nothing`. Same `project_file` and `not_permitted` rule as `create_netclass`. **Covers:** F-SCH-NC-002, F-PCB-NC-002. **Phase:** M11. **Scenarios:** SC-INV-RTE-025.
+Output gains `matched_nets[]` (board nets the pattern matches now) and `patterns[]` as stored. `allow_absent_net` does not apply to patterns; a pattern matching nothing gives warning `pattern_matches_nothing`. Same `project_file` and `not_permitted` rule as `create_netclass`. **Covers:** F-SCH-NC-002, F-PCB-NC-002. **Scenarios:** SC-INV-RTE-025.
 
 #### Owner ruling note for existing `routing` entries
 The owner ruling on files KiCad has open applies to the existing `routing` tools too: `file_only` tools (`add_net`) and `project_file` tools (`create_netclass`, `assign_net_to_class`, `set_net_color`) fail `not_permitted` (`file_open_in_kicad`) while KiCad holds the file or the project, instead of `conflict board_open_in_kicad` or the `project_open_in_kicad` warning. `live_preferred` tools are unchanged: they already act through IPC when KiCad holds the board. Scenario SC-INV-RTE-026 checks this.

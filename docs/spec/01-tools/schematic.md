@@ -1898,15 +1898,15 @@ Sheet files, page setup, hierarchical sheets, sheet pins and KiCad 10 assembly v
 
 These tools and parameters close the gaps found when every feature of the KiCad feature inventory (`docs/kicad-feature-inventory.md`) was mapped to this catalogue. Their scenarios (`SC-INV-SCH-*`) are verified against this spec and kicad-cli oracles. Algorithms are `A-INV-SCH-*` in 03-algorithms.
 
-| Toolset | New tools | Phase |
-|---|---|---|
-| `sch_edit` (existing) | 13: `set_schematic_text_item`, `set_schematic_shape`, `set_schematic_image`, `set_schematic_table`, `restyle_schematic_items`, `repeat_schematic_item`, `swap_schematic_items`, `align_schematic_items`, `set_schematic_group`, `search_schematic`, `replace_schematic_text`, `copy_schematic_items`, `assign_footprints` | M11 (table, copy, assign: M12) |
-| `sch_hierarchy` (existing) | 2: `set_top_level_sheets`, `edit_variant` | M11 |
-| `design_blocks` (new) | 4: `list_design_blocks`, `save_design_block`, `place_design_block`, `update_design_block` | M12 |
-| `simulation` (new) | 2: `set_simulation_model`, `run_simulation` | M13 |
-| `drawing_sheets` (new) | 2: `get_drawing_sheet`, `set_drawing_sheet` | M12 |
+| Toolset | New tools |
+|---|---|
+| `sch_edit` (existing) | 13: `set_schematic_text_item`, `set_schematic_shape`, `set_schematic_image`, `set_schematic_table`, `restyle_schematic_items`, `repeat_schematic_item`, `swap_schematic_items`, `align_schematic_items`, `set_schematic_group`, `search_schematic`, `replace_schematic_text`, `copy_schematic_items`, `assign_footprints` |
+| `sch_hierarchy` (existing) | 2: `set_top_level_sheets`, `edit_variant` |
+| `design_blocks` (new) | 4: `list_design_blocks`, `save_design_block`, `place_design_block`, `update_design_block` |
+| `simulation` (new) | 2: `set_simulation_model`, `run_simulation` |
+| `drawing_sheets` (new) | 2: `get_drawing_sheet`, `set_drawing_sheet` |
 
-23 new tools in this file. Parameter extensions to existing schematic tools are listed at the end of this section and ship in M11 unless stated.
+23 new tools in this file. Parameter extensions to existing schematic tools are listed at the end of this section.
 
 **Conventions for this section (in addition to C.1–C.15).**
 - **Files open in KiCad (owner ruling, 2026-12-16).** While KiCad holds a file this section writes (its lock file is present, or IPC reports the document open), the tool writes nothing and fails with `not_permitted` (`reason: file_open_in_kicad`, `path`, hint "Close <file> in KiCad and retry"). KiCad 9 and 10 have no schematic IPC write path, so there is no live alternative for schematic files. There is no override. Wherever an entry below says "C.14 errors", read the lock-file and open-in-KiCad `conflict` reasons of C.14 as this `not_permitted` refusal.
@@ -1949,7 +1949,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found` (`uuid`); `invalid_argument` (missing create fields, `kind_mismatch`, rotation not a right angle, empty text, `href` scheme not allowed, textbox-only field on `text`, `delete` combined with changes).
 - **KiCad versions:** 9 and 10 (text boxes and hyperlinks exist in both; file route). TrueType font names are written in both. 11: unknown text attributes kept.
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GFX-001, F-SCH-GFX-002
+- **Covers:** F-SCH-GFX-001, F-SCH-GFX-002
 - **Scenarios:** SC-INV-SCH-001, SC-INV-SCH-002
 
 ### `set_schematic_shape`
@@ -1980,7 +1980,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found` (`uuid`); `invalid_argument` (point counts, collinear arc points, zero radius, `fill_color` missing, `rule_area` flags on another kind, `kind_mismatch`).
 - **KiCad versions:** Polylines, circles, arcs, Béziers: 9 and 10 (file). Schematic rule areas: KiCad 9 and 10 per the inventory (F-SCH-NC-006); the token is taken from the version table and round-trip tested on both. A Bézier on a format version that does not hold one → `unsupported_capability` (`capability: fmt_sch_bezier`). 11: rule areas gain an IPC type (unconfirmed); not used.
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GFX-004, F-SCH-NC-005, F-SCH-NC-006
+- **Covers:** F-SCH-GFX-004, F-SCH-NC-005, F-SCH-NC-006
 - **Scenarios:** SC-INV-SCH-003, SC-INV-SCH-004
 
 ### `set_schematic_image`
@@ -2006,7 +2006,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found` (`image` file, `uuid`); `invalid_argument` (`reason: image_decode_failed`, `image_too_large`, `scale` with `width`).
 - **KiCad versions:** 9 and 10 (file route). 11: no change expected.
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GFX-006
+- **Covers:** F-SCH-GFX-006
 - **Scenarios:** SC-INV-SCH-005
 
 ### `set_schematic_table`
@@ -2038,7 +2038,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found` (`uuid`); `invalid_argument` (ragged `cells`, width count mismatch, overlapping merges, merge out of range, `output` missing).
 - **KiCad versions:** Tables exist in the 9 and 10 schematic formats (file route). On a format version without tables → `unsupported_capability` (`capability: fmt_sch_table`). 11: unchanged.
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-SCH-GFX-003
+- **Covers:** F-SCH-GFX-003
 - **Scenarios:** SC-INV-SCH-006
 
 ### `restyle_schematic_items`
@@ -2065,7 +2065,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found` (uuid, reference); `invalid_argument` (no selector, no style, unknown kind).
 - **KiCad versions:** 9 and 10 (file route).
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-WIRE-002, F-SCH-FLD-007
+- **Covers:** F-SCH-WIRE-002, F-SCH-FLD-007
 - **Scenarios:** SC-INV-SCH-007
 
 ### `repeat_schematic_item`
@@ -2091,7 +2091,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found`; `invalid_argument` (both `uuid` and `reference`, `count` with `in_place`); `plan_blocked` (`net_merge`).
 - **KiCad versions:** 9 and 10 (file route).
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-SYM-017, F-SCH-FLD-008
+- **Covers:** F-SCH-SYM-017, F-SCH-FLD-008
 - **Scenarios:** SC-INV-SCH-008
 
 ### `swap_schematic_items`
@@ -2120,7 +2120,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found`; `invalid_argument` (mismatched references, same item twice); `plan_blocked` (`net_merge` for `positions`; `code: swap_not_allowed` when pins/units are not swappable and `allow_unconstrained` is false or the project setting is off).
 - **KiCad versions:** `positions`, `pin_labels`, `unit_labels`: 9 and 10. `pins`/`units` with `allow_unconstrained`: the project setting is KiCad 10 (`capability: fmt_pin_swap_setting`); on a KiCad 9 project, unconstrained swaps fail with `unsupported_capability` (`required_version: "10"`) and constrained swaps (interchangeable units, same-type pins) still work.
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GRP-003, F-SCH-GRP-004, F-SCH-LBL-009
+- **Covers:** F-SCH-GRP-003, F-SCH-GRP-004, F-SCH-LBL-009
 - **Scenarios:** SC-INV-SCH-009, SC-INV-SCH-010
 
 ### `align_schematic_items`
@@ -2147,7 +2147,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found`; `invalid_argument` (fewer than 2 items; `none` with `distribute: none`); `plan_blocked` (`net_merge`).
 - **KiCad versions:** 9 and 10 (file route; KiCad's align commands are new in 10 but produce ordinary moves, so 9 files are fine).
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GRP-002
+- **Covers:** F-SCH-GRP-002
 - **Scenarios:** SC-INV-SCH-011
 
 ### `set_schematic_group`
@@ -2171,7 +2171,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found` (group, member); `ambiguous_target` (name); `invalid_argument` (cycle in nesting, member on another sheet); `unsupported_capability` (`capability: fmt_groups_sch`, `required_version: "10"`) on a KiCad 9 file for any action except `list`, which returns `groups: []`.
 - **KiCad versions:** 10 only (file route). 9: see Errors. 11: a schematic Group IPC type exists in master (unconfirmed); not used.
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GRP-001
+- **Covers:** F-SCH-GRP-001
 - **Scenarios:** SC-INV-SCH-012, SC-INV-SCH-013
 
 ### `search_schematic`
@@ -2198,7 +2198,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** `not_found` (file); `invalid_argument` (no selector, bad regex, `region` with `hierarchy`).
 - **KiCad versions:** 9 and 10 (file route; `nets` needs kicad-cli 9+ or the fallback tracer, OQ-32).
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GRP-005 (find), F-SCH-INSP-001, F-SCH-GRP-007
+- **Covers:** F-SCH-GRP-005 (find), F-SCH-INSP-001, F-SCH-GRP-007
 - **Scenarios:** SC-INV-SCH-014
 
 ### `replace_schematic_text`
@@ -2220,7 +2220,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `invalid_argument`; `stale_target` (plan revision); `plan_blocked` (`net_merge`); `conflict` (`reference_in_use`).
 - **KiCad versions:** 9 and 10 (file route).
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-GRP-005
+- **Covers:** F-SCH-GRP-005
 - **Scenarios:** SC-INV-SCH-015
 
 ### `copy_schematic_items`
@@ -2246,7 +2246,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; C.6 preflight refusals; `not_found`; `plan_blocked` (`net_merge`); `conflict` (`reference_in_use`).
 - **KiCad versions:** 9 and 10 (file route). Copying KiCad 10-only objects (groups, 10 attributes) into a 9 target → `unsupported_capability`.
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-SCH-GRP-006
+- **Covers:** F-SCH-GRP-006
 - **Scenarios:** SC-INV-SCH-016
 
 ### `assign_footprints`
@@ -2276,7 +2276,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** C.14; `not_found` (`cmp_file`, `equ_files`); `invalid_argument` (`reason: cmp_parse_failed`, `equ_parse_failed`, missing `assignments`).
 - **KiCad versions:** 9 and 10 (file route; library resolver per A-LIB-02).
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-SCH-FPA-002, F-SCH-FPA-003, F-SCH-FPA-004
+- **Covers:** F-SCH-FPA-002, F-SCH-FPA-003, F-SCH-FPA-004
 - **Scenarios:** SC-INV-SCH-017, SC-INV-SCH-018
 
 ### `set_top_level_sheets`
@@ -2300,7 +2300,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** `not_found`; `invalid_argument` (`order` mismatch, removing the last sheet, file already top-level); `not_permitted` (`reason: file_open_in_kicad` for the project); `unsupported_capability` (`capability: fmt_multi_top_sheets`, `required_version: "10"`) on a KiCad 9 project for any action except `list`, which returns the single root sheet.
 - **KiCad versions:** 10 only (file route). 9: see Errors.
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-HIER-003
+- **Covers:** F-SCH-HIER-003
 - **Scenarios:** SC-INV-SCH-019, SC-INV-SCH-020
 
 ### `edit_variant`
@@ -2326,7 +2326,7 @@ These tools and parameters close the gaps found when every feature of the KiCad 
 - **Errors:** `not_found` (variant); `invalid_argument` (name in use, empty name); `stale_target`; `not_permitted` (`file_open_in_kicad` for a schematic or the project); `kicad_unavailable`, `wrong_document` (`live_board`); `unsupported_capability` (`capability: fmt_variants`, `required_version: "10"` on a KiCad 9 project; `capability: ipc_current_variant` when the live KiCad lacks the command).
 - **KiCad versions:** 10 only. File route for the registry and clauses; IPC `SetCurrentVariant`/`GetCurrentVariant` (capability `ipc_current_variant`, 10) for the live board. 9: `unsupported_capability`.
 - **Aliases:** none
-- **Phase:** M11 · **Covers:** F-SCH-VAR-001, F-SCH-VAR-004, F-PCB-VAR-001
+- **Covers:** F-SCH-VAR-001, F-SCH-VAR-004, F-PCB-VAR-001
 - **Scenarios:** SC-INV-SCH-021, SC-INV-SCH-022
 
 ---
@@ -2353,7 +2353,7 @@ Design blocks are reusable circuit fragments kept in design-block libraries (`<l
 - **Errors:** `not_found` (library nickname); `invalid_configuration` (unreadable table).
 - **KiCad versions:** Design-block libraries: 9 and 10. `has_board` is always false for blocks made by KiCad 9.
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-SCH-DB-001, F-SCH-DB-005
+- **Covers:** F-SCH-DB-001, F-SCH-DB-005
 - **Scenarios:** SC-INV-SCH-023
 
 ### `save_design_block`
@@ -2378,7 +2378,7 @@ Design blocks are reusable circuit fragments kept in design-block libraries (`<l
 - **Errors:** `not_found`; `conflict` (`reason: block_exists`); `invalid_argument` (empty selection, bad name); `unsupported_capability` (`capability: fmt_design_block_pcb`, `required_version: "10"` when `board` is given on KiCad 9, the schematic-only block is not written either).
 - **KiCad versions:** schematic blocks 9 and 10; board half 10 only. File route.
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-SCH-DB-002, F-PCB-DB-001
+- **Covers:** F-SCH-DB-002, F-PCB-DB-001
 - **Scenarios:** SC-INV-SCH-024
 
 ### `place_design_block`
@@ -2408,7 +2408,7 @@ Design blocks are reusable circuit fragments kept in design-block libraries (`<l
 - **Errors:** C.14; `not_found` (block); `plan_blocked` (`net_merge`); `conflict`; `stale_target`; `not_permitted` (`file_open_in_kicad`) for schematic targets; board half per §P (live via IPC when KiCad holds the board); `unsupported_capability` (`linked` or `board` on KiCad 9: `fmt_groups_sch` / `fmt_design_block_pcb`, `required_version: "10"`).
 - **KiCad versions:** schematic placement 9 and 10 (file). Linked blocks and board layout 10 only.
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-SCH-DB-003, F-SCH-DB-004, F-SCH-HIER-007, F-PCB-DB-002
+- **Covers:** F-SCH-DB-003, F-SCH-DB-004, F-SCH-HIER-007, F-PCB-DB-002
 - **Scenarios:** SC-INV-SCH-025, SC-INV-SCH-026
 
 ### `update_design_block`
@@ -2433,7 +2433,7 @@ Design blocks are reusable circuit fragments kept in design-block libraries (`<l
 - **Errors:** C.14; `not_found`; `stale_target`; `plan_blocked`; `unsupported_capability` (`fmt_groups_sch`, `required_version: "10"`: linking does not exist on 9).
 - **KiCad versions:** 10 only (linked blocks).
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-SCH-DB-004, F-PCB-DB-001
+- **Covers:** F-SCH-DB-004, F-PCB-DB-001
 - **Scenarios:** SC-INV-SCH-027
 
 ---
@@ -2469,7 +2469,7 @@ SPICE simulation with ngspice, run as an external program (ngspice is BSD-licens
 - **Errors:** C.14; `not_found` (reference); `invalid_argument` (missing kind-specific fields, unknown device, pin_map naming unknown pins).
 - **KiCad versions:** 9 and 10 use the same `Sim.*` field scheme (file route). 11: unchanged as far as known.
 - **Aliases:** none
-- **Phase:** M13 · **Covers:** F-SCH-SIM-001, F-SCH-SIM-002, F-SCH-SIM-004
+- **Covers:** F-SCH-SIM-001, F-SCH-SIM-002, F-SCH-SIM-004
 - **Scenarios:** SC-INV-SCH-028
 
 ### `run_simulation`
@@ -2500,7 +2500,7 @@ SPICE simulation with ngspice, run as an external program (ngspice is BSD-licens
 - **Errors:** `external_tool_failed` (`tool: ngspice` or `kicad-cli`, `reason: ngspice_not_found` with locations searched, non-zero exit with `stderr_tail`, `reason: no_convergence` when ngspice reports it); `invalid_argument` (analysis parameters, unknown probe net or reference → `not_found`); `unsupported_capability` (`variant` without `cli_variant`; `sp` when the installed ngspice lacks the `sp` analysis, probed by `ngspice -v` and a dry `.control` run).
 - **KiCad versions:** 9 and 10 (kicad-cli netlist; ngspice ≥ 38 recommended; KiCad's netlist emits `.include` lines with absolute paths resolved from `${KIPRJMOD}`). 11: the simulator GUI rework does not affect this tool.
 - **Aliases:** none
-- **Phase:** M13 · **Covers:** F-SCH-SIM-003, F-SCH-SIM-005, F-SCH-SIM-006, F-SCH-SIM-007, F-SCH-SIM-008, F-SCH-SIM-009, F-SCH-SIM-010, F-SCH-SIM-011, F-SCH-SIM-012
+- **Covers:** F-SCH-SIM-003, F-SCH-SIM-005, F-SCH-SIM-006, F-SCH-SIM-007, F-SCH-SIM-008, F-SCH-SIM-009, F-SCH-SIM-010, F-SCH-SIM-011, F-SCH-SIM-012
 - **Scenarios:** SC-INV-SCH-029, SC-INV-SCH-030, SC-INV-SCH-031
 
 ---
@@ -2529,7 +2529,7 @@ Drawing sheets (`.kicad_wks`) define the page frame and title block used by sche
 - **Errors:** `not_found`; `invalid_argument` (`reason: parse_failed`, neither `path` nor `project`); `external_tool_failed` (preview).
 - **KiCad versions:** 9 and 10 share the `.kicad_wks` S-expression format (file route).
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-WKS-ITEM-001, F-WKS-ITEM-003, F-WKS-ITEM-004, F-WKS-ITEM-005
+- **Covers:** F-WKS-ITEM-001, F-WKS-ITEM-003, F-WKS-ITEM-004, F-WKS-ITEM-005
 - **Scenarios:** SC-INV-SCH-032
 
 ### `set_drawing_sheet`
@@ -2566,14 +2566,14 @@ Drawing sheets (`.kicad_wks`) define the page frame and title block used by sche
 - **Errors:** `not_found` (`edit`/`delete` index or name, `source_sheet`, image); `conflict` (`create` without `overwrite`, revision); `invalid_argument`; `not_permitted` (`file_open_in_kicad`).
 - **KiCad versions:** 9 and 10 (file route; written in the version read, new files in 10 format).
 - **Aliases:** none
-- **Phase:** M12 · **Covers:** F-WKS-ITEM-001, F-WKS-ITEM-002, F-WKS-ITEM-003, F-WKS-ITEM-004
+- **Covers:** F-WKS-ITEM-001, F-WKS-ITEM-002, F-WKS-ITEM-003, F-WKS-ITEM-004
 - **Scenarios:** SC-INV-SCH-033, SC-INV-SCH-034
 
 ---
 
 ### Parameter extensions to existing tools
 
-Each extension adds rows to the existing entry's input table; existing behaviour is unchanged when the new fields are absent. Phase M11 unless stated.
+Each extension adds rows to the existing entry's input table; existing behaviour is unchanged when the new fields are absent.
 
 #### `add_power_symbol` (+`power_scope`)
 

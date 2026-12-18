@@ -2636,7 +2636,7 @@ All name matching is case-insensitive, after the leading `/sheet/` path and any 
 
 # Part 10. Inventory-derived additions
 
-Algorithms for the tools added from the KiCad feature inventory (see 06-roadmap phases M11–M13). Every formula and format comes from public standards, textbooks or KiCad's own public documentation, named in each section. Prefixes: A-INV-<AREA>, A-GBR, A-CALC.
+Algorithms for the tools added from the KiCad feature inventory. Every formula and format comes from public standards, textbooks or KiCad's own public documentation, named in each section. Prefixes: A-INV-<AREA>, A-GBR, A-CALC.
 
 # Part 10.1. Project and KiCad settings (inventory-derived)
 

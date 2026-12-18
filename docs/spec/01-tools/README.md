@@ -22,7 +22,7 @@ This folder is the tool contract for open-kicad-mcp (OKM). There is one file per
 
 The starter kit (loaded at startup) is `project` and `config`, plus the meta-tools.
 
-Tool count: 413 active tools (302 core tools plus 111 added from the KiCad feature inventory, in the sections "Inventory-derived additions" at the end of each domain file and in `calculators.md`). Inventory coverage per feature is in `docs/coverage.md`.
+Tool count: 415 active tools: 302 core tools, 111 added from the KiCad feature inventory (in the sections "Inventory-derived additions" at the end of each domain file, and in `calculators.md`), plus `undo_last_edit` and `remove_design_guideline`. Inventory coverage per feature is in `docs/coverage.md`.
 
 ## Entry template
 

@@ -138,7 +138,7 @@ Thin typed views over the tree, never separate copies: reading a symbol's positi
 A single table maps each file type's `version` stamp to a KiCad major version and to the set of tokens and attributes that version admits (for example: which symbol attributes exist, whether a board has a top-level net table, rectangle corner radius, footprint `units` blocks). Rules:
 - **Read** any version from KiCad 6 onwards; files older than 9 are read-only unless an entry says otherwise.
 - **Write back in the version read.** A feature the file's version cannot hold fails with `unsupported_capability` (`capability`, `required_version`); OKM never bumps the stamp itself.
-- **New files** are written with the KiCad 10 stamps. Exception (owner question): new library files placed inside a KiCad 9 project may be written in the 9 format so KiCad 9 can load them.
+- **New files** are written with the KiCad 10 stamps. Exception: new library files placed inside a KiCad 9 project may be written in the 9 format so KiCad 9 can load them.
 - **Newer, unknown version** (KiCad 11 nightly): read with unknown tokens preserved; writes are allowed only for edits that touch known node types, and the result carries a warning `newer_format_best_effort`.
 
 ### 4.4 kicad-cli runner (`okm.kicad.cli`)
@@ -199,7 +199,7 @@ OKM keeps no per-client session. The handles below replace session state. All ar
 |---|---|---|---|
 | **File revision** | every read or write of a file | `expected_revision` | `r1:` + first 32 hex chars of SHA-256 of the file's bytes. |
 | **Revision map** | multi-file reads/writes | `expected_revisions` | `{canonical_path: file revision}`. |
-| **Live board revision** | live board reads/writes | `expected_revision` on live calls | `l1:` + SHA-256 prefix of the board as serialised by KiCad over IPC at that moment. Comparing it costs one serialisation; tools may skip it when `expected_revision` is absent and the caller did not ask for it (owner question on cost). |
+| **Live board revision** | live board reads/writes | `expected_revision` on live calls | `l1:` + SHA-256 prefix of the board as serialised by KiCad over IPC at that moment. Comparing it costs one serialisation; tools may skip it when `expected_revision` is absent and the caller did not ask for it. |
 | **Plan revision** | dry runs of plan/apply tools | `expected_plan_revision` | `p1:` + SHA-256 prefix over the canonical JSON of (tool name, normalised inputs, revisions of every input file or live snapshot read, the computed plan). Any change to inputs, state or plan changes it. |
 | **Project descriptor** | `open_project` | informational; its revisions feed `expected_revision` | Resolved project file set, format and generator versions, revisions, live-open status. Not a session. |
 | **Toolset profile** | `load_toolset`, `unload_toolset`, `get_active_toolsets` | meta-tool argument or request `_meta["io.github.open-kicad-mcp/toolset_profile"]` | Self-describing encoding of the loaded toolset set (meta.md §M3). Grants nothing; only selects visibility. |
@@ -267,8 +267,8 @@ Each tool is declared once with: `name`; `toolset`; `mode_class` (`read` | `expo
 Other names accepted for OKM tools are recorded as `aliases`. They are not registered by default. With `OKM_COMPAT_ALIASES=1` the server also registers each alias as a hidden-from-search tool that forwards to the OKM tool; argument names are not translated.
 
 ### 8.4 Resources and prompts
-- **Resources (read-only).** OKM exposes a small set of resource templates that mirror read tools, for clients that browse resources: `okm://project/{path}` (project descriptor), `okm://schematic/{path}/components`, `okm://schematic/{path}/nets`, `okm://board/{path}/summary`, `okm://library/symbol/{lib_id}`, `okm://library/footprint/{lib_id}`. Paths are URL-encoded absolute paths, subject to allowed roots. Each returns the same JSON as the corresponding tool. Phase M9 (06-roadmap).
-- **Prompts.** None in v1. Workflow guidance (schematic, PCB, review, manufacturing) is product documentation to be written independently; whether to ship it as MCP prompts, client skills, or docs is an owner question.
+- **Resources (read-only).** OKM exposes a small set of resource templates that mirror read tools, for clients that browse resources: `okm://project/{path}` (project descriptor), `okm://schematic/{path}/components`, `okm://schematic/{path}/nets`, `okm://board/{path}/summary`, `okm://library/symbol/{lib_id}`, `okm://library/footprint/{lib_id}`. Paths are URL-encoded absolute paths, subject to allowed roots. Each returns the same JSON as the corresponding tool.
+- **Prompts.** None in v1. Workflow guidance (schematic, PCB, review, manufacturing) ships as Claude Code skills in `plugin/` (DECISIONS.md, "Guidance content").
 
 ---
 
@@ -319,7 +319,7 @@ Operations that must change several files together (create project, rename proje
 Never change a file's format version stamp (§4.3). Never drop unknown tokens. Never reformat untouched parts of a file.
 
 ### 11.5 Backups
-No automatic backup copies by default; safety comes from atomic writes, revisions and refusals. An opt-in backup directory outside the project (`OKM_BACKUP_DIR`) for destructive tools is an owner question (05-open-questions).
+Before any destructive write, a timestamped copy goes to the per-user backup folder, outside the project (DECISIONS.md, "File safety"). Backups are on by default and pruned by age and count (`OKM_BACKUPS`, `OKM_BACKUP_DIR`, `OKM_BACKUP_MAX_AGE_DAYS`, `OKM_BACKUP_MAX_COUNT`; 02-behaviours §8).
 
 ### 11.6 Project state folder
 OKM's per-project state lives in `<project>/.okm/` (`project.json` preferences, `requirements.json`, `part_evidence.json`, `cpl-corrections.json`, `baselines/`, `snapshots/`, `journal/`). `rename_project` and `snapshot_project` carry it along. `create_project` writes a `.okm/.gitignore` that ignores `journal/` and `snapshots/`.

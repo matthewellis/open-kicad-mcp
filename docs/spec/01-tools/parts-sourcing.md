@@ -22,7 +22,7 @@ Total: 15 active tools.
 | Open parts registry | `OKM_ENABLE_PARTS_REGISTRY=1` (plus `OKM_PARTS_REGISTRY_URL`) | `search_parts_registry`, `get_registry_part`, `download_registry_part` |
 | Digi-Key | `OKM_ENABLE_DIGIKEY=1` (plus credentials) | `digikey_test_connection`, `digikey_search_parts`, `digikey_check_library_availability` |
 
-A gated tool or option called while its provider is off fails with `not_permitted` (`reason: provider_disabled`, `config_key`), makes no network request, and is listed by `search_tools` with that note. Offline features (querying an existing local catalogue, `qualify_part`, `suggest_jlcpcb_alternatives`, `set_part_selection`, datasheet sources `catalogue` and `lcsc_pattern`) need no provider. The provider framework and offline features ship in M8; full build-out of every provider is roadmap phase M14 (deferred work, not an exclusion).
+A gated tool or option called while its provider is off fails with `not_permitted` (`reason: provider_disabled`, `config_key`), makes no network request, and is listed by `search_tools` with that note. Offline features (querying an existing local catalogue, `qualify_part`, `suggest_jlcpcb_alternatives`, `set_part_selection`, datasheet sources `catalogue` and `lcsc_pattern`) need no provider.
 
 ### Domain conventions
 

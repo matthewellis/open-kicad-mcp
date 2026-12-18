@@ -276,9 +276,9 @@ Both files use the same schema. Every key is optional in a file. Built-in defaul
 
 KiCad keeps its application preferences (paths, editor options, grids, hotkeys, backups, Git settings, PCM options, advanced flags) in per-version settings files. The `config` tools above deal only with OKM's own design preferences, so every KiCad preference feature was uncovered. A new toolset, `kicad_settings`, reads and writes those KiCad files. Harness scenarios check them against this spec and KiCad-written fixture files.
 
-| Toolset | New tools | Phase | Tools |
-|---|---|---|---|
-| `kicad_settings` (new; not in the starter kit) | 2 | M11 | `get_kicad_settings`, `set_kicad_settings` |
+| Toolset | New tools | Tools |
+|---|---|---|
+| `kicad_settings` (new; not in the starter kit) | 2 | `get_kicad_settings`, `set_kicad_settings` |
 
 ### Conventions for `kicad_settings`
 
@@ -327,7 +327,6 @@ A table in the adapter documents common keys with types, ranges and the KiCad ve
 - **Errors:** `not_found` (`key_path` absent in an existing file; `project`); `invalid_argument` (`reason: parse_failed`; `file_not_in_this_version`); `path_not_allowed` (config dir unreadable outside roots).
 - **KiCad versions:** File route for 9, 10 and 11 config directories. Versioned path-variable fallback (`KICAD9_*` → `KICAD10_*`) is reported as KiCad 10 resolves it (F-PRJ-PATH-002). `KICAD_CONFIG_HOME`, `KICAD_DOCUMENTS_HOME` and `KICAD_STOCK_DATA_HOME` are honoured as KiCad does and reported in `config_dir.source`.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-PREF-001, F-PRJ-PATH-001, F-PRJ-PATH-002, F-PRJ-PATH-003
 - **Scenarios:** SC-INV-CFG-001, SC-INV-CFG-004
 
@@ -355,6 +354,5 @@ A table in the adapter documents common keys with types, ranges and the KiCad ve
 - **Errors:** `not_permitted` (`reason: file_open_in_kicad` — KiCad of that version is running with the same config folder, or for `project_local` KiCad has the project open; hint to quit or close it); `invalid_argument` (more than one of `key_path`/`path_variables`/`hotkeys`/`import_hotkeys`; type or range violation with `field`; key outside the curated table without `allow_unlisted_key`; reserved variable name; unknown hotkey action for the version); `not_found`; `conflict`; `path_not_allowed` (config dir outside allowed roots); `invalid_configuration` (existing file unparseable — never overwritten).
 - **KiCad versions:** File route only, 9, 10, 11 config dirs. Keys that exist only in one version (curated table) are refused on others with `unsupported_capability` (`capability: settings_key:<key>`, `required_version`). Examples: incremental backups, per-project Git disable and remote update interval, crash-reporting opt-in, customisable toolbars and Windows dark mode are KiCad 10 keys.
 - **Aliases:** none.
-- **Phase:** M11
 - **Covers:** F-PRJ-PREF-001 … F-PRJ-PREF-007, F-PRJ-BAK-001, F-PRJ-VCS-002, F-PRJ-MISC-002, F-PRJ-MISC-003, F-PRJ-PATH-001, F-SCH-UI-005, F-SCH-UI-010, F-PCB-UI-007, F-PCB-RTR-002, F-SCH-FLD-005 (global templates), F-LIB-PCM-005, F-API-ADV-001
 - **Scenarios:** SC-INV-CFG-002, SC-INV-CFG-003, SC-INV-CFG-004, SC-INV-CFG-005
