@@ -1,0 +1,155 @@
+[project]
+name = "open-kicad-mcp"
+version = "0.0.1"
+description = "Open-source MCP server for KiCad (schematic, PCB, libraries, verification, manufacturing)."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11"
+authors = [{ name = "open-kicad-mcp contributors" }]
+keywords = ["kicad", "mcp", "eda", "pcb", "schematic"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+]
+dependencies = [
+  "kicad-python>=0.9.3,<0.10",
+  "mcp==2.3.0",
+  "mmh3>=5,<6",
+  "pillow>=12,<14",
+  "platformdirs>=4",
+  "psutil>=6",
+  "pyclipper>=1.4,<2",
+  "pydantic>=2.11,<3",
+  "segno>=1.6,<2",
+  "pyjwt[crypto]>=2.10",
+  "resvg-py==0.5.0",
+  "zstandard>=0.23,<1",
+]
+
+[project.optional-dependencies]
+# XSLT netlist generators (run_netlist_generator). Without it the xslt kind is refused.
+xslt = ["lxml>=5,<7"]
+# DXF files for import_graphics. Without it a DXF source is refused.
+dxf = ["ezdxf>=1.4,<1.5"]
+
+[project.scripts]
+open-kicad-mcp = "open_kicad_mcp.__main__:main"
+okm = "open_kicad_mcp.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8", "pyright>=1.1.390"]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/open_kicad_mcp"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F", "I", "N", "UP", "B", "SIM", "C4", "PIE", "RUF", "PLE", "PLW", "DTZ", "BLE",
+  "T20", "ISC", "PTH", "ERA", "RSE", "FLY", "PERF", "LOG", "G", "S", "PT",
+]
+# Left out on purpose (docs/decision-log.md, 2026-12-18): D, TC, FBT, ANN401, PLR, TRY003.
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, and build fixtures from fixed values: fake credentials, temporary paths, seeded
+# random data, XML that they or kicad-cli wrote, and kicad-cli, git or ngspice run with
+# argument lists, never through a shell, and SQL for fixture feeds.
+"tests/**" = ["S101", "S105", "S106", "S108", "S311", "S314", "S603", "S607", "S608"]
+# Asserts in the server state invariants that earlier validation or the file format already
+# guarantee, mostly so that pyright can narrow a type; none is the only check of an input.
+"src/**" = ["S101"]
+# Being rewritten in another branch; it moves to the full rule set after that merge.
+"harness/**" = ["W", "N", "C4", "PIE", "RUF", "PLE", "PLW", "DTZ", "BLE", "T20", "ISC", "PTH", "ERA", "RSE", "FLY", "PERF", "LOG", "G", "S", "PT"]
+"tests/harness/**" = ["W", "N", "C4", "PIE", "RUF", "PLE", "PLW", "DTZ", "BLE", "T20", "ISC", "PTH", "ERA", "RSE", "FLY", "PERF", "LOG", "G", "S", "PT"]
+# Printing is what a command line does.
+"src/open_kicad_mcp/__main__.py" = ["T201"]
+# Developer scripts print their results and run git with argument lists.
+"scripts/**" = ["T201", "S603", "S607"]
+# These run kicad-cli, KiCad, git, ngspice or Freerouting with argument lists, never a shell.
+"src/open_kicad_mcp/kicad/cli.py" = ["S603"]
+"src/open_kicad_mcp/kicad/freerouting.py" = ["S603"]
+"src/open_kicad_mcp/kicad/git.py" = ["S603"]
+"src/open_kicad_mcp/kicad/sandbox.py" = ["S603"]
+"src/open_kicad_mcp/kicad/simulation.py" = ["S603"]
+"src/open_kicad_mcp/tools/export_manufacturing/generators.py" = ["S603"]
+"src/open_kicad_mcp/tools/project/launch.py" = ["S603"]
+"src/open_kicad_mcp/tools/project/viewer.py" = ["S603"]
+# Process control: taskkill is found on PATH on Windows, as Windows intends.
+"src/open_kicad_mcp/kicad/process.py" = ["S603", "S607"]
+# KiCad's own fixed socket locations, not files we create.
+"src/open_kicad_mcp/kicad/ipc.py" = ["S108"]
+# S-expression and Gerber readers call their lexemes "token"; no secrets.
+"src/open_kicad_mcp/kicad/board/setup.py" = ["S105"]
+"src/open_kicad_mcp/kicad/drawing_sheet.py" = ["S105"]
+"src/open_kicad_mcp/kicad/gerber.py" = ["S105"]
+"src/open_kicad_mcp/kicad/lint.py" = ["S105"]
+"src/open_kicad_mcp/tools/project/import_settings.py" = ["S105"]
+# The OAuth token endpoint's path, not a token.
+"src/open_kicad_mcp/providers/digikey.py" = ["S105"]
+# SQL built only from constants, "?" placeholders, or identifiers quoted with "" escaping.
+"src/open_kicad_mcp/providers/catalogue.py" = ["S608"]
+"src/open_kicad_mcp/providers/feed.py" = ["S608"]
+"src/open_kicad_mcp/providers/jlcpcb_api.py" = ["S608"]
+"src/open_kicad_mcp/tools/libraries/external.py" = ["S608"]
+"src/open_kicad_mcp/tools/libraries/external_search.py" = ["S608"]
+# XML that kicad-cli or this server wrote, or SVG and Eagle files whose readers refuse
+# entity declarations first; expat 2.8 also refuses entity expansion attacks.
+"src/open_kicad_mcp/kicad/board/artwork.py" = ["S314"]
+"src/open_kicad_mcp/kicad/board/sync.py" = ["S314"]
+"src/open_kicad_mcp/kicad/eagle.py" = ["S314"]
+"src/open_kicad_mcp/kicad/netlist.py" = ["S314"]
+"src/open_kicad_mcp/kicad/raster.py" = ["S314"]
+"src/open_kicad_mcp/tools/export_manufacturing/library_svg.py" = ["S314"]
+"src/open_kicad_mcp/tools/export_manufacturing/variants.py" = ["S314"]
+"src/open_kicad_mcp/tools/schematic/drawing_sheets/sheets.py" = ["S314"]
+# Deliberate unicode: × in sizes, the characters the text-width table measures, and the en
+# dash that reference ranges may use.
+"src/open_kicad_mcp/kicad/board/tables.py" = ["RUF001"]
+"src/open_kicad_mcp/kicad/text_extents.py" = ["RUF001"]
+"src/open_kicad_mcp/tools/export_manufacturing/cpl.py" = ["RUF001"]
+"src/open_kicad_mcp/kicad/land_patterns.py" = ["RUF002"]
+"tests/tools/pcb/test_board_table.py" = ["RUF001"]
+# Pydantic models: Pydantic copies each field default, and a default_factory would drop the
+# default from the tool schemas that clients see.
+"src/open_kicad_mcp/kicad/footprint_new.py" = ["RUF012"]
+"src/open_kicad_mcp/kicad/footprint_pads.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/calculators/common.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/calculators/resistors.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/config/__init__.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/config/kicad_settings.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/importing/eagle.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/libraries/duplicates.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/libraries/editing_footprints.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/libraries/generating.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/pcb/board_layers.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/pcb/footprint_pad.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/placement/checks.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/placement/planners.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/placement/replicate.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/project/archive.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/project/editor.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/project/embedded.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/project/snapshot.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/review/bom.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/routing/component_classes.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/routing/tuning_profiles.py" = ["RUF012"]
+"src/open_kicad_mcp/tools/schematic/analysis/nets.py" = ["RUF012"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "kicad: needs a sandboxed KiCad install (skipped when none is configured)",
+  "harness: scenario runs of the server under the harness",
+  "real_world: reads the fetched public KiCad designs in place (off by default; -m real_world)",
+]

@@ -1,0 +1,433 @@
+tool	domain	toolset	status	notes
+add_schematic_component	schematic	sch_edit	active	unit validated; power refs project-wide
+batch_add_schematic_components	schematic	sch_edit	active	atomic default; one write
+delete_schematic_component	schematic	sch_edit	active	batch as references[]
+edit_schematic_component	schematic	sch_edit	active	all units
+batch_edit_schematic_components	schematic	sch_edit	active	create_missing default true
+set_schematic_component_property	schematic	sch_edit	active	grouping via name=Group and references[]
+set_schematic_component_group	schematic	sch_edit	merged	alias of set_schematic_component_property
+remove_schematic_component_property	schematic	sch_edit	active	no-op does not write
+get_schematic_component	schematic	sch_edit	active	
+list_schematic_components	schematic	sch_edit	active	combined filters
+move_schematic_component	schematic	sch_edit	active	wire_mode drag default; net-merge refusal
+batch_move_schematic_components	schematic	sch_edit	active	
+move_schematic_region	schematic	sch_edit	active	include symbols|all
+rotate_schematic_component	schematic	sch_edit	active	fields rotate; mirror clearable
+annotate_schematic	schematic	sch_edit	active	scope sheet|hierarchy
+get_schematic_pin_locations	schematic	sch_edit	active	batch as references[]
+replace_schematic_symbol	schematic	sch_edit	active	in-place, UUID kept, pin stability
+update_symbols_from_library	schematic	sch_edit	active	plan/apply; multi-sheet journaled
+set_embedded_symbol_property	schematic	sch_edit	active	
+remap_symbol_lib_ids	schematic	sch_edit	active	embeds definitions by default
+add_schematic_text	schematic	sch_edit	active	
+list_schematic_texts	schematic	sch_edit	active	
+list_schematic_rectangles	schematic	sch_edit	active	
+set_schematic_rectangle	schematic	sch_edit	active	radius allowed on KiCad 10 files
+delete_schematic_items	schematic	sch_edit	active	
+add_schematic_wire	schematic	sch_wiring	active	diagonal refused by default; wires[] batch
+batch_add_schematic_wires	schematic	sch_wiring	merged	alias of add_schematic_wire wires[]
+delete_schematic_wire	schematic	sch_wiring	active	
+split_schematic_wire	schematic	sch_wiring	active	refuses unsplittable wires
+add_schematic_net_label	schematic	sch_wiring	active	shape validated
+delete_schematic_net_label	schematic	sch_wiring	active	
+edit_schematic_net_label	schematic	sch_wiring	active	ambiguous name refused
+batch_edit_schematic_net_labels	schematic	sch_wiring	active	
+add_power_symbol	schematic	sch_wiring	active	
+add_no_connect	schematic	sch_wiring	active	duplicate is no-op
+batch_add_no_connects	schematic	sch_wiring	active	per_item default
+delete_no_connect	schematic	sch_wiring	active	
+add_junction	schematic	sch_wiring	active	
+connect_to_net	schematic	sch_wiring	active	connect_passthrough point form maps here; label_type auto
+batch_connect_to_net	schematic	sch_wiring	active	atomic; plan_blocked
+connect_pins	schematic	sch_wiring	active	
+batch_connect_pins	schematic	sch_wiring	active	
+connect_passthrough	schematic	sch_wiring	active	connector pin mapping semantics
+batch_add_and_connect	schematic	sch_wiring	active	atomic; unit supported
+add_schematic_bus	schematic	sch_wiring	active	
+add_bus_entry	schematic	sch_wiring	active	
+connect_pins_to_bus	schematic	sch_wiring	active	
+list_template_categories	schematic	templates	active	
+search_templates	schematic	templates	active	
+get_template	schematic	templates	active	
+apply_template	schematic	templates	active	connect option; checklist uses assigned refs
+list_schematic_wires	schematic	sch_analysis	active	include_buses, region options
+list_schematic_nets	schematic	sch_analysis	active	pins optional via include_pins; power-only nets listed
+list_schematic_labels	schematic	sch_analysis	active	flat list plus optional groups; hierarchical labels included
+get_net_connections	schematic	sch_analysis	active	netlist-backed; pins specified; unknown net is not_found
+get_net_connectivity	schematic	sch_analysis	active	T without junction not joined
+get_pin_connections	schematic	sch_analysis	active	alias get_pin_net_name
+get_component_nets	schematic	sch_analysis	active	
+get_net_components	schematic	sch_analysis	active	
+trace_from_point	schematic	sch_analysis	active	point or pin mode; mid-wire traces; empty point succeeds
+get_connected_items	schematic	sch_analysis	active	
+find_orphan_items	schematic	sch_analysis	active	kinds filter; floating_label vs label_without_pins split
+find_shorted_nets	schematic	sch_analysis	active	scope hierarchy
+find_single_pin_nets	schematic	sch_analysis	active	netlist default
+validate_wire_connections	schematic	sch_analysis	active	
+validate_component_connections	schematic	sch_analysis	active	
+get_netlist_summary	schematic	sch_analysis	active	writes no file
+fix_connectivity	schematic	sch_analysis	active	dry_run default true; net-merge refusal
+check_schematic_overlaps	schematic	sch_layout	active	includes wire overlaps
+find_wires_crossing_symbols	schematic	sch_layout	active	
+check_schematic_legibility	schematic	sch_layout	active	
+get_schematic_layout	schematic	sch_layout	active	region input
+lint_schematic_offgrid	schematic	sch_layout	active	no whole-file rewrite; fix mode with connectivity guard
+lint_schematic_cosmetic	schematic	sch_layout	active	hide_pin_names restricted to uninformative names
+suggest_schematic_declutter	schematic	sch_layout	active	plan/apply; UUID-addressed apply
+autoplace_schematic_fields	schematic	sch_layout	active	mode library|auto
+set_schematic_field_position	schematic	sch_layout	active	batch as items[]
+render_schematic	schematic	sch_layout	active	one renderer; region; aspect kept
+set_visual_baseline	schematic	sch_layout	active	stored under .okm/baselines
+compare_visual_baseline	schematic	sch_layout	active	threshold parameter
+create_schematic	schematic	sch_hierarchy	active	refuses overwrite
+set_schematic_page	schematic	sch_hierarchy	active	User size supported
+add_hierarchical_sheet	schematic	sch_hierarchy	active	child_mode auto|create|link
+edit_hierarchical_sheet	schematic	sch_hierarchy	active	custom properties
+move_hierarchical_sheet	schematic	sch_hierarchy	active	
+delete_hierarchical_sheet	schematic	sch_hierarchy	active	prunes stale instance entries by default
+duplicate_hierarchical_sheet	schematic	sch_hierarchy	active	copy renumbered
+get_sheet_hierarchy	schematic	sch_hierarchy	active	recursive:false gives one sheet's properties
+renumber_sheet_pages	schematic	sch_hierarchy	active	
+import_sheet_pins	schematic	sch_hierarchy	active	
+add_sheet_pin	schematic	sch_hierarchy	active	edge always validated; side inferred
+edit_sheet_pin	schematic	sch_hierarchy	active	
+delete_sheet_pin	schematic	sch_hierarchy	active	
+validate_sheet_pins	schematic	sch_hierarchy	active	reports type mismatches
+list_variants	schematic	sch_hierarchy	active	resolved view via variant input
+create_variant	schematic	sch_hierarchy	active	
+get_component_variant	schematic	sch_hierarchy	active	
+set_component_variant	schematic	sch_hierarchy	active	inclusion flags
+set_board_outline	pcb	pcb_board	active	replace semantics
+add_board_outline	pcb	pcb_board	active	appends
+get_board_info	pcb	pcb_board	active	
+get_board_extents	pcb	pcb_board	active	returns outline and content boxes
+get_layer_list	pcb	pcb_board	active	
+add_layer	pcb	pcb_board	active	file_only; copper in pairs
+set_active_layer	pcb	pcb_board	active	live_only, capability-probed
+get_board_stackup	pcb	pcb_board	active	board_source live|saved
+set_stackup_layer	pcb	pcb_board	active	file_only
+set_board_origin	pcb	pcb_board	active	live and file paths
+get_board_origin	pcb	pcb_board	active	
+list_board_graphics	pcb	pcb_board	active	
+update_board_graphic	pcb	pcb_board	active	refuses inapplicable properties
+delete_board_graphics	pcb	pcb_board	active	layer filter clears the board outline
+add_board_text	pcb	pcb_board	active	
+import_svg_logo	pcb	pcb_board	active	fill rule honoured
+add_mounting_hole	pcb	pcb_board	active	library or generated geometry
+render_board	pcb	pcb_board	active	view 2d|3d_top|3d_bottom
+place_footprint	pcb	pcb_footprints	active	
+move_footprint	pcb	pcb_footprints	active	
+rotate_footprint	pcb	pcb_footprints	active	
+flip_footprint	pcb	pcb_footprints	active	
+set_footprint_placements	pcb	pcb_footprints	active	atomic batch tool
+delete_footprint	pcb	pcb_footprints	active	
+edit_footprint	pcb	pcb_footprints	active	footprint swap is replace_footprint
+set_footprint_attributes	pcb	pcb_footprints	active	
+find_footprint	pcb	pcb_footprints	active	match exact|contains|glob
+list_footprints	pcb	pcb_footprints	active	
+get_footprint_properties	pcb	pcb_footprints	active	
+get_footprint_geometry	pcb	pcb_footprints	active	
+get_footprint_pads	pcb	pcb_footprints	active	
+get_pad	pcb	pcb_footprints	active	
+get_net_pads	pcb	pcb_footprints	active	
+place_footprint_array	pcb	pcb_footprints	active	grid and circular, atomic
+align_footprints	pcb	pcb_footprints	active	
+duplicate_footprint	pcb	pcb_footprints	active	
+replace_footprint	pcb	pcb_footprints	active	
+group_footprints	pcb	pcb_footprints	active	
+set_footprint_field_visibility	pcb	pcb_footprints	active	
+set_footprint_field_position	pcb	pcb_footprints	active	
+update_footprints_from_library	pcb	pcb_footprints	active	gated file path
+repair_corrupted_footprints	pcb	pcb_footprints	merged	covered by update_footprints_from_library
+list_placed_footprint_graphics	pcb	pcb_footprints	active	
+edit_placed_footprint_graphic	pcb	pcb_footprints	active	
+set_placed_footprint_models	pcb	pcb_footprints	active	mode upsert
+update_pcb_from_schematic	pcb	pcb_footprints	active	live and file; create_board option
+backannotate_footprints	pcb	pcb_footprints	active	plan/apply
+score_placement	placement	placement	active	
+place_decoupling_caps	placement	placement	active	
+plan_bga_fanout	placement	placement	active	
+plan_placement	placement	placement	active	strategies grouped|connectivity
+check_placement_clearance	placement	placement	active	
+check_courtyard_overlaps	placement	placement	active	
+get_ratsnest	placement	placement	active	
+add_net	routing	routing	active	fails closed on KiCad 10 boards; optional netclass
+list_nets	routing	routing	active	net 0 omitted; stats include arcs
+route_trace	routing	routing	active	unknown net refused; other-net contact refused
+route_arc_trace	routing	routing	active	collinear points refused
+route_pad_to_pad	routing	routing	active	path_style L default; via for opposite SMD sides; one commit
+route_differential_pair	routing	routing	active	positive net right of travel
+modify_trace	routing	routing	active	in place, UUID kept
+delete_trace	routing	routing	active	uuid/position/net selectors; net needs confirm
+query_traces	routing	routing	active	bbox_match option; arcs included
+summarize_net_copper	routing	routing	active	
+add_via	routing	routing	active	free via default; through only
+query_vias	routing	routing	active	
+summarize_vias	routing	routing	active	
+modify_vias	routing	routing	active	batch; drag_tracks default true
+delete_vias	routing	routing	active	no confirm parameter
+add_stitching_vias	routing	routing	active	plan/apply; DRC verify during planning
+add_zone	routing	routing	active	KiCad zone defaults; default outline = real board outline
+add_rule_area	routing	routing	active	all keepout flags; file path
+list_zones	routing	routing	active	
+delete_zones	routing	routing	active	no confirm parameter
+refill_zones	routing	routing	active	live IPC or kicad-cli fill+save when capable
+create_netclass	routing	routing	active	stores only supplied fields; Default completed
+get_netclasses	routing	routing	active	
+assign_net_to_class	routing	routing	active	exact-match escaped pattern only; nets[] batch
+set_net_color	routing	routing	active	
+copy_routing_pattern	routing	routing	active	region and group modes; plan/apply
+check_freerouting	routing	autoroute	active	no container mode
+export_specctra_dsn	routing	autoroute	active	own exporter only; native bridge not offered
+route_specctra_dsn	routing	autoroute	active	interface auto/mcp/cli
+plan_specctra_ses_import	routing	autoroute	active	returns plan_revision
+apply_specctra_ses	routing	autoroute	active	DRC gate with rollback; file path when board closed
+autoroute	routing	autoroute	active	best-of-N; apply flag; timeouts skip attempt
+run_erc	verification	verification	active	coordinate correction; exclusions; root rule
+run_drc	verification	verification	active	no sidecar; refill+parity default on; status lattice
+get_drc_violations	verification	verification	active	from_report reuse with revision check
+set_design_rules	verification	verification	active	KiCad key names; minimums only
+get_design_rules	verification	verification	active	
+set_predefined_sizes	verification	verification	active	includes diff_pair_dimensions
+get_predefined_sizes	verification	verification	active	
+set_layer_constraints	verification	verification	active	per (layer, kind) rules; layer checked
+set_voltage_clearance_rules	verification	verification	active	gate on DRC kicad-cli version
+check_clearance	verification	verification	active	anchor/courtyard/copper modes
+audit_via_nets	verification	verification	active	
+check_pcb_readiness	verification	verification	active	full check set defined
+validate_schematic_file	verification	verification	active	
+validate_symbol_library_file	verification	verification	active	
+list_footprint_libraries	libraries	libraries	active	directory scan as scan_dirs
+list_symbol_libraries	libraries	libraries	active	-
+list_library_table	libraries	libraries	active	table_type required
+search_footprints	libraries	libraries	active	project+global, ranked
+search_symbols	libraries	libraries	active	global scoring incl. keywords; symdir searched
+list_library_footprints	libraries	libraries	active	nickname or path; unknown -> not_found
+list_library_symbols	libraries	libraries	active	path and nickname forms
+get_footprint_info	libraries	libraries	active	-
+get_symbol_info	libraries	libraries	active	bare names allowed with also_found_in
+list_symbol_pins	libraries	libraries	active	batch as symbols[]
+find_duplicate_symbols	libraries	libraries	active	-
+register_footprint_library	libraries	library_authoring	active	never creates global table
+register_symbol_library	libraries	library_authoring	active	-
+remove_library_table_entry	libraries	library_authoring	active	no backups
+set_library_table_uri	libraries	library_authoring	active	-
+create_symbol	libraries	library_authoring	active	duplicate refused unless overwrite; file version kept
+delete_symbol	libraries	library_authoring	active	structural; dependents guarded
+rename_symbol	libraries	library_authoring	active	-
+copy_symbol	libraries	library_authoring	active	
+export_symbol	libraries	library_authoring	active	no silent overwrite
+set_symbol_property	libraries	library_authoring	active	remove option
+set_symbol_pin_type	libraries	library_authoring	active	plan/apply; symdir
+repair_flat_symbols	libraries	library_authoring	active	properties kept outside unit
+create_footprint	libraries	library_authoring	active	library+name addressing; no silent overwrite; rotation-aware
+create_footprint_from_image	libraries	library_authoring	active	-
+edit_footprint_pad	libraries	library_authoring	active	rotation never reset implicitly
+set_footprint_graphics	libraries	library_authoring	active	-
+set_footprint_metadata	libraries	library_authoring	active	-
+set_footprint_models	libraries	library_authoring	active	replace-by-path = mode upsert
+import_3d_model	libraries	library_authoring	active	-
+download_jlcpcb_database	parts-sourcing	parts	active	OKM schema; sources community_feed/community_sqlite/jlcpcb_api
+get_jlcpcb_database_stats	parts-sourcing	parts	active	-
+search_jlcpcb_parts	parts-sourcing	parts	active	AND-token substring
+get_jlcpcb_part	parts-sourcing	parts	active	local only
+suggest_jlcpcb_alternatives	parts-sourcing	parts	active	both input forms
+qualify_part	parts-sourcing	parts	active	
+get_datasheet_url	parts-sourcing	parts	active	sources list; lcsc_api opt-in
+enrich_datasheets	parts-sourcing	parts	active	writes Datasheet fields; plan/apply; hierarchy
+set_part_selection	parts-sourcing	parts	active	evidence in .okm/part_evidence.json
+search_parts_registry	parts-sourcing	parts_online	active	owner scope; no default base URL
+get_registry_part	parts-sourcing	parts_online	active	owner scope
+download_registry_part	parts-sourcing	parts_online	active	owner scope; no silent overwrite
+digikey_test_connection	parts-sourcing	parts_online	active	owner scope; OKM_DIGIKEY_* env
+digikey_search_parts	parts-sourcing	parts_online	active	owner scope
+digikey_check_library_availability	parts-sourcing	parts_online	active	owner scope
+list_toolsets	meta	(meta)	active	one catalogue tool for all visibility configs; include_tools lists tools
+load_toolset	meta	(meta)	active	string or array; returns toolset_profile handle; list_changed on stdio process state
+unload_toolset	meta	(meta)	active	"accepts arrays and ""all"""
+get_active_toolsets	meta	(meta)	active	reports profile handle and mode
+search_tools	meta	(meta)	active	ranked search over real descriptions incl. unloaded tools
+get_recent_calls	meta	(meta)	active	fields ts_ms/duration_ms; filters
+get_server_stats	meta	(meta)	active	
+get_server_info	meta	(meta)	active	reports mode and capability probe
+reload_server	meta	(meta)	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+create_project	project	project	active	no overwrite; template copy file-level incl .kicad_dru
+open_project	project	project	active	stateless descriptor (files, versions, revisions, live status)
+get_project_info	project	project	active	file metadata + title blocks, no IPC
+save_board	project	project	active	explicit board + identity check; format-upgrade guard
+save_board_as	project	project	active	live save-a-copy or byte copy of closed board
+rename_project	project	project	active	all files incl .kicad_dru/.kicad_prl, all sheets, journalled, dry_run default true
+snapshot_project	project	project	active	PDFs and/or design-file copy into <project>/.okm/snapshots by default, manifest
+get_kicad_status	project	project	active	per-board write route
+launch_kicad	project	project	active	never used by tests; OKM_TEST_SANDBOX refuses
+open_schematic_viewer	project	project	active	phase M9; delegates to configured viewer or OS SVG handler
+get_editor_state	project	editor	active	kicad_unavailable when no editor
+get_editor_selection	project	editor	active	wrong_document with reasons
+set_editor_selection	project	editor	active	replace operation
+resolve_navigation_target	project	editor	active	clean miss -> not_found
+resolve_cross_probe_target	project	editor	active	not_found/ambiguous_target with reason
+import_eagle_project	project	import	active	hierarchical sheets, table merge, partial outcome
+import_board	project	import	active	overwrite guard; KiCad 10 kicad-cli
+reload_board	project	project	merged	covered by open_project (stateless re-read)
+close_project	project	project	merged	covered by save_board (save option) / no-op
+is_dirty	project	project	merged	covered by open_project revisions + get_kicad_status
+gui_install_driver	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_uninstall_driver	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_get_tree	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_click	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_run_action_plugin	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_wait_for	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_screenshot	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_board_snapshot	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_reload_and_open_plugin	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+gui_run_drc	project	gui_driver	excluded	excluded by owner ruling (DECISIONS.md 2026-12-16)
+get_user_config	config	config	active	never writes defaults
+set_user_config	config	config	active	unset, expected_revision
+get_project_config	config	config	active	.okm/project.json; project required
+set_project_config	config	config	active	.okm/project.json
+get_effective_config	config	config	active	guidelines concatenated; origins map
+add_design_guideline	config	config	active	idempotent
+remove_design_guideline	config	config	active	phase M11
+list_design_guidelines	config	config	active	
+export_gerbers	export-manufacturing	export	active	single-file as mode=single_file (emulated on KiCad 10); default layer set = fabrication set; drill included by default
+export_drill	export-manufacturing	export	active	OKM defaults separate PTH/NPTH, mm, absolute origin
+export_pcb_pdf	export-manufacturing	export	active	modes as one enum
+export_pcb_svg	export-manufacturing	export	active	
+export_pcb_dxf	export-manufacturing	export	active	units default mm, always passed
+export_3d	export-manufacturing	export	active	format enum per kicad-cli 10; inapplicable flags refused; skipped-model reporting
+export_bom	export-manufacturing	export	active	variant via kicad-cli --variant; board-footprint BOM as source=board (file reader, csv/json only)
+export_netlist	export-manufacturing	export	active	inline mode when output omitted; python_bom as format; board+ipcd356 delegates to export_ipcd356 behaviour
+export_ipcd356	export-manufacturing	export	active	board IPC-D-356 through the board exporter
+export_position_file	export-manufacturing	export	active	mil unsupported (kicad-cli mm/in only)
+export_gencad	export-manufacturing	export	active	
+export_ipc2581	export-manufacturing	export	active	
+export_odb	export-manufacturing	export	active	
+export_schematic_pdf	export-manufacturing	export	active	all_sheets=false -> root_only
+export_schematic_svg	export-manufacturing	export	active	.svg output = single page at exact path; directory = all pages
+export_schematic_dxf	export-manufacturing	export	active	
+export_schematic_ps	export-manufacturing	export	active	
+export_schematic_hpgl	export-manufacturing	export	active	capability-gated; phase M8
+export_manufacturing_package	export-manufacturing	manufacturing	active	all-or-nothing; OKM CPL policy format; designator check for all fabs; JLCPCB assembly live_only
+validate_for_manufacturing	export-manufacturing	manufacturing	active	blocked->INCOMPLETE; actual track widths checked
+estimate_cost	export-manufacturing	manufacturing	active	all Edge.Cuts geometry; extra term floored; oshpark area-based; numeric output
+audit_decoupling	review	review	active	netlist-based power_in pins; name heuristic opt-in
+audit_connections	review	review	active	I2C/reset pull-ups only; LED/floating/shorted deferred (not_checked)
+audit_power_rails	review	review	active	bulk by parsed value threshold; regulator cap and current budget deferred
+audit_manufacturing	review	review	active	via-in-pad, acid traps, silk overlap deferred
+check_bom_health	review	review	active	lifecycle/stock deferred to parts-sourcing
+run_design_review	review	review	active	ERC + capped findings; blocked > fail > pass
+get_design_requirements	review	review	active	OKM-defined record at .okm/requirements.json
+set_design_requirements	review	review	active	hash-conditional whole-record replace
+check_design_requirements	review	review	active	typed findings, subject hashing
+save_project_as_template	project	project	active	phase M11
+archive_project	project	project	active	phase M11
+import_project_settings	project	project	active	phase M11
+manage_embedded_files	project	project	active	phase M11
+expand_text	project	project	active	phase M11
+get_kicad_project_settings	project	project	active	phase M11
+set_kicad_project_settings	project	project	active	phase M11
+upgrade_kicad_files	project	import	active	phase M11
+project_vcs	project	vcs	active	phase M13
+diff_design_files	project	vcs	active	phase M13
+run_editor_action	project	editor	active	phase M13
+get_kicad_settings	config	kicad_settings	active	phase M11
+set_kicad_settings	config	kicad_settings	active	phase M11
+set_schematic_text_item	schematic	sch_edit	active	phase M11
+set_schematic_shape	schematic	sch_edit	active	phase M11
+set_schematic_image	schematic	sch_edit	active	phase M11
+set_schematic_table	schematic	sch_edit	active	phase M11
+restyle_schematic_items	schematic	sch_edit	active	phase M11
+repeat_schematic_item	schematic	sch_edit	active	phase M11
+swap_schematic_items	schematic	sch_edit	active	phase M11
+align_schematic_items	schematic	sch_edit	active	phase M11
+set_schematic_group	schematic	sch_edit	active	phase M11
+search_schematic	schematic	sch_edit	active	phase M11
+replace_schematic_text	schematic	sch_edit	active	phase M11
+copy_schematic_items	schematic	sch_edit	active	phase M11
+assign_footprints	schematic	sch_edit	active	phase M11
+set_top_level_sheets	schematic	sch_hierarchy	active	phase M11
+edit_variant	schematic	sch_hierarchy	active	phase M11
+list_design_blocks	schematic	design_blocks	active	phase M12
+save_design_block	schematic	design_blocks	active	phase M12
+place_design_block	schematic	design_blocks	active	phase M12
+update_design_block	schematic	design_blocks	active	phase M12
+set_simulation_model	schematic	simulation	active	phase M13
+run_simulation	schematic	simulation	active	phase M13
+get_drawing_sheet	schematic	drawing_sheets	active	phase M12
+set_drawing_sheet	schematic	drawing_sheets	active	phase M12
+get_board_setup	pcb	pcb_board	active	phase M11
+set_board_setup	pcb	pcb_board	active	phase M11
+set_board_layers	pcb	pcb_board	active	phase M11
+swap_board_layers	pcb	pcb_board	active	phase M11
+add_board_graphic	pcb	pcb_board	active	phase M11
+transform_board_shapes	pcb	pcb_board	active	phase M12
+import_graphics	pcb	pcb_board	active	phase M12
+add_board_dimension	pcb	pcb_board	active	phase M11
+add_board_barcode	pcb	pcb_board	active	phase M11
+set_board_table	pcb	pcb_board	active	phase M12
+set_board_reference_image	pcb	pcb_board	active	phase M12
+measure_text	pcb	pcb_board	active	phase M12
+set_board_view	pcb	pcb_board	active	phase M12
+search_board	pcb	pcb_board	active	phase M11
+get_board_statistics	pcb	pcb_board	active	phase M11
+delete_board_items	pcb	pcb_board	active	phase M11
+copy_board_items	pcb	pcb_board	active	phase M12
+edit_board_group	pcb	pcb_board	active	phase M11
+batch_edit_board_items	pcb	pcb_board	active	phase M11
+edit_placed_pad	pcb	pcb_footprints	active	phase M11
+reannotate_board	pcb	pcb_footprints	active	phase M12
+edit_zone	routing	routing	active	phase M11
+set_teardrops	routing	routing	active	phase M11
+cleanup_tracks	routing	routing	active	phase M12
+edit_track_geometry	routing	routing	active	phase M12
+get_board_connected_items	routing	routing	active	phase M11
+edit_board_net	routing	routing	active	phase M11
+set_tuning_pattern	routing	routing	active	phase M13
+set_tuning_profile	routing	routing	active	phase M12
+get_net_lengths	routing	routing	active	phase M11
+set_component_classes	routing	routing	active	phase M11
+add_copper_thieving	routing	routing	active	phase M12
+generate_placement_rule_areas	placement	placement	active	phase M12
+replicate_layout	placement	placement	active	phase M13
+edit_library_symbol_pins	libraries	library_authoring	active	phase M11
+edit_library_symbol_graphics	libraries	library_authoring	active	phase M11
+set_library_symbol_metadata	libraries	library_authoring	active	phase M11
+derive_library_symbol	libraries	library_authoring	active	phase M11
+manage_library_footprint	libraries	library_authoring	active	phase M11
+export_footprints_to_library	libraries	library_authoring	active	phase M11
+generate_footprint	libraries	library_authoring	active	phase M12
+convert_image	libraries	library_authoring	active	phase M12
+register_design_block_library	libraries	library_authoring	active	phase M12
+initialize_library_tables	libraries	library_authoring	active	phase M11
+set_external_library	libraries	library_authoring	active	phase M12
+compare_with_library	libraries	libraries	active	phase M11
+check_library_item	libraries	libraries	active	phase M12
+search_pcm_packages	libraries	pcm	active	phase M13
+manage_pcm_package	libraries	pcm	active	phase M13
+get_check_settings	verification	verification	active	phase M11
+set_check_settings	verification	verification	active	phase M11
+manage_exclusions	verification	verification	active	phase M11
+get_custom_rules	verification	verification	active	phase M11
+set_custom_rules	verification	verification	active	phase M11
+inject_drc_marker	verification	verification	active	phase M12
+validate_pcb_file	verification	verification	active	phase M11
+export_library_svg	export-manufacturing	export	active	phase M11
+export_pcb_ps	export-manufacturing	export	active	phase M11
+export_board_report	export-manufacturing	export	active	phase M12
+run_netlist_generator	export-manufacturing	export	active	phase M13
+manage_jobset	export-manufacturing	jobsets	active	phase M11
+run_jobset	export-manufacturing	jobsets	active	phase M11
+inspect_gerbers	export-manufacturing	gerber	active	phase M12
+compare_gerbers	export-manufacturing	gerber	active	phase M12
+render_gerbers	export-manufacturing	gerber	active	phase M12
+import_gerbers_to_board	export-manufacturing	gerber	active	phase M13
+calc_track_current	calculators	calculators	active	phase M11
+calc_via	calculators	calculators	active	phase M11
+calc_transmission_line	calculators	calculators	active	phase M11
+calc_resistor	calculators	calculators	active	phase M11
+calc_regulator	calculators	calculators	active	phase M11
+calc_attenuator	calculators	calculators	active	phase M11
+calc_fusing_current	calculators	calculators	active	phase M11
+calc_propagation	calculators	calculators	active	phase M11
+lookup_reference_table	calculators	calculators	active	phase M11
+undo_last_edit	project	project	active	phase M11

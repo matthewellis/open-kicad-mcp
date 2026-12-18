@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+# harness run output and sandboxes
+harness/runs/
+harness/sandboxes/
+# KiCad lock/backup files created by tests
+*.lck
+*-backups/
+fp-info-cache
+.claude/worktrees/
+harness/rebuild/runs/
