@@ -95,7 +95,19 @@ async def test_layer_limits_for_vias(tools: KiCadTools, tmp_path: Path) -> None:
     )
     result = await tools.ok("run_drc", board=str(project.board), limit=1000)
     rules = sorted(v["rule"] for v in result["violations"])
-    assert rules.count("via_diameter") == 1, (rules, rules_of(project).read_text())
+    if rules.count("via_diameter") != 1:
+        written = rules_of(project).read_text()
+        tried = {}
+        for name, rule in {
+            "no layer": "(rule v (constraint via_diameter (min 0.8mm)))",
+            "outer": "(rule v (layer outer) (constraint via_diameter (min 0.8mm)))",
+            "condition": "(rule v (condition \"A.Type == 'Via'\")"
+            " (constraint via_diameter (min 0.8mm)))",
+        }.items():
+            rules_of(project).write_text(f"(version 1)\n{rule}\n")
+            again = await tools.ok("run_drc", board=str(project.board), limit=1000)
+            tried[name] = sorted(v["rule"] for v in again["violations"])
+        raise AssertionError((rules, written, tried))
     assert rules.count("drill_out_of_range") == 1, rules
 
 

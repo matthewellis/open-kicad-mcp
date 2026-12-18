@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 from pathlib import Path
 from typing import Any
 
@@ -559,8 +560,11 @@ async def test_live_artwork_and_picture(live: Tools, live_board: Path, tmp_path:
     assert shown["source"] == "live"
     assert image.convert("RGB").getpixel((120, 120)) == (200, 52, 52)
     rgb = image.convert("RGB")
-    row = [rgb.getpixel((x, 190)) for x in range(100, 280, 10)]
-    assert rgb.getpixel((190, 190)) == (0, 16, 35), (image.size, row)
+    if rgb.getpixel((190, 190)) != (0, 16, 35):
+        row = [rgb.getpixel((x, 190)) for x in range(100, 280, 10)]
+        _, svg = await picture(live, board=board, layers=["F.Cu"], format="svg")
+        white = re.findall(r"<[^<>]*(?:#FFFFFF|white)[^<>]*>", str(svg), re.IGNORECASE)
+        raise AssertionError(("the hole is not background", row, white[:10], str(svg)[:3000]))
 
 
 async def test_scn_pcb_025_live_origins(live: Tools, live_board: Path) -> None:

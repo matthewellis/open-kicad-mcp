@@ -81,6 +81,8 @@ class Expander:
     part: Callable[[str], Lookup | None]
     expressions: bool
     git: Git | None = None
+    #: The KiCad release whose expression rules apply; None for the newest.
+    release: tuple[int, ...] | None = None
 
     def expand(self, text: str) -> Expansion:
         result = Expansion()
@@ -153,7 +155,7 @@ class Expander:
                 flags=re.DOTALL,
             )
             try:
-                out.append(evaluate(inner, git=self.git))
+                out.append(evaluate(inner, git=self.git, release=self.release))
             except ExpressionError as exc:
                 out.append(text[start:end])
                 result.fail(text[start:end], str(exc))
