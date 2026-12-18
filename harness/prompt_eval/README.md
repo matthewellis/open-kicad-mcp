@@ -4,6 +4,8 @@ Gives Claude Code a written brief and only open-kicad-mcp, lets it build the who
 scores, draws and reviews the result. Each run proposes concrete improvements to the server, its
 skills, the briefs or the harness, and keeps a history so you can see whether a change helped.
 
+`make prompt-eval BRIEF=ldo-breakout` runs one brief; `make help` lists the other targets.
+
 ```
 uv run python -m harness.prompt_eval --list                  # every brief
 uv run python -m harness.prompt_eval --show ldo-breakout     # the exact prompt; nothing runs
@@ -72,8 +74,8 @@ from 1 to 10.
 - **Router.** Freerouting, if found in `~/.local/share/freerouting`, is copied into the case
   folder for the server. `--no-router` leaves it out.
 
-Options: `--model`, `--review-model`, `--timeout-min` (default 45), `--no-skills`, `--all-tools`
-(list every tool at the start instead of the starter kit), `--no-review`, `--claude`,
+Options: `--model`, `--review-model`, `--timeout-min` (default 45), `--no-skills`,
+`--starter-kit` (list only the starter kit and let Claude load toolsets; see the decision log), `--no-review`, `--claude`,
 `--output`, `--library`.
 
 Briefs are TOML files in `briefs/`: `title`, `prompt`, and an optional `[expect]` table with

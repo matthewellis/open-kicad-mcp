@@ -149,7 +149,7 @@ def history_entry(case: dict[str, Any], run: Path, options: SessionOptions) -> d
         "commit": commit(),
         "model": session.get("model"),
         "skills": options.skills,
-        "all_tools": options.eager_toolsets,
+        "starter_kit": options.eager_toolsets is False,
         "checks_passed": sum(1 for ok in checks.values() if ok),
         "checks_total": len(checks),
         "complete": (case.get("score") or {}).get("complete"),
@@ -203,9 +203,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout-min", type=float, default=45, help="per brief (default 45)")
     parser.add_argument("--no-skills", action="store_true", help="leave out the plugin's skills")
     parser.add_argument(
-        "--all-tools",
+        "--starter-kit",
         action="store_true",
-        help="list every tool at the start, not only the starter kit the skills describe",
+        help="list only the starter kit and let Claude load toolsets (default: every tool)",
     )
     parser.add_argument("--no-router", action="store_true", help="do not offer Freerouting")
     parser.add_argument("--no-review", action="store_true", help="skip the reviewer agent")
@@ -228,7 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     briefs = all_briefs(args.library)
     if args.list:
         for brief in briefs.values():
-            print(f"{brief['id']:20} {brief.get('title', '')}")  # noqa: T201
+            print(f"{brief['id']:30} {brief.get('title', '')}")  # noqa: T201
         return 0
     if args.show:
         if args.show not in briefs:
@@ -276,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
         model=args.model,
         timeout_s=args.timeout_min * 60,
         skills=not args.no_skills,
-        eager_toolsets=bool(args.all_tools),
+        eager_toolsets=False if args.starter_kit else None,
         freerouting_jar=None if args.no_router else find_freerouting(),
         java=None if args.no_router else find_java(),
     )
