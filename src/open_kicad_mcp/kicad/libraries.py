@@ -122,7 +122,7 @@ def config_base(env: Mapping[str, str], system: str, home: Path) -> Path:
     return (Path(xdg) if os.path.isabs(xdg) else home / ".config") / "kicad"  # noqa: PTH117
 
 
-def share_of(cli: str) -> Path:
+def share_of(cli: str | Path) -> Path:
     """The shared-data folder of the install that a kicad-cli belongs to."""
     program = Path(os.path.realpath(cli))
     if program.parent.parent.name == "Contents":

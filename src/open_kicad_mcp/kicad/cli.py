@@ -23,7 +23,7 @@ from ..errors import ErrorKind, OkmError
 from .discovery import temporary_private_env
 from .embedded_files import check_document
 from .libraries import Kind, find_paths, share_of
-from .process import kill_tree
+from .process import kill_tree, scratch_dir
 from .safety import atomic_write
 from .sexpr import read_bytes
 
@@ -294,7 +294,7 @@ class CliRunner:
             return await self._run_in_slot(args, timeout_s, overwrite, env, check)
         settings = _LocalSettings(document)
         warning = None
-        with tempfile.TemporaryDirectory(prefix="okm-config-", ignore_cleanup_errors=True) as tmp:
+        with scratch_dir("okm-config-") as tmp:
             env = await self._with_template_tables(env, Path(tmp))
             async with settings.lock:
                 settings.save()
@@ -346,7 +346,7 @@ class CliRunner:
         check: bool,
     ) -> CliResult:
         async with self._slots:
-            with tempfile.TemporaryDirectory(prefix="okm-cli-", ignore_cleanup_errors=True) as tmp:
+            with scratch_dir("okm-cli-") as tmp:
                 return await self._run(
                     Path(os.path.realpath(tmp)),
                     args,

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from open_kicad_mcp.kicad.discovery import private_env
-from open_kicad_mcp.kicad.libraries import load_symbols
+from open_kicad_mcp.kicad.libraries import load_symbols, share_of
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 from tests.fixtures.generator import write_divider_project, write_empty_project
 from tests.helpers import Tools
@@ -119,7 +119,7 @@ async def test_scn_sc_lib_030_to_054_edited_libraries_load(
 ) -> None:
     folder = write_empty_project(tmp_path / "p", major=cli.major).project.parent
     stock = tmp_path / "74xx.kicad_sym"
-    shared = kicad_install.cli.parent.parent / "SharedSupport/symbols/74xx.kicad_sym"
+    shared = share_of(str(kicad_install.cli)) / "symbols/74xx.kicad_sym"
     stock.write_bytes(shared.read_bytes())
     library = folder / "copy.kicad_sym"
     copy: Args = {"source_library": str(stock), "target_library": str(library)}

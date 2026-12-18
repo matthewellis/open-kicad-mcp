@@ -10,7 +10,6 @@ from __future__ import annotations
 import glob
 import os
 import re
-import tempfile
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +43,7 @@ from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.settings import resolve_path
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
+from ...kicad.process import scratch_dir
 from .boards import invalid
 from .common import CliRun, SourceFile, WrittenFile
 from .jobset_commands import command_problem, safe_command
@@ -181,7 +181,7 @@ async def run_jobset(args: RunJobsetInput, ctx: ToolContext) -> RunJobsetOutput:
             exc.fields.update(job=data["jobs"][drc]["id"], job_index=drc)
             raise
     runs_command = any(data["jobs"][index]["type"] == "special_execute" for index in jobs)
-    with tempfile.TemporaryDirectory(prefix="okm-jobset-", ignore_cleanup_errors=True) as tmp:
+    with scratch_dir("okm-jobset-") as tmp:
         work = Path(tmp)
         copy = work / path.name
         copy.write_bytes(to_bytes(_private_copy(data, jobs, plans, work)))

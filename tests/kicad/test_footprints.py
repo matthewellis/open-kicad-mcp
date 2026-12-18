@@ -40,6 +40,7 @@ from open_kicad_mcp.kicad.board.footprints import (
     require_flip,
 )
 from open_kicad_mcp.kicad.board.items import Facts, differences
+from open_kicad_mcp.kicad.libraries import share_of
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall
 from open_kicad_mcp.kicad.sexpr import Node, build, parse, parse_file, sym
 from tests.fixtures.generator import write_divider_project
@@ -331,10 +332,9 @@ async def test_failed_flip_drops_the_commit(
 
 
 def stock(install: SandboxInstall, library: str, name: str) -> Node:
-    for folder in install.editor.parents:
-        found = folder / f"SharedSupport/footprints/{library}.pretty/{name}.kicad_mod"
-        if found.is_file():
-            return parse_file(found).root
+    found = share_of(str(install.cli)) / f"footprints/{library}.pretty/{name}.kicad_mod"
+    if found.is_file():
+        return parse_file(found).root
     pytest.skip("this KiCad has no footprint libraries")
 
 
@@ -367,12 +367,23 @@ async def delete_all(path: Path) -> None:
 async def test_live_placement_matches_the_file_route(
     live_board: Path, tmp_path: Path, kicad_install: SandboxInstall, side: str
 ) -> None:
-    major = int(kicad_install.version.split(".")[0])
-    file = write_divider_project(tmp_path, major=major).board
+    version = tuple(int(n) for n in kicad_install.version.split("."))
+    file = write_divider_project(tmp_path, major=version[0]).board
+    carried = 0
     try:
         for i, (library, name) in enumerate(STOCK):
             options = {"lib_id": f"{library}:{name}", "rotation": 45.0 * i, "side": side}
-            plan = adder(stock(kicad_install, library, name), **options)
+            definition = stock(kicad_install, library, name)
+            plan = adder(definition, **options)
+            if lost_by_api(definition, version):
+                # Some library releases add items the API cannot carry: KiCad must not get them.
+                with pytest.raises(OkmError) as refused:
+                    await edit_board(
+                        context(live_board.parent), str(live_board), plan, operation="p"
+                    )
+                assert refused.value.reason == "api_unrepresentable_item", name
+                continue
+            carried += 1
             live = await edit_board(
                 context(live_board.parent), str(live_board), plan, operation="p"
             )
@@ -382,6 +393,8 @@ async def test_live_placement_matches_the_file_route(
             assert differences(by_text(b), by_text(a)) == [], name
     finally:
         await delete_all(live_board)
+    if not carried:
+        pytest.skip("this library release has no stock footprint here that the API can carry")
 
 
 @pytest.mark.kicad

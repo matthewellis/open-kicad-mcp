@@ -20,7 +20,7 @@ from tests.helpers import Tools
 from tests.kicad.test_cli import fake_cli
 
 from .boards import write_fab_project
-from .conftest import KiCadTools
+from .conftest import KiCadTools, has_ply_export
 from .fixtures import edit
 
 
@@ -614,6 +614,8 @@ async def test_every_job_type_runs(jobset: Jobset) -> None:
     major = jobset.tools.major  # pyright: ignore
     special = ("gencad", "copy_files", "execute_command", "drc", "erc", "schematic_hpgl")
     kinds = [k for k, t in JOB_TYPES.items() if t.since <= major and k not in special]
+    if not has_ply_export(jobset.tools.cli):  # pyright: ignore
+        kinds.remove("ply")  # this KiCad's Open CASCADE is older than 7.7
     for kind in kinds:
         await jobset.job(kind, output=kind)
     for kind in ("drc", "erc"):

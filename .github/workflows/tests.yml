@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Tests for every push and pull request. See CONTRIBUTING.md, "Continuous integration".
+# Tests. See CONTRIBUTING.md, "Continuous integration".
+# Every push and pull request:
 # - lint:    ruff, pyright and the spec coverage check.
-# - unit:    pytest without KiCad, on Linux and macOS, for each supported Python.
-# - kicad:   KiCad 10 from the official PPA. The KiCad tests run against private sandboxed
-#            instances under Xvfb, then the harness checks open-kicad-mcp against every
-#            scenario, with kicad-cli and a private KiCad as oracles.
+# - unit:    pytest without KiCad, on Linux, for each supported Python. macOS is covered by
+#            local runs.
+# Only when started by hand (Actions > tests > Run workflow), as they take over an hour:
+# - kicad:   KiCad 10 from the official PPA, as two parallel jobs. "tests" runs the KiCad tests
+#            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
+#            against every scenario, with kicad-cli and a private KiCad as oracles.
 # The real_world suite reads designs fetched by hand, so it is left out (tests/real_world).
 
 name: tests
@@ -13,6 +16,7 @@ name: tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -52,13 +56,12 @@ jobs:
         run: uv run python scripts/check_coverage.py
 
   unit:
-    name: unit (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
+    name: unit (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         # requires-python = ">=3.11" in pyproject.toml
         python: ["3.11", "3.12", "3.13", "3.14"]
     env:
@@ -78,9 +81,15 @@ jobs:
         run: uv run pytest -m "not kicad" --ignore=tests/real_world -rs -q
 
   kicad:
-    name: kicad 10 + harness
+    # The KiCad tests and the harness need the same install, and run as two parallel jobs.
+    name: kicad 10 (${{ matrix.part }})
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, harness]
     env:
       OKM_TEST_KICADS: "10"
       # A KiCad test that skips because KiCad could not start fails instead (tests/conftest.py).
@@ -93,13 +102,19 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - name: Install KiCad 10, Xvfb and bubblewrap
+      - name: Install KiCad 10, its libraries, Xvfb and bubblewrap
+        # The stock symbol and footprint libraries and the project templates are separate
+        # packages. The 3D models (kicad-packages3d, several GB) are left out.
         run: |
           sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends kicad xvfb xauth bubblewrap
+          sudo apt-get install --yes --no-install-recommends \
+            kicad kicad-symbols kicad-footprints kicad-templates \
+            xvfb xauth bubblewrap poppler-utils
           kicad-cli version
-          command -v pcbnew kicad-cli bwrap
+          command -v pcbnew kicad-cli bwrap pdftotext
+          ls /usr/share/kicad
+          ls /usr/share/kicad/template | head -20
       - name: Allow bubblewrap's user namespaces
         # Ubuntu 24.04 limits unprivileged user namespaces through AppArmor. The harness isolates
         # each server it starts with bubblewrap, which needs them. This runner is disposable.
@@ -115,16 +130,22 @@ jobs:
           assert any(i.version.startswith("10.") for i in installs), "no KiCad 10 for the sandbox"
           EOF
       - name: pytest -m kicad
+        if: ${{ matrix.part == 'tests' }}
+        # -vv names each test as it starts and shows whole assertion diffs, so a hang shows which one; faulthandler dumps every
+        # thread's stack when a test runs over 15 minutes.
+        timeout-minutes: 140
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
-          uv run pytest -m kicad --ignore=tests/real_world -rs -q
+          uv run pytest -m kicad --ignore=tests/real_world -rs -vv --durations=25
+          -o faulthandler_timeout=900
       - name: Harness (every domain)
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.part == 'harness' }}
+        timeout-minutes: 140
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
           uv run python -m harness.runner --output harness/runs
       - name: Upload the harness reports
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.part == 'harness' && !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: harness-reports

@@ -75,8 +75,21 @@ def unavailable(reason: str) -> NoReturn:
 #: sandbox's own refusals and the fixtures' "not installed".
 _MISSING_KICAD = re.compile(
     r"KiCad exited|private API socket|no display is available|private KiCad is not supported"
-    r"|sandbox-exec is missing|no KiCad|is not installed|KiCad did not"
+    r"|sandbox-exec is missing|no KiCad (\d+ )?installed|KiCad \d+ is not installed|KiCad did not"
 )
+
+
+_NAMED_MAJOR = re.compile(r"KiCad (\d+)\b")
+
+
+def _is_tested_major(reason: str) -> bool:
+    """Whether a skip reason is about a KiCad major this run tests.
+
+    A reason that names a major outside OKM_TEST_KICADS (such as "no KiCad 9 installed" when
+    only KiCad 10 is tested) stays a skip; a reason that names no major counts.
+    """
+    named = _NAMED_MAJOR.search(reason)
+    return named is None or _MAJORS == "all" or named.group(1) in _MAJORS.split(",")
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -87,7 +100,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) ->
     if not (REQUIRED and report.skipped and item.get_closest_marker("kicad")):
         return
     reason = str(report.longrepr[-1]) if isinstance(report.longrepr, tuple) else ""
-    if _MISSING_KICAD.search(reason):
+    if _MISSING_KICAD.search(reason) and _is_tested_major(reason):
         report.outcome = "failed"
         report.longrepr = f"OKM_REQUIRE_KICAD=1, but KiCad was unavailable: {reason}"
 

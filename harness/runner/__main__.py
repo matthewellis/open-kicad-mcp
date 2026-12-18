@@ -56,7 +56,7 @@ async def run(options: argparse.Namespace) -> int:
         remove_root(root)
     paths = report.write(engine.results, meta, Path(options.output))
     print(f"\n{paths[1].read_text('utf-8')}\nJSON: {paths[0]}\nMarkdown: {paths[1]}")
-    return 1 if any(step.verdict != "pass" for step in engine.results.okm) else 0
+    return 1 if any(step.verdict not in ("pass", "skipped") for step in engine.results.okm) else 0
 
 
 def main() -> int:

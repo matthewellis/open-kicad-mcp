@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -88,6 +89,8 @@ class _Project:
     git: Git | None
     first: list[tv.Lookup]
     last: list[tv.Lookup]
+    #: The detected KiCad's release, whose expression rules apply; None when none is known.
+    release: tuple[int, ...] | None = None
     boards: dict[Path, Node] = field(default_factory=dict[Path, Node])
     _design: Hierarchy | None = None
     _symbols: dict[str, tv.Lookup] | None = None
@@ -162,7 +165,11 @@ class _Project:
             context.insert(0, own)
         document = tv.document(path, self.files.name, self.git)
         return tv.Expander(
-            [*self.first, *context, document, *self.last], part, expressions, self.git
+            [*self.first, *context, document, *self.last],
+            part,
+            expressions,
+            self.git,
+            self.release,
         )
 
     def _use(self, where: TextContext) -> SheetInstance:
@@ -211,6 +218,8 @@ async def expand_text(args: ExpandTextInput, ctx: ToolContext) -> ExpandTextOutp
         last=[tv.mapping(variables, "project")],
     )
     evaluates = args.evaluate_expressions and major >= 10
+    if evaluates and any("@{" in i.text for i in items):
+        project.release = _release(await ctx.kicad.cli_version())
     if args.evaluate_expressions and not evaluates and any("@{" in i.text for i in items):
         ctx.warn(
             "expressions_not_supported_in_kicad9",
@@ -233,6 +242,14 @@ async def expand_text(args: ExpandTextInput, ctx: ToolContext) -> ExpandTextOutp
             )
         )
     return ExpandTextOutput(results=results)
+
+
+def _release(version: str | None) -> tuple[int, ...] | None:
+    """``(10, 0, 6)`` from a kicad-cli version; None for none or a development build."""
+    found = re.match(r"(\d+)\.(\d+)\.(\d+)", version or "")
+    if found is None or found[2] == "99":
+        return None
+    return tuple(int(n) for n in found.groups())
 
 
 def _variant(name: str | None, project: dict[str, Any]) -> dict[str, str]:

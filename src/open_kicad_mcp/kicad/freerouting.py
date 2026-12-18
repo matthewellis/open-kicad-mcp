@@ -26,7 +26,7 @@ from typing import Any
 from ..errors import ErrorKind, OkmError
 from ..settings import Settings
 from .ipc import sandbox_active
-from .process import kill_tree
+from .process import kill_tree, scratch_dir
 from .specctra import SpecctraError, parse_specctra
 
 PROBE_TIMEOUT_S = 10
@@ -511,7 +511,7 @@ def publish_new(data: bytes, target: Path) -> None:
 
 def run_job(job: Job) -> JobResult:
     """Route one DSN into a new SES. Every temporary file is gone afterwards."""
-    with tempfile.TemporaryDirectory(prefix="okm-freerouting-", ignore_cleanup_errors=True) as raw:
+    with scratch_dir("okm-freerouting-") as raw:
         work = Path(os.path.realpath(raw))
         home = work / "home"
         home.mkdir()

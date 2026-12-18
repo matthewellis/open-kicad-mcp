@@ -14,6 +14,7 @@ from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.kicad.cli import CliRunner, run_erc
 from open_kicad_mcp.kicad.documents import LibTableRow, blank_schematic, library_table
 from open_kicad_mcp.kicad.formats import FileType
+from open_kicad_mcp.kicad.libraries import share_of
 from open_kicad_mcp.kicad.netlist import export_netlist
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 from open_kicad_mcp.kicad.schematic import mm, read_symbols
@@ -222,7 +223,7 @@ async def test_kicad_agrees_about_placed_stock_symbols(
         pytest.skip("KiCad 9 cannot read KiCad 10 files")
     path = Design(tmp_path, major=file_major).write()
     # With its libraries known, KiCad's rule check compares them with what we embedded.
-    symbols = kicad_install.cli.parents[1] / "SharedSupport/symbols"
+    symbols = share_of(str(kicad_install.cli)) / "symbols"
     names = {str(item["lib_id"]).partition(":")[0] for item in stock(major)} | {"power"}
     rows = [LibTableRow(n, str(symbols / f"{n}.kicad_sym")) for n in sorted(names)]
     table = library_table(FileType.SYMBOL_LIB_TABLE, rows)

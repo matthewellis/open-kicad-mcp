@@ -97,6 +97,11 @@ class Engine:
         self.results.okm.append(record)
 
     async def _run(self, scenario: Scenario, root: Path) -> None:
+        if scenario.kicad_version is not None and self.install(scenario) is None:
+            reason = f"KiCad {scenario.kicad_version} is not installed"
+            for number, step in enumerate(scenario.steps, 1):
+                self._record(StepResult(scenario.id, number, step.label, "skipped", [reason]), root)
+            return
         work = root / "work"
         work.mkdir()
         FIXTURES[scenario.fixture](work, scenario.major)
@@ -135,8 +140,6 @@ class Engine:
 
         try:
             async with contextlib.AsyncExitStack() as stack:
-                if scenario.kicad_version is not None and install is None:
-                    raise SandboxUnavailable(f"KiCad {scenario.kicad_version} is not installed")
                 okm_env = dict(scenario.env)
                 if scenario.kicad_version is not None and install is not None:
                     okm_env.setdefault("OKM_KICAD_CLI", str(install.cli))

@@ -7,6 +7,7 @@ import gc
 import tracemalloc
 from pathlib import Path
 
+import open_kicad_mcp
 from open_kicad_mcp.kicad.board.model import BoardDoc
 from open_kicad_mcp.kicad.documents import blank_board
 from open_kicad_mcp.kicad.formats import inspect
@@ -85,18 +86,22 @@ async def test_edits_do_not_keep_boards(tmp_path: Path) -> None:
 
     await route(0)
     before = trees()
+    # Only memory allocated by the server's own code counts: the test process also runs
+    # threads and log capture left by other tests, whose allocations are not this edit's.
+    ours = [tracemalloc.Filter(True, str(Path(open_kicad_mcp.__file__).parent / "*"))]
     tracemalloc.start()
     try:
         for i in range(1, 4):
             await route(i)
         gc.collect()
-        warm, _ = tracemalloc.get_traced_memory()
+        warm = tracemalloc.take_snapshot().filter_traces(ours)
         for i in range(4, 24):
             await route(i)
         gc.collect()
-        after, _ = tracemalloc.get_traced_memory()
+        after = tracemalloc.take_snapshot().filter_traces(ours)
     finally:
         tracemalloc.stop()
     assert trees() == before
+    grown = after.compare_to(warm, "lineno")
     # Each call parses the whole board; keeping them would add far more than this.
-    assert after - warm < 1_000_000, after - warm
+    assert sum(s.size_diff for s in grown) < 1_000_000, [str(s) for s in grown[:5]]

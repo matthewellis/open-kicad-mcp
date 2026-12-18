@@ -10,14 +10,32 @@ from __future__ import annotations
 import contextlib
 import logging
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+
+@contextlib.contextmanager
+def scratch_dir(prefix: str) -> Iterator[str]:
+    """A private temporary folder; one left behind because it cannot be removed is no error.
+
+    It is for folders that a given-up process may still hold. ``TemporaryDirectory`` with
+    ``ignore_cleanup_errors=True`` can still raise on Linux when a folder inside refuses to go:
+    CPython retries the folder with ``unlink``, gets IsADirectoryError, and may recurse until
+    RecursionError.
+    """
+    path = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
 
 #: How long a killed process may take to disappear.
 KILL_WAIT_S = 5.0

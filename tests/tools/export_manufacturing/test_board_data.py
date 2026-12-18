@@ -23,7 +23,7 @@ from .boards import (
     write_fab_project,
     write_fab_variant_project,
 )
-from .conftest import KiCadTools
+from .conftest import PLY_SKIP, KiCadTools, has_ply_export
 from .fixtures import edit
 from .test_board_plots import codes, counts, names, read_excellon, tree, with_origin
 
@@ -377,6 +377,8 @@ async def test_scn_sc_inv_exp_017_and_022(tools: KiCadTools, tmp_path: Path) -> 
     "form", ["stpz", "brep", "xao", "glb", "stl", "ply", "vrml", "u3d", "pdf3d"]
 )
 async def test_every_3d_format(tools: KiCadTools, tmp_path: Path, form: str) -> None:
+    if form == "ply" and not has_ply_export(tools.cli):
+        pytest.skip(PLY_SKIP)
     board = str(write_fab_project(tmp_path / "p", major=tools.major).board)
     args = {"board": board, "output": str(tmp_path / "model"), "format": form}
     if tools.major < 10 and form in ("stpz", "u3d", "pdf3d"):

@@ -15,6 +15,7 @@ from PIL import Image
 
 from open_kicad_mcp.kicad.board.geometry import Box
 from open_kicad_mcp.kicad.discovery import private_env
+from open_kicad_mcp.kicad.libraries import share_of
 from open_kicad_mcp.kicad.raster import svg_to_png
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 from open_kicad_mcp.kicad.schematic.connectivity import SheetGraph
@@ -114,7 +115,7 @@ def test_labels_are_where_kicad_draws_them(kicad_install: SandboxInstall, tmp_pa
 
 def stock_symbols(install: SandboxInstall) -> dict[str, Node]:
     """Symbols with arcs, circles, several units and alternate bodies."""
-    folder = Path(install.cli).parents[1] / "SharedSupport/symbols"
+    folder = share_of(str(install.cli)) / "symbols"
     found: dict[str, Node] = {}
     for library, names in {
         "Device": ("L", "C_Polarized", "Q_NPN", "Speaker", "D_Photo"),

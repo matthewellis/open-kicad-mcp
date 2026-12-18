@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from open_kicad_mcp.kicad.board.holes import STOCK_HOLES
 from open_kicad_mcp.kicad.board.render import HIGHLIGHT
 from open_kicad_mcp.kicad.cli import run_drc
 from open_kicad_mcp.kicad.discovery import private_env
+from open_kicad_mcp.kicad.libraries import share_of
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall
 from open_kicad_mcp.kicad.sexpr import build, parse
 from open_kicad_mcp.tools.pcb import board_render
@@ -276,7 +278,7 @@ async def test_scn_pcb_017_every_stock_hole(
     tools: Tools, tmp_path: Path, major: int, kicad_install: SandboxInstall
 ) -> None:
     path = empty_board(tmp_path, major)
-    share = next(p for p in kicad_install.cli.parents if p.name == "Contents") / "SharedSupport"
+    share = share_of(str(kicad_install.cli))
     path.with_suffix(".kicad_pro").write_text("{}")  # KiCad 9 wants it before it reads the table
     (tmp_path / "fp-lib-table").write_text(
         '(fp_lib_table (version 7)\n  (lib (name "MountingHole")(type "KiCad")'
@@ -527,12 +529,16 @@ async def _remove(board: Path, uuids: list[str]) -> None:
 
 
 async def test_scn_pcb_066_unrepresentable_footprint(
-    live: Tools, live_board: Path, major: int
+    live: Tools, live_board: Path, major: int, kicad_install: SandboxInstall
 ) -> None:
     if major < 10:
         pytest.skip("KiCad 9 footprints have no pad-to-unit map")
     library(live_board.parent, '(units (unit (name "A") (pins "1")))')
     before = await live.ok("get_board_info", board=str(live_board))
+    if tuple(int(n) for n in kicad_install.version.split(".")) >= (10, 0, 8):
+        # The API carries the pad-to-unit map from 10.0.8 on, so the footprint goes through.
+        await live.ok("add_mounting_hole", board=str(live_board), x=9, y=9, footprint="Lib:Hole")
+        return
     error = await live.fail(
         "add_mounting_hole", board=str(live_board), x=9, y=9, footprint="Lib:Hole"
     )
@@ -553,7 +559,12 @@ async def test_live_artwork_and_picture(live: Tools, live_board: Path, tmp_path:
     shown, image = await picture(live, board=board, layers=["F.Cu"], width=400, height=400)
     assert shown["source"] == "live"
     assert image.convert("RGB").getpixel((120, 120)) == (200, 52, 52)
-    assert image.convert("RGB").getpixel((190, 190)) == (0, 16, 35)
+    rgb = image.convert("RGB")
+    if rgb.getpixel((190, 190)) != (0, 16, 35):
+        row = [rgb.getpixel((x, 190)) for x in range(100, 280, 10)]
+        _, svg = await picture(live, board=board, layers=["F.Cu"], format="svg")
+        white = re.findall(r"<[^<>]*(?:#FFFFFF|white)[^<>]*>", str(svg), re.IGNORECASE)
+        raise AssertionError(("the hole is not background", row, white[:10], str(svg)[:3000]))
 
 
 async def test_scn_pcb_025_live_origins(live: Tools, live_board: Path) -> None:

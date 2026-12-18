@@ -3,15 +3,23 @@
 
 The functions come from the text expression section of the KiCad 10 Schematic Editor manual. What
 the manual leaves open, such as number formatting, rounding and which values can be compared, was
-read from text that kicad-cli 10.0.6 plots; tests/tools/project/test_expand_kicad.py repeats that
-comparison.
+read from text that kicad-cli plots; tests/tools/project/test_expand_kicad.py repeats that
+comparison against the installed KiCad.
+
+Numbers with an SI prefix inside follow the KiCad release (see ``release``): from 10.0.9 the digits
+after the prefix are the fraction (``4k7`` is 4700, ``2R2`` is 2.2, ``47n5`` is 47.5n), as the
+manual describes. 10.0.6 read them as more digits of the number (``4k7`` was 47000) and did not
+know ``R``. A NaN is shown as the C library of this machine prints KiCad's: ``-nan`` on Linux
+on x86, ``nan`` elsewhere.
 """
 
 from __future__ import annotations
 
 import math
+import platform
 import random
 import re
+import sys
 import time
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
@@ -20,16 +28,22 @@ from .e_series import E_SERIES
 from .git import Git
 
 Value = float | str
+Release = tuple[int, ...]
+
+#: The first release that reads ``4k7`` as 4.7k and knows ``R`` as the decimal mark.
+SI_FRACTION_SINCE: Release = (10, 0, 9)
+_X86 = {"x86_64", "amd64", "i386", "i686"}
+_NAN = "-nan" if sys.platform.startswith("linux") and platform.machine().lower() in _X86 else "nan"
 
 _UNITS = {"mm": 1.0, "cm": 10.0, "um": 0.001, "in": 25.4, '"': 25.4, "mil": 0.0254}
 _UNITS |= {"thou": 0.0254, "deg": 1.0, "°": 1.0}
 _PREFIXES = {"a": -18, "f": -15, "p": -12, "n": -9, "u": -6, "µ": -6, "μ": -6, "m": -3}
-_PREFIXES |= {"k": 3, "K": 3, "M": 6, "G": 9, "T": 12, "P": 15, "E": 18}
+_PREFIXES |= {"k": 3, "K": 3, "M": 6, "G": 9, "T": 12, "P": 15, "E": 18, "R": 0}
 _TOKEN = re.compile(
     r"""\s*(?:
       (?P<number>\d+\.?\d*(?:e[+-]?\d+)?|\.\d+(?:e[+-]?\d+)?)
         (?:\s*(?P<unit>mm|cm|um|in|mil|thou|deg|"|°)(?![A-Za-z0-9_])
-          |(?P<prefix>[afpnuµμmkKMGTPE])(?P<rest>\d*))?(?![A-Za-z0-9_.])
+          |(?P<prefix>[afpnuµμmkKMGTPER])(?P<rest>\d*))?(?![A-Za-z0-9_.])
       |(?P<string>"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')
       |(?P<name>[A-Za-z_]\w*)
       |(?P<op><=|>=|==|!=|[-+*/%^()<>,])
@@ -44,12 +58,15 @@ class ExpressionError(Exception):
     """Why KiCad would show the expression instead of a result."""
 
 
-def evaluate(expression: str, *, git: Git | None = None) -> str:
-    """The text that KiCad shows for the inside of ``@{...}``."""
+def evaluate(expression: str, *, git: Git | None = None, release: Release | None = None) -> str:
+    """The text that KiCad shows for the inside of ``@{...}``.
+
+    ``release`` is the KiCad that the text is for; None (no KiCad known) means the newest rules.
+    """
     if not expression:
         return ""
     try:
-        return show(_Parser(expression, git).parse())
+        return show(_Parser(expression, git, release).parse())
     except (OverflowError, RecursionError) as exc:
         raise ExpressionError("the result is out of range") from exc
 
@@ -57,6 +74,8 @@ def evaluate(expression: str, *, git: Git | None = None) -> str:
 def show(value: Value) -> str:
     if isinstance(value, str):
         return value
+    if math.isnan(value):
+        return _NAN
     if not math.isfinite(value):
         return str(value)
     whole = round(value)
@@ -65,7 +84,7 @@ def show(value: Value) -> str:
     return repr(value)
 
 
-def _tokens(text: str) -> list[tuple[str, Value]]:
+def _tokens(text: str, release: Release | None = None) -> list[tuple[str, Value]]:
     found: list[tuple[str, Value]] = []
     position, end = 0, len(text.rstrip())
     while position < end:
@@ -74,7 +93,7 @@ def _tokens(text: str) -> list[tuple[str, Value]]:
             raise ExpressionError(f"unexpected text at {text[position:].strip()[:20]!r}")
         position = match.end()
         if (number := match["number"]) is not None:
-            found.append(("value", _number(number, match)))
+            found.append(("value", _number(number, match, release)))
         elif (string := match["string"]) is not None:
             plain = re.sub(
                 r"\\(.)", lambda m: _ESCAPES.get(m[1], m[1]), string[1:-1], flags=re.DOTALL
@@ -86,15 +105,17 @@ def _tokens(text: str) -> list[tuple[str, Value]]:
     return found
 
 
-def _number(digits: str, match: re.Match[str]) -> float:
+def _number(digits: str, match: re.Match[str], release: Release | None = None) -> float:
     if (prefix := match["prefix"]) is not None:
         rest = match["rest"]
-        if rest and not digits.isdigit():
+        fraction = release is None or release >= SI_FRACTION_SINCE
+        if (rest and not digits.isdigit()) or (prefix == "R" and not (fraction and rest)):
             raise ExpressionError(f"{match[0].strip()!r} is not a number")
-        # KiCad reads the digits after a prefix as more digits of the number: 4k7 is 47k.
         if "e" in digits:
             value = float(digits) * 10.0 ** _PREFIXES[prefix]
-        else:
+        elif fraction:  # 4k7 is 4.7k
+            value = float(f"{digits}{'.' + rest if rest else ''}e{_PREFIXES[prefix]}")
+        else:  # KiCad before 10.0.9 read 4k7 as 47k
             value = float(f"{digits}{rest}e{_PREFIXES[prefix]}")
     else:
         value = float(digits) * _UNITS.get(match["unit"] or "", 1.0)
@@ -114,8 +135,8 @@ def _float(value: Value) -> float:
 class _Parser:
     """Recursive descent over ``comparison > sum > product > power > unary > atom``."""
 
-    def __init__(self, text: str, git: Git | None) -> None:
-        self.tokens = _tokens(text)
+    def __init__(self, text: str, git: Git | None, release: Release | None = None) -> None:
+        self.tokens = _tokens(text, release)
         self.position = 0
         self.depth = 0
         self.git = git
