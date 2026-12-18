@@ -193,3 +193,40 @@ def test_compare_counts_kinds_values_and_lined_up_netlists() -> None:
     assert found["footprint_overlap"] == 1.0
     assert found["missing_values"] == ["C:100n"]
     assert "netlist" in found
+
+
+def test_trace_shows_narration_calls_errors_and_hidden_thinking() -> None:
+    from harness.prompt_eval import trace
+
+    events = [
+        {
+            "type": "assistant",
+            "message": {
+                "content": [
+                    {"type": "thinking", "thinking": ""},
+                    {"type": "text", "text": "Creating the project first."},
+                    {"type": "tool_use", "id": "a", "name": "mcp__okm__create_project",
+                     "input": {"name": "x"}},
+                ]
+            },
+        },
+        {
+            "type": "user",
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "a",
+                                     "is_error": True, "content": "no such folder"}]},
+        },
+        {"type": "result", "result": "Done."},
+    ]  # fmt: skip
+    text = trace.markdown(events, "t")
+    assert "Creating the project first." in text
+    assert '**1. `create_project`** `{"name": "x"}`' in text
+    assert "error from `create_project`:** no such folder" in text
+    assert "thought 1 times" in text
+    assert text.rstrip().endswith("Done.")
+
+
+def test_narration_is_asked_for_unless_turned_off(tmp_path: Path) -> None:
+    from harness.prompt_eval.session import instructions
+
+    assert "Narrate as you work" in instructions(tmp_path, skills=False)
+    assert "Narrate" not in instructions(tmp_path, skills=False, narrate=False)

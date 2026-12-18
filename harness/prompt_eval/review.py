@@ -161,6 +161,9 @@ def review_input(case: Mapping[str, Any], case_dir: Path, run: Path) -> str:
         "Pictures (read every one):",
         *[f"- {p}" for p in pictures],
         "",
+        "The building session's narration, tool calls and results, step by step:",
+        f"- {case_dir / 'trace.md'}",
+        "",
         "Design files (read them for detail; they are KiCad S-expressions):",
         *[f"- {p}" for p in design],
     ]

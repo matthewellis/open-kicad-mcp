@@ -27,6 +27,8 @@ from typing import Any
 from harness.runner.drivers import okm_config
 from harness.runner.isolation import isolate, offline_endpoint
 
+from .trace import Live
+
 SERVER = "okm"
 TOOL_PREFIX = f"mcp__{SERVER}__"
 #: Built-in tools that only reach this session's MCP servers, so they may stay.
@@ -52,6 +54,18 @@ matches the schematic;
 
 End with a short summary: what you built, the choices you made, and anything left unfinished.
 """
+
+NARRATE = """
+Narrate as you work, for the people who will review this session: before each tool call or \
+group of calls, write one or two plain sentences on what you are about to do and why. When a \
+result surprises you or a call fails, say what you make of it and what you will do next.
+"""
+
+
+def instructions(work: Path, *, skills: bool = True, narrate: bool = True) -> str:
+    """The system prompt appended to Claude Code's own for the building session."""
+    text = INSTRUCTIONS.format(work=work) + (NARRATE if narrate else "")
+    return text + ("\n\nGuidance for this server:\n\n" + skills_text() if skills else "")
 
 
 class IsolationBroken(RuntimeError):
@@ -186,6 +200,8 @@ class SessionOptions:
     eager_toolsets: bool | None = None
     freerouting_jar: Path | None = None
     java: Path | None = None
+    narrate: bool = True
+    live: bool = True
 
 
 def mcp_config(root: Path, work: Path, options: SessionOptions) -> dict[str, Any]:
@@ -224,9 +240,7 @@ def mcp_config(root: Path, work: Path, options: SessionOptions) -> dict[str, Any
 
 
 def claude_command(brief: str, config_path: Path, work: Path, options: SessionOptions) -> list[str]:
-    system = INSTRUCTIONS.format(work=work)
-    if options.skills:
-        system += "\n\nGuidance for this server:\n\n" + skills_text()
+    system = instructions(work, skills=options.skills, narrate=options.narrate)
     command = [
         options.claude,
         "--print",
@@ -262,7 +276,8 @@ def run_session(
     config_path = root / "mcp.json"
     config_path.write_text(json.dumps(mcp_config(root, work, options), indent=2), "utf-8")
     command = claude_command(brief, config_path, work, options)
-    return run_claude(command, work, transcript_path, options.timeout_s, check_init)
+    live = Live(options.live)
+    return run_claude(command, work, transcript_path, options.timeout_s, check_init, live)
 
 
 def run_claude(
@@ -271,6 +286,7 @@ def run_claude(
     transcript_path: Path,
     timeout_s: float,
     check: Callable[[Mapping[str, Any]], list[str]],
+    live: Live | None = None,
 ) -> Transcript:
     """Run one headless Claude Code process; stop it if ``check`` finds a problem at start."""
     transcript = Transcript()
@@ -303,6 +319,8 @@ def run_claude(
                                 _stop(process, transcript, "isolation")
                                 raise IsolationBroken("; ".join(problems))
                             _progress(f"session started ({event.get('model')})")
+                        elif live is not None and live.enabled:
+                            live.feed(event)
                         elif event.get("type") == "assistant" and transcript.calls_in_order:
                             _progress_calls(transcript, started)
             process.wait()

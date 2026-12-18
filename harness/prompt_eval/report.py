@@ -185,6 +185,14 @@ def case_html(
             ]
         )
     )
+    trace_file = Path(case["folder"]) / "trace.md"
+    if trace_file.exists():
+        name = f"{brief['id']}/trace.md"
+        parts.append(
+            f"<details><summary>Agent trace: what it said and did, step by step "
+            f'(<a href="{_e(name)}">trace.md</a>)</summary>'
+            f"<pre>{_e(trace_file.read_text('utf-8'))}</pre></details>"
+        )
     parts.append("<h3>Claude's summary</h3>")
     parts.append(f"<pre>{_e(session.get('final_message') or '(none)')}</pre>")
     order = case.get("calls_in_order") or []
