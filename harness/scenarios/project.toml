@@ -1,0 +1,654 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[[scenario]]
+id = "SC-PRJ-001"
+title = "Create"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/demo", "name" = "demo" }
+expect.values = { "changed" = true }
+expect.files = ["demo/demo.kicad_pro", "demo/demo.kicad_sch", "demo/demo.kicad_pcb"]
+expect.sexpr = { "demo/demo.kicad_sch" = { "title_block/title" = ["demo"] } }
+expect.exports = ["demo/demo.kicad_sch", "demo/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-PRJ-002"
+title = "Create refuses overwrite"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/demo", "name" = "demo" }
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/demo", "name" = "demo" }
+expect.error = "conflict"
+expect.count = { "error.paths" = 3 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PRJ-003"
+title = "Paper and name validation"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/a3", "name" = "demo", "paper" = "a3", "portrait" = true }
+expect.sexpr = { "a3/demo.kicad_sch" = { "paper" = ["A3", "portrait"] } }
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/a7", "name" = "demo", "paper" = "A7" }
+expect.error = "invalid_argument"
+expect.error_field = "paper"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/slash", "name" = "a/b" }
+expect.error = "invalid_argument"
+expect.error_field = "name"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/extra", "name" = "demo", "bogus" = 1 }
+expect.error = "invalid_argument"
+expect.error_field = "bogus"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = 5, "name" = "demo" }
+expect.error = "invalid_argument"
+expect.error_field = "directory"
+expect.unchanged = true
+
+[[scenario]]
+# The .kicad_pro has no version that tells KiCad 9 from 10, so its kicad_major is not checked.
+id = "SC-PRJ-006"
+title = "Descriptor offline"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "open_project"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "live.kicad_reachable" = false, "files.root_schematic.kicad_major" = 10, "files.board.kicad_major" = 10 }
+expect.present = ["files.project_file.revision", "files.root_schematic.revision", "files.board.revision"]
+expect.one_of = { "live.ipc_failure.kind" = ["no_listener", "not_configured"] }
+expect.count = { "sheets" = 2 }
+
+[[scenario]]
+id = "SC-PRJ-010"
+title = "Project info"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "get_project_info"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "name" = "demo", "title_block.schematic.title" = "demo", "counts.symbols" = 1 }
+expect.present = ["project_file_version", "kicad_version"]
+
+[[scenario.step]]
+edit = { "file" = "demo/demo.kicad_pcb", "find" = "\\(generator_version \"[^\"]*\"\\)", "replace" = "(generator_version \"9.0\")" }
+
+[[scenario.step]]
+tool = "get_project_info"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "kicad_version" = "null" }
+
+[[scenario]]
+id = "SC-PRJ-011"
+title = "Project info errors"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "get_project_info"
+args = { "project" = "{work}/demo/missing.kicad_pro" }
+expect.error = "not_found"
+
+[[scenario.step]]
+write = { "file" = "bad/bad.kicad_pro", "text" = "{bad" }
+
+[[scenario.step]]
+tool = "get_project_info"
+args = { "project" = "{work}/bad/bad.kicad_pro" }
+expect.error = "invalid_argument"
+expect.error_reason = "malformed_project_file:"
+
+[[scenario]]
+id = "SC-PRJ-028"
+title = "Status offline"
+fixture = "F-EMPTY"
+needs_no_kicad = ["running", "processes"]
+
+[[scenario.step]]
+tool = "get_kicad_status"
+expect.values = { "running" = false, "processes" = [], "ipc.responsive" = false }
+expect.one_of = { "ipc.ipc_failure.kind" = ["no_listener", "not_configured"] }
+
+[[scenario]]
+id = "SC-PRJ-029"
+title = "Status live with board check"
+fixture = "F-DEMO"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+write = { "file" = "other/other.kicad_pcb", "text" = "(kicad_pcb (version 20260206) (generator \"okm_harness\"))" }
+
+[[scenario.step]]
+tool = "get_kicad_status"
+args = { "board" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "running" = true, "ipc.responsive" = true, "open_documents.*.path" = ["{work}/demo/demo.kicad_pcb"], "board_check.open_in_kicad" = true, "board_check.write_route" = "live" }
+expect.present = ["ipc.kicad_version"]
+
+[[scenario.step]]
+tool = "get_kicad_status"
+args = { "board" = "{work}/other/other.kicad_pcb" }
+expect.values = { "board_check.open_in_kicad" = false, "board_check.write_route" = "file" }
+
+[[scenario]]
+id = "SC-PRJ-012"
+title = "Live save, right board"
+fixture = "F-DEMO"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "save_board"
+args = { "board" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "saved" = true, "format_upgraded" = false }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-PRJ-014"
+title = "Live save offline"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "save_board"
+args = { "board" = "{work}/demo/demo.kicad_pcb" }
+expect.error = "kicad_unavailable"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PRJ-016"
+title = "Save-as, closed board"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "save_board_as"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/copy.kicad_pcb" }
+expect.values = { "source" = "saved" }
+expect.files = ["copy.kicad_pcb"]
+expect.exports = ["copy.kicad_pcb"]
+
+[[scenario.step]]
+tool = "save_board_as"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/copy.kicad_pcb" }
+expect.error = "conflict"
+expect.error_reason = "target_exists"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "save_board_as"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/demo/demo.kicad_pcb" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PRJ-018"
+title = "Rename dry run"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "rename_project"
+args = { "project" = "{work}/demo/demo.kicad_pro", "new_name" = "board2", "dry_run" = true }
+expect.values = { "dry_run" = true, "changed" = false }
+expect.contains = { "content_rewrites.*.kind" = ["symbol_instance_project"] }
+expect.present = ["plan_revision"]
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PRJ-022"
+title = "Rename collision"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+write = { "file" = "demo/board2.kicad_sch", "text" = "(kicad_sch)" }
+
+[[scenario.step]]
+tool = "rename_project"
+args = { "project" = "{work}/demo/demo.kicad_pro", "new_name" = "board2", "dry_run" = true }
+expect.error = "conflict"
+expect.error_reason = "target_exists"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PRJ-025"
+title = "Snapshot both"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "snapshot_project"
+args = { "project" = "{work}/demo/demo.kicad_pro", "label" = "pre edit" }
+expect.values = { "label" = "pre edit" }
+expect.path_exists = ["snapshot_dir", "manifest"]
+expect.contains = { "files.*.kind" = ["schematic_pdf", "board_pdf", "design_file", "manifest"] }
+
+[[scenario]]
+id = "SC-INV-PRJ-001"
+title = "Save project as template, then create from it"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "save_project_as_template"
+args = { "project" = "{work}/demo/demo.kicad_pro", "name" = "demo_tpl", "template_dir" = "{work}/templates", "description_html" = "<p>Hi</p><script>bad()</script>" }
+expect.files = ["templates/demo_tpl/demo.kicad_pro", "templates/demo_tpl/meta/info.html"]
+
+[[scenario.step]]
+tool = "save_project_as_template"
+args = { "project" = "{work}/demo/demo.kicad_pro", "name" = "demo_tpl", "template_dir" = "{work}/templates" }
+expect.error = "conflict"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}", "name" = "amp", "template" = "{work}/templates/demo_tpl", "create_subdirectory" = true }
+expect.files = ["amp/amp.kicad_pro", "amp/amp.kicad_sch", "amp/amp.kicad_pcb"]
+expect.no_files = ["amp/meta/info.html"]
+expect.exports = ["amp/amp.kicad_sch", "amp/amp.kicad_pcb"]
+
+[[scenario]]
+id = "SC-INV-PRJ-003"
+title = "Archive and unarchive round trip"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "archive_project"
+args = { "action" = "archive", "project" = "{work}/demo/demo.kicad_pro", "output" = "{work}/demo.zip" }
+expect.files = ["demo.zip"]
+
+[[scenario.step]]
+tool = "archive_project"
+args = { "action" = "unarchive", "archive" = "{work}/demo.zip", "extract_to" = "{work}/out" }
+expect.values = { "project.name" = "demo" }
+expect.files = ["out/demo.kicad_pro", "out/demo.kicad_sch", "out/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-INV-PRJ-005"
+title = "Import settings from another project: plan"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "create_project"
+args = { "directory" = "{work}/source", "name" = "source" }
+
+[[scenario.step]]
+tool = "set_kicad_project_settings"
+args = { "project" = "{work}/source/source.kicad_pro", "section" = "text_variables", "values" = { "REV" = "B" } }
+expect.values = { "changed" = true, "after.REV" = "B" }
+
+[[scenario.step]]
+tool = "import_project_settings"
+args = { "source" = "{work}/source/source.kicad_pro", "target" = "{work}/demo/demo.kicad_pro", "categories" = ["text_variables"] }
+expect.values = { "changed" = false }
+expect.contains = { "plan.*.category" = ["text_variables"] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PRJ-009"
+title = "Expand text and undo a settings change"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "set_kicad_project_settings"
+args = { "project" = "{work}/demo/demo.kicad_pro", "section" = "text_variables", "values" = { "REV" = "C" } }
+
+[[scenario.step]]
+tool = "get_kicad_project_settings"
+args = { "project" = "{work}/demo/demo.kicad_pro", "sections" = ["text_variables"] }
+expect.values = { "text_variables.REV" = "C" }
+
+[[scenario.step]]
+tool = "expand_text"
+args = { "project" = "{work}/demo/demo.kicad_pro", "text" = "Rev ${REV} @{2*3+1} @{1/0} ${PROJECTNAME} ${UNKNOWN}" }
+expect.values = { "results.0.expanded" = "Rev C 7 @{1/0} demo ${UNKNOWN}", "results.0.unresolved" = ["UNKNOWN"] }
+expect.count = { "results.0.expression_errors" = 1 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "undo_last_edit"
+args = { "project" = "{work}/demo/demo.kicad_pro", "dry_run" = false }
+expect.values = { "reverted.0.tool" = "set_kicad_project_settings", "remaining_undo_depth" = 0 }
+
+[[scenario]]
+id = "SC-INV-PRJ-014"
+title = "A current board needs no upgrade"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "upgrade_kicad_files"
+args = { "kind" = "pcb", "input" = "{work}/demo/demo.kicad_pcb", "in_place" = true, "dry_run" = false }
+expect.error = "invalid_argument"
+expect.error_field = "confirm_in_place"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PRJ-007"
+title = "Embed a file in a schematic, take it out and remove it"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "manage_embedded_files"
+args = { "file" = "{work}/demo/demo.kicad_sch", "action" = "add", "path" = "{work}/demo/demo.kicad_pro", "name" = "ds.pdf", "kind" = "datasheet" }
+expect.values = { "files.0.name" = "ds.pdf", "files.0.kind" = "datasheet", "changed" = true }
+expect.count = { "files" = 1 }
+
+[[scenario.step]]
+tool = "manage_embedded_files"
+args = { "file" = "{work}/demo/demo.kicad_sch", "action" = "extract", "name" = "ds.pdf", "output" = "{work}/ds.pdf" }
+expect.count = { "written" = 1 }
+
+[[scenario.step]]
+tool = "manage_embedded_files"
+args = { "file" = "{work}/demo/demo.kicad_sch", "action" = "remove", "name" = "ds.pdf" }
+expect.values = { "removed" = ["ds.pdf"], "changed" = true }
+expect.count = { "files" = 0 }
+
+[[scenario]]
+id = "SC-PRJ-042"
+title = "Eagle import"
+fixture = "F-EAGLE"
+
+[[scenario.step]]
+tool = "import_eagle_project"
+args = { board_file = "{work}/eagle/demo.brd" }
+expect.values = { "schematic.status" = "ok", "schematic.converter" = "builtin", "schematic.counts.sheets" = 2, "schematic.counts.dangling_wires" = 0, "symbol_library.nickname" = "eagle_import", "library_table.action" = "created" }
+expect.one_of = { "outcome.status" = ["complete", "partial"] }
+expect.files = ["eagle/demo/demo.kicad_sch", "eagle/demo/demo_1.kicad_sch", "eagle/demo/demo_2.kicad_sch", "eagle/demo/demo_eagle.kicad_sym", "eagle/demo/sym-lib-table", "eagle/demo/demo.kicad_pro"]
+
+[[scenario]]
+id = "SC-PRJ-043"
+title = "Eagle import without a schematic adds no table entry"
+fixture = "F-EAGLE-BRD"
+
+[[scenario.step]]
+write.file = "eagle/demo/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "Other")(type "KiCad")(uri "${KIPRJMOD}/other.kicad_sym")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "import_eagle_project"
+args = { board_file = "{work}/eagle/demo.brd" }
+expect.values = { "schematic.status" = "skipped", "outcome.status" = "complete", library_table = "null" }
+expect.files = ["eagle/demo/demo.kicad_pcb", "eagle/demo/demo.kicad_pro"]
+expect.no_files = ["eagle/demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-PRJ-044"
+title = "Eagle import overwrite and naming"
+fixture = "F-EAGLE"
+
+[[scenario.step]]
+tool = "import_eagle_project"
+args = { board_file = "{work}/eagle/demo.brd", run_erc = false }
+expect.files = ["eagle/demo/demo.kicad_pro"]
+
+[[scenario.step]]
+tool = "import_eagle_project"
+args = { board_file = "{work}/eagle/demo.brd", run_erc = false }
+expect.error = "conflict"
+expect.error_reason = "target_exists"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "import_eagle_project"
+args = { board_file = "{work}/eagle/demo.brd", run_erc = false, project_name = "my board" }
+expect.values = { "project.name" = "my_board" }
+expect.files = ["eagle/my_board/my_board.kicad_pro"]
+
+[[scenario]]
+# F-ALTIUM waits for the owner; the Eagle board stands in for a vendor file.
+id = "SC-PRJ-045"
+title = "Vendor board import"
+fixture = "F-EAGLE-BRD"
+
+[[scenario.step]]
+tool = "import_board"
+args = { input_file = "{work}/eagle/demo.brd", format = "eagle", report = "json" }
+expect.values = { format = "eagle", footprint_count = 3 }
+expect.present = ["report.layer_mapping"]
+expect.files = ["eagle/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "import_board"
+args = { input_file = "{work}/eagle/demo.brd", format = "eagle" }
+expect.error = "conflict"
+expect.error_reason = "target_exists"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PRJ-046"
+title = "Vendor import errors"
+fixture = "F-EAGLE-BRD"
+
+[[scenario.step]]
+tool = "import_board"
+args = { input_file = "{work}/eagle/demo.brd", format = "allegro" }
+expect.error = "invalid_argument"
+expect.error_field = "format"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "import_board"
+args = { input_file = "{work}/eagle/missing.brd" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-PRJ-033"
+title = "Launch sandbox guard"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "launch_kicad"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.error = "not_permitted"
+expect.error_reason = "test_sandbox"
+
+[[scenario]]
+id = "SC-PRJ-034"
+title = "Editor state offline"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "get_editor_state"
+expect.error = "kicad_unavailable"
+
+# The divider's footprints have fixed KIIDs: R1 3e8df32c-…, R2 9dfb53f6-….
+[[scenario]]
+id = "SC-PRJ-035"
+title = "Editor state live"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "get_editor_state"
+expect.values = { "editors.0.editor" = "pcb", "editors.0.addressable" = true, "editors.0.documents.*.document_path" = ["{work}/demo/demo.kicad_pcb"], "capabilities.reveal_object.available" = false }
+
+[[scenario]]
+id = "SC-PRJ-036"
+title = "Selection identity errors"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "get_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "sheet_instance_path" = ["x"] }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "get_editor_selection"
+args = { "editor" = "pcb", "project_name" = "other", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb" }
+expect.error = "wrong_document"
+expect.error_reason = "project_not_open"
+
+[[scenario.step]]
+tool = "get_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "items" = [], "count" = 0 }
+
+[[scenario]]
+id = "SC-PRJ-037"
+title = "Selection mutate and verify"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "set_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "operation" = "add", "object_kiids" = ["3e8df32c-9e4c-51f7-a457-d88a77acc629"] }
+expect.values = { "mutation.verified" = true, "mutation.after" = ["3e8df32c-9e4c-51f7-a457-d88a77acc629"], "resolved_targets.0.reference" = "R1" }
+
+[[scenario.step]]
+tool = "set_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "operation" = "replace", "object_kiids" = ["9dfb53f6-a180-55d3-9d72-0e81db53a7cd"] }
+expect.values = { "mutation.verified" = true, "mutation.after" = ["9dfb53f6-a180-55d3-9d72-0e81db53a7cd"] }
+
+[[scenario.step]]
+tool = "get_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "items.*.reference" = ["R2"] }
+
+[[scenario.step]]
+tool = "set_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "operation" = "clear", "object_kiids" = [] }
+expect.values = { "mutation.verified" = true, "mutation.after" = [] }
+
+[[scenario]]
+id = "SC-PRJ-038"
+title = "Selection invalid inputs"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "set_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "operation" = "add", "object_kiids" = ["3e8df32c-9e4c-51f7-a457-d88a77acc629", "3e8df32c-9e4c-51f7-a457-d88a77acc629"] }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "set_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "operation" = "clear", "object_kiids" = ["3e8df32c-9e4c-51f7-a457-d88a77acc629"] }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "set_editor_selection"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "operation" = "add", "object_kiids" = ["00000000-0000-0000-0000-000000000000"] }
+expect.error = "stale_target"
+
+[[scenario]]
+id = "SC-PRJ-039"
+title = "Resolve by reference"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "resolve_navigation_target"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "reference" = "R2" }
+expect.values = { "target.kiid" = "9dfb53f6-a180-55d3-9d72-0e81db53a7cd", "matched_by" = "reference" }
+
+[[scenario.step]]
+tool = "resolve_navigation_target"
+args = { "editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "document_path" = "{work}/demo/demo.kicad_pcb", "reference" = "R99" }
+expect.error = "not_found"
+
+# KiCad up to 10.0.6 cannot list the schematic editor's documents, so a cross-probe is refused
+# live. The resolution itself is tested against a pretend KiCad (tests/tools/project/test_editor.py).
+[[scenario]]
+id = "SC-PRJ-040"
+title = "Cross-probe without a schematic API"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "resolve_cross_probe_target"
+args = { "source_editor" = "pcb", "project_name" = "demo", "project_path" = "{work}/demo", "schematic_document_path" = "{work}/demo/demo.kicad_sch", "pcb_document_path" = "{work}/demo/demo.kicad_pcb", "schematic_sheet_instance_path" = ["x"], "source_object_kiid" = "3e8df32c-9e4c-51f7-a457-d88a77acc629" }
+expect.error = "unsupported_capability"
+
+[[scenario]]
+id = "SC-INV-PRJ-016"
+title = "Start a repository, commit the project and read it back"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "project_vcs"
+args = { "project" = "{work}/demo/demo.kicad_pro", "action" = "init" }
+expect.values = { "changed" = true }
+
+[[scenario.step]]
+tool = "project_vcs"
+args = { "project" = "{work}/demo/demo.kicad_pro", "action" = "commit", "message" = "First", "author" = { "name" = "Harness", "email" = "harness@example.invalid" } }
+expect.values = { "changed" = true }
+
+[[scenario.step]]
+tool = "project_vcs"
+args = { "project" = "{work}/demo/demo.kicad_pro", "action" = "status" }
+expect.count = { "files" = 0 }
+
+[[scenario.step]]
+tool = "project_vcs"
+args = { "project" = "{work}/demo/demo.kicad_pro", "action" = "log" }
+expect.values = { "commits.0.message" = "First" }
+expect.count = { "commits" = 1 }
+
+[[scenario.step]]
+tool = "project_vcs"
+args = { "project" = "{work}/demo/demo.kicad_pro", "action" = "push", "confirm" = true }
+expect.error = "not_permitted"
+
+[[scenario]]
+id = "SC-INV-PRJ-019"
+title = "A file compared with itself has no changes"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "diff_design_files"
+args = { "a" = "{work}/demo/demo.kicad_pcb", "b" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "kind" = "pcb", "truncated" = false }
+expect.count = { "changes" = 0 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PRJ-047"
+title = "The schematic viewer opens nothing in the harness"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "open_schematic_viewer"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "viewer" = "configured" }
+expect.error = "invalid_argument"
+expect.error_field = "viewer"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PRJ-020"
+title = "RunAction allowlist"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "run_editor_action"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "action" = "common.Control.zoomFitScreen" }
+expect.values = { "kicad_response" = "RAS_OK", "outcome.status" = "uncertain" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "run_editor_action"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "action" = "pcbnew.InteractiveEdit.doDelete" }
+expect.error = "not_permitted"
+expect.error_reason = "action_denied"
+expect.unchanged = true

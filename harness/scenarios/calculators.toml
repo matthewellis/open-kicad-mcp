@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[[scenario]]
+id = "SC-INV-CALC-001"
+title = "IPC-2221 width"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_track_current"
+args = { mode = "width_for_current", current = 1, length = 100 }
+expect.values = { conductor_temperature = 35, "assumptions.standard" = "IPC-2221B" }
+
+[[scenario.step]]
+tool = "calc_track_current"
+args = { mode = "width_for_current", current = 1, copper_oz = 1, copper_thickness_um = 35 }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-INV-CALC-005"
+title = "Via geometry errors"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_via"
+args = { hole_diameter = 0.3 }
+expect.values = { "assumptions.accuracy" = "first_order" }
+
+[[scenario.step]]
+tool = "calc_via"
+args = { hole_diameter = 0.3, pad_diameter = 0.6, antipad_diameter = 0.5 }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-INV-CALC-008"
+title = "Stripline"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_transmission_line"
+args = { type = "stripline", width = 0.2, ground_spacing = 0.5, er = 4.3, thickness_um = 0 }
+expect.values = { er_eff = 4.3 }
+
+[[scenario]]
+id = "SC-INV-CALC-011"
+title = "Nearest E-series value"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_resistor"
+args = { action = "nearest", target = 5000, series = "E24" }
+expect.values = { value = 5100, lower = 4700, upper = 5100 }
+
+[[scenario]]
+id = "SC-INV-CALC-015"
+title = "Three-terminal regulator"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_regulator"
+args = { type = "three_terminal", solve = "r2", vref = 1.25, iadj = 50e-6, vout = 3.3, r1 = 240, series = "E24" }
+expect.values = { r2 = 390, snapped = true }
+
+[[scenario]]
+id = "SC-INV-CALC-018"
+title = "Minimum loss"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_attenuator"
+args = { topology = "pi", attenuation_db = 3, z_in = 75, z_out = 50 }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "calc_attenuator"
+args = { topology = "bridged_tee", attenuation_db = 10 }
+expect.values = { "resistors.0.value" = 50 }
+
+[[scenario]]
+id = "SC-INV-CALC-020"
+title = "Onderdonk for a track"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_fusing_current"
+args = { width = 0.25, thickness_um = 35, time = 60 }
+expect.values = { "assumptions.adiabatic" = true }
+expect.contains = { "warnings.*.code" = ["outside_validity_range"] }
+
+[[scenario]]
+id = "SC-INV-CALC-021"
+title = "Wavelength"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "calc_propagation"
+args = { mode = "wavelength", frequency = 1e9, er = 4 }
+expect.values = { velocity_factor = 0.5 }
+
+[[scenario]]
+id = "SC-INV-CALC-023"
+title = "Wire gauge table"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "lookup_reference_table"
+args = { table = "wire_gauge", gauge = 0 }
+expect.values = { "result.label" = "0" }

@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+# The divider has a supply-like net VIN, no capacitor and no part numbers.
+
+[[scenario]]
+id = "SC-REV-001-divider"
+title = "Decoupling of a design without supply pins"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "audit_decoupling"
+args = { schematic = "{work}/demo/demo.kicad_sch", schematic_scope = "hierarchy", include_named_power_pins = true }
+expect.values = { status = "complete", total_power_pins = 0, pcb_distance_checked = false, "coverage.subject_parts" = 3 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "audit_decoupling"
+args = { schematic = "{work}/demo/demo.kicad_sch", schematic_scope = "tree" }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-REV-004-divider"
+title = "Pull-ups of a design without I2C or reset"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "audit_connections"
+args = { schematic = "{work}/demo/demo.kicad_sch" }
+expect.values = { status = "complete", "checked_nets.i2c" = 0, "checked_nets.reset" = 0 }
+expect.count = { findings = 0 }
+
+[[scenario]]
+id = "SC-REV-007-divider"
+title = "VIN is a supply rail without a capacitor"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "audit_power_rails"
+args = { schematic = "{work}/demo/demo.kicad_sch", schematic_scope = "hierarchy" }
+expect.values = { "rails.0.net" = "/VIN", "counts.error" = 1, "counts.info" = 1, "findings.0.code" = "rail_without_capacitor" }
+expect.count = { rails = 1 }
+
+[[scenario]]
+id = "SC-REV-009-divider"
+title = "Manufacturing audit of a good board, and an unknown fab house"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "audit_manufacturing"
+args = { board = "{work}/demo/demo.kicad_pcb", fab_house = "jlcpcb" }
+expect.values = { status = "complete", "counts.error" = 0, "components.front" = 3, "components.back" = 0, min_track_width_on_board_mm = 0.25 }
+
+[[scenario.step]]
+tool = "audit_manufacturing"
+args = { board = "{work}/demo/demo.kicad_pcb", fab_house = "acme" }
+expect.error = "invalid_argument"
+expect.error_reason = "unknown_fab_house"
+
+[[scenario]]
+id = "SC-REV-011-divider"
+title = "BOM health: no part numbers"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "check_bom_health"
+args = { schematic = "{work}/demo/demo.kicad_sch", require_part_number = "ics" }
+expect.values = { total_parts = 3, missing_part_number = 0, missing_value = 0, missing_footprint = 0 }
+
+[[scenario.step]]
+tool = "check_bom_health"
+args = { schematic = "{work}/demo/demo.kicad_sch" }
+expect.values = { missing_part_number = 3, "counts.warning" = 3 }
+
+[[scenario]]
+id = "SC-REV-019"
+title = "Requirements: create, refuse a stale hash, check"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "get_design_requirements"
+args = { project = "{work}/demo" }
+expect.values = { record = "null", record_sha256 = "null", "validation.valid" = false }
+
+[[scenario.step]]
+tool = "set_design_requirements"
+args = { project = "{work}/demo", record = { format = "okm.requirements", version = 1 }, expected_sha256 = "0000000000000000000000000000000000000000000000000000000000000000" }
+expect.error = "conflict"
+expect.error_reason = "hash_mismatch"
+
+[[scenario.step]]
+tool = "check_design_requirements"
+args = { project = "{work}/demo" }
+expect.values = { gate = "blocked", "findings.0.code" = "record_missing" }
+
+[[scenario]]
+id = "SC-REV-017-divider"
+title = "Review with ERC switched off and with a board"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "run_design_review"
+args = { schematic = "{work}/demo/demo.kicad_sch", run_erc = false }
+expect.values = { verdict = "INCOMPLETE", gate = "blocked", "checks.erc.status" = "skipped", "checks.drc.skipped_reason" = "no board given" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "run_design_review"
+args = { schematic = "{work}/demo/demo.kicad_sch", board = "{work}/demo/demo.kicad_pcb", run_erc = false }
+expect.values = { verdict = "INCOMPLETE", "checks.drc.status" = "complete", "checks.manufacturing.status" = "complete", "checks.power_rails.counts.error" = 1 }

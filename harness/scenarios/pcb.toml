@@ -1,0 +1,1681 @@
+# SPDX-License-Identifier: Apache-2.0
+# Edge.Cuts lines of F-RECT have the uuids 5f0b6c1e-3a51-4a0c-9d55-0f2f6b7f4c00 to 03.
+
+[[scenario]]
+id = "SC-PCB-001"
+title = "Text on a closed board"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "REV A", x = 5, y = 5 }
+expect.values = { source = "file", layer = "F.SilkS" }
+expect.contains = { "warnings.*.code" = ["file_edit_not_in_editor"] }
+
+[[scenario]]
+id = "SC-PCB-010"
+title = "Layer validation"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "A", x = 5, y = 5, layer = "In5.Cu" }
+expect.error = "invalid_argument"
+expect.error_reason = "layer_not_enabled"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "A", x = 5, y = 5, layer = "MyLayer" }
+expect.error = "invalid_argument"
+expect.error_reason = "unknown_layer"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "A", x = 5, y = 5, layer = "Edge.Cuts" }
+expect.error = "invalid_argument"
+expect.error_reason = "layer_not_allowed"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-011"
+title = "Replace the outline"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 80, height = 60 }
+expect.count = { removed = 4, created = 4 }
+
+[[scenario.step]]
+tool = "list_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved", layer = "Edge.Cuts" }
+expect.values = { count = 4 }
+
+[[scenario]]
+id = "SC-PCB-011-empty"
+title = "Outline of a board without one"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 50, height = 30 }
+expect.count = { created = 4 }
+
+[[scenario.step]]
+tool = "get_board_extents"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "outline.width" = 50, "outline.height" = 30 }
+
+[[scenario]]
+id = "SC-PCB-013"
+title = "Rounded rectangle"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "rounded_rectangle", x = 0, y = 0, width = 30, height = 20, corner_radius = 3 }
+expect.values = { line_count = 4, arc_count = 4 }
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "rounded_rectangle", x = 0, y = 0, width = 30, height = 20, corner_radius = 11 }
+expect.error = "invalid_argument"
+expect.error_field = "corner_radius"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-014"
+title = "Append outlines"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "rectangle", x = 0, y = 0, width = 50, height = 40 }
+expect.values = { line_count = 4 }
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "rectangle", x = 0, y = 0, width = 50, height = 40 }
+expect.values = { line_count = 4 }
+
+[[scenario.step]]
+tool = "list_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved", layer = "Edge.Cuts" }
+expect.values = { count = 8 }
+
+[[scenario]]
+id = "SC-PCB-014-circle"
+title = "Circular outline"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "circle", x = 0, y = 0, radius = 5 }
+expect.count = { created = 1 }
+
+[[scenario.step]]
+tool = "get_board_extents"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "outline.width" = 10, "outline.x_min" = -5 }
+
+[[scenario]]
+id = "SC-PCB-014-polygon"
+title = "Polygonal outline"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "polygon", points = [{ x = 0, y = 0 }, { x = 10, y = 0 }, { x = 12, y = 5 }, { x = 10, y = 10 }, { x = 0, y = 10 }] }
+expect.count = { created = 1 }
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "polygon", points = [{ x = 0, y = 0 }, { x = 10, y = 0 }] }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-015"
+title = "Delete board graphics"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.error = "invalid_argument"
+expect.error_field = "filter"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "Edge.Cuts", dry_run = true }
+expect.values = { matched = 4, deleted = 0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", types = ["spline"] }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", uuids = ["5f0b6c1e-3a51-4a0c-9d55-0f2f6b7f4c00"] }
+expect.values = { deleted = 1 }
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", uuids = ["5f0b6c1e-3a51-4a0c-9d55-0f2f6b7f4c00"] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "Edge.Cuts" }
+expect.values = { deleted = 3 }
+
+[[scenario]]
+id = "SC-PCB-016"
+title = "Update a graphic"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "update_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", uuid = "5f0b6c1e-3a51-4a0c-9d55-0f2f6b7f4c00", end = { x = 5, y = 5 } }
+expect.values = { "graphic.end.x" = 5, "graphic.end.y" = 5 }
+
+[[scenario.step]]
+tool = "update_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", uuid = "5f0b6c1e-3a51-4a0c-9d55-0f2f6b7f4c00", text = "A" }
+expect.error = "invalid_argument"
+expect.error_reason = "property_not_applicable"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-018"
+title = "Board information"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "get_board_info"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { copper_layer_count = 2, paper = "A4" }
+
+[[scenario]]
+id = "SC-PCB-019"
+title = "Extents"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "get_board_extents"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { empty = true, outline = "null", content = "null" }
+
+[[scenario]]
+id = "SC-PCB-019-rect"
+title = "Extents of an outline"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "get_board_extents"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "outline.width" = 50, "outline.height" = 40 }
+
+[[scenario]]
+id = "SC-PCB-020"
+title = "Layer list"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "get_layer_list"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved" }
+expect.values = { copper_layer_count = 2, "layers.0.name" = "F.Cu", "layers.0.id" = 0 }
+expect.contains = { "layers.*.name" = ["B.Cu", "Edge.Cuts", "F.SilkS", "B.SilkS"] }
+
+[[scenario]]
+id = "SC-PCB-021"
+title = "Add a copper layer"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "add_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "In1.Cu", type = "power" }
+expect.values = { copper_layer_count = 4 }
+expect.count = { added_layers = 2 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "add_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "MyLayer" }
+expect.error = "invalid_argument"
+expect.error_reason = "non_canonical_layer"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "In31.Cu" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-006"
+title = "Active layer without KiCad"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "set_active_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "B.Cu" }
+expect.error = "kicad_unavailable"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-023"
+title = "Read a stackup"
+fixture = "F-4L"
+
+[[scenario.step]]
+tool = "get_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved" }
+expect.values = { copper_layer_count = 4 }
+
+[[scenario]]
+id = "SC-PCB-023-none"
+title = "Board without a stackup"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "get_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-PCB-024"
+title = "Write a stackup row"
+fixture = "F-4L"
+
+[[scenario.step]]
+tool = "set_stackup_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "dielectric 2", thickness = 0.8, epsilon_r = 4.2 }
+expect.values = { "layer.thickness" = 0.8, "layer.epsilon_r" = 4.2 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "set_stackup_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "F.Cu", epsilon_r = 4.2 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_stackup_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "F.Cu" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-025"
+title = "Origins"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "set_board_origin"
+args = { board = "{work}/demo/demo.kicad_pcb", type = "drill", x = 10, y = 20 }
+expect.values = { "drill_origin.x" = 10, "drill_origin.y" = 20, "grid_origin.x" = 0 }
+
+[[scenario.step]]
+tool = "set_board_origin"
+args = { board = "{work}/demo/demo.kicad_pcb", type = "both", x = 25.4, y = 20 }
+expect.values = { "drill_origin.x" = 25.4, "grid_origin.x" = 25.4 }
+
+[[scenario.step]]
+tool = "get_board_origin"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "drill_origin.x" = 25.4, "grid_origin.y" = 20 }
+
+[[scenario.step]]
+tool = "set_board_origin"
+args = { board = "{work}/demo/demo.kicad_pcb", type = "foo", x = 1, y = 1 }
+expect.error = "invalid_argument"
+expect.error_field = "type"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-026"
+title = "Text on the back"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "BACK", x = 5, y = 5, layer = "B.SilkS", size = 1.5 }
+expect.values = { mirrored = true, size = 1.5 }
+
+[[scenario]]
+id = "SC-PCB-027"
+title = "Import a rectangle"
+fixture = "F-RECT"
+
+[[scenario.step]]
+write = { file = "logo.svg", text = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50"><rect width="100" height="50"/></svg>' }
+
+[[scenario.step]]
+tool = "import_svg_logo"
+args = { board = "{work}/demo/demo.kicad_pcb", svg = "{work}/logo.svg", x = 10, y = 10, width = 20 }
+expect.values = { polygon_count = 1, "size.width" = 20, "size.height" = 10 }
+
+[[scenario.step]]
+write = { file = "bad.svg", text = "<svg" }
+
+[[scenario.step]]
+tool = "import_svg_logo"
+args = { board = "{work}/demo/demo.kicad_pcb", svg = "{work}/bad.svg", x = 10, y = 10, width = 20 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+# Not from the spec: the same tools on a board that is open in a private KiCad.
+[[scenario]]
+id = "HX-PCB-001"
+title = "Live board"
+fixture = "F-RECT"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "get_layer_list"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "live" }
+expect.contains = { "layers.*.name" = ["F.Cu", "B.Cu", "Edge.Cuts"] }
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "LIVE", x = 5, y = 5 }
+expect.values = { source = "live", x = 5, y = 5 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "rectangle", x = 0, y = 0, width = 50, height = 40 }
+expect.values = { source = "live", line_count = 4 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_active_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "B.Cu" }
+expect.values = { layer = "B.Cu" }
+expect.unchanged = true
+
+[[scenario]]
+id = "HX-PCB-002"
+title = "Live stackup and extents"
+fixture = "F-4L"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "get_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "live" }
+expect.values = { copper_layer_count = 4 }
+
+[[scenario.step]]
+tool = "get_board_extents"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "live" }
+expect.values = { empty = true }
+
+# The same tools on an empty board, with more detail in the expectations.
+[[scenario]]
+id = "SC-PCB-011-demo"
+title = "Outline replace"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 50, height = 40 }
+expect.count = { created = 4, removed = 0 }
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 80, height = 60 }
+expect.count = { created = 4, removed = 4 }
+expect.values = { "bbox.x_max" = 80, "bbox.y_max" = 60 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "list_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "Edge.Cuts" }
+expect.count = { graphics = 4 }
+
+[[scenario.step]]
+tool = "get_board_extents"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "outline.width" = 80, "outline.center.x" = 40, "outline.center.y" = 30, "empty" = false }
+
+[[scenario]]
+id = "SC-PCB-012"
+title = "Outline replace refuses to lose a cut-out"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 50, height = 40 }
+
+[[scenario.step]]
+tool = "add_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", shape = "rectangle", x = 10, y = 10, width = 5, height = 5 }
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 80, height = 60 }
+expect.error = "plan_blocked"
+expect.error_reason = "edge_cuts_not_single_outline"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 80, height = 60, clear_all_edge_cuts = true }
+expect.count = { created = 4, removed = 8 }
+
+[[scenario]]
+id = "SC-PCB-015-demo"
+title = "Delete board graphics"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 50, height = 40 }
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "Edge.Cuts", dry_run = true }
+expect.values = { matched = 4, deleted = 0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_board_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "Edge.Cuts" }
+expect.values = { matched = 4, deleted = 4 }
+
+[[scenario]]
+id = "SC-PCB-016-demo"
+title = "List and update a graphic"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\)\s*\Z', replace = """
+  (gr_line (start 0 0) (end 1 1) (stroke (width 0.1) (type default)) (layer "F.SilkS") (uuid "11111111-2222-4333-8444-555555555555"))
+)
+""" }
+
+[[scenario.step]]
+tool = "update_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", uuid = "11111111-2222-4333-8444-555555555555", text = "X" }
+expect.error = "invalid_argument"
+expect.error_reason = "property_not_applicable"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "update_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", uuid = "11111111-2222-4333-8444-555555555555", width = 0.3 }
+expect.sexpr = { "demo/demo.kicad_pcb" = { "gr_line/stroke/width" = ["0.3"], "gr_line/end" = ["1", "1"] } }
+
+[[scenario]]
+id = "SC-PCB-017"
+title = "Mounting holes"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_mounting_hole"
+args = { board = "{work}/demo/demo.kicad_pcb", x = 3, y = 3 }
+expect.values = { reference = "H1", footprint = "MountingHole:MountingHole_3.2mm_M3", geometry = "library" }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "add_mounting_hole"
+args = { board = "{work}/demo/demo.kicad_pcb", x = 10, y = 3, reference = "H1" }
+expect.error = "conflict"
+expect.error_reason = "reference_exists"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_mounting_hole"
+args = { board = "{work}/demo/demo.kicad_pcb", x = 10, y = 3, drill = 3.3, geometry = "library" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_mounting_hole"
+args = { board = "{work}/demo/demo.kicad_pcb", x = 10, y = 3, drill = 3.2, plated = true, pad_diameter = 4.2 }
+expect.values = { reference = "H2", footprint = "null", geometry = "generated", pad_diameter = 4.2, plated = true }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-PCB-020-demo"
+title = "Layer list and board info"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "get_layer_list"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved" }
+expect.values = { copper_layer_count = 2, "layers.0.name" = "F.Cu", "layers.0.id" = 0, "layers.0.copper" = true }
+
+[[scenario.step]]
+tool = "get_board_info"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved" }
+expect.values = { title = "demo", copper_layer_count = 2, footprint_count = 0, outline_shape = "missing", outline_bbox = "null", source = "saved_file" }
+
+[[scenario]]
+id = "SC-PCB-021-demo"
+title = "Add layer"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "In1.Cu", user_name = "PWR", type = "power" }
+expect.values = { copper_layer_count = 4, "added_layers.0.name" = "In1.Cu", "added_layers.0.user_name" = "PWR", "added_layers.0.type" = "power", "added_layers.1.name" = "In2.Cu" }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "add_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "MyLayer" }
+expect.error = "invalid_argument"
+expect.error_reason = "non_canonical_layer"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-024-demo"
+title = "Stackup read and write"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "get_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\(setup', replace = """(setup
+    (stackup
+      (layer "F.Cu" (type "copper") (thickness 0.035))
+      (layer "dielectric 1" (type "core") (thickness 1.51 locked) (material "FR4") (epsilon_r 4.5) (loss_tangent 0.02))
+      (layer "B.Cu" (type "copper") (thickness 0.035))
+      (copper_finish "None")
+      (dielectric_constraints no)
+    )""" }
+
+[[scenario.step]]
+tool = "get_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved" }
+expect.values = { copper_layer_count = 2, "layers.1.epsilon_r" = 4.5, "layers.1.thickness" = 1.51 }
+
+[[scenario.step]]
+tool = "set_stackup_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", index = 1, thickness = 1.4, epsilon_r = 4.2 }
+expect.values = { "layer.thickness" = 1.4, "layer.epsilon_r" = 4.2, "layer.thickness_locked" = true, general_thickness = 1.47 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "set_stackup_layer"
+args = { board = "{work}/demo/demo.kicad_pcb", index = 0, epsilon_r = 4.2 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-025-demo"
+title = "Origins"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_board_origin"
+args = { board = "{work}/demo/demo.kicad_pcb", x = 10, y = 20 }
+expect.sexpr = { "demo/demo.kicad_pcb" = { "setup/aux_axis_origin" = ["10", "20"] } }
+
+[[scenario.step]]
+tool = "get_board_origin"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "drill_origin.x" = 10, "drill_origin.y" = 20, "grid_origin.x" = 0, "grid_origin.y" = 0 }
+
+[[scenario]]
+id = "SC-PCB-026-demo"
+title = "Board text styles"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "FRONT", x = 10, y = 10, layer = "F.SilkS", size = 1.5, bold = true }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "add_board_text"
+args = { board = "{work}/demo/demo.kicad_pcb", text = "BACK", x = 10, y = 10, layer = "B.SilkS" }
+expect.values = { mirrored = true }
+
+[[scenario]]
+id = "SC-PCB-027-demo"
+title = "SVG import keeps holes"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "o.svg"
+write.text = '''
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">
+  <path fill-rule="evenodd" d="M0 0H10V10H0Z M3 3H7V7H3Z"/>
+</svg>
+'''
+
+[[scenario.step]]
+tool = "import_svg_logo"
+args = { board = "{work}/demo/demo.kicad_pcb", svg = "{work}/o.svg", width = 10, x = 5, y = 5 }
+expect.values = { polygon_count = 1, hole_count = 1 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-PCB-052"
+title = "Board picture"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_board_outline"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 50, height = 40 }
+
+[[scenario.step]]
+tool = "render_board"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 400, height = 300 }
+expect.values = { height = 300, format = "png" }
+
+# Footprints: R1, R2 and J1 come from the fixture.
+
+[[scenario]]
+id = "SC-PCB-028"
+title = "Place a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "place_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", reference = "R9", x = 130, y = 90, rotation = 30 }
+expect.values = { reference = "R9", x = 130, y = 90, rotation = 30, layer = "F.Cu", pad_count = 2 }
+
+[[scenario.step]]
+tool = "get_footprint_properties"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R9" }
+expect.values = { footprint = "okm_fixture:R_0805" }
+
+[[scenario]]
+id = "SC-PCB-029"
+title = "Place a footprint on the back"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "place_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", reference = "R9", x = 130, y = 90, layer = "B.Cu" }
+expect.values = { layer = "B.Cu" }
+
+[[scenario]]
+id = "SC-PCB-030"
+title = "Place errors"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "place_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", reference = "R1", x = 130, y = 90 }
+expect.error = "conflict"
+expect.error_reason = "reference_exists"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "place_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805_typo", reference = "R9", x = 130, y = 90 }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-032"
+title = "Move a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "move_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", x = 118.5, y = 99.25 }
+expect.values = { x = 118.5, y = 99.25 }
+
+[[scenario.step]]
+tool = "move_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", dx = 1, dy = -1 }
+expect.values = { x = 119.5, y = 98.25 }
+
+[[scenario.step]]
+tool = "move_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R99", x = 1, y = 1 }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-032-rotate"
+title = "Rotate a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "rotate_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "J1", rotation = 90 }
+expect.values = { rotation = 90 }
+
+[[scenario.step]]
+tool = "rotate_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "J1", rotation = 45 }
+expect.values = { rotation = 45 }
+
+[[scenario]]
+id = "SC-PCB-034"
+title = "Flip a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "flip_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", layer = "B.Cu" }
+expect.values = { layer = "B.Cu", changed = true }
+
+[[scenario.step]]
+tool = "flip_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", layer = "B.Cu" }
+expect.values = { already_on_layer = true, changed = false }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-033"
+title = "Place several footprints"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_footprint_placements"
+args = { board = "{work}/demo/demo.kicad_pcb", items = [{ reference = "R1", x = 121, y = 100, rotation = 0 }, { reference = "J1", x = 108, y = 101, rotation = 90 }] }
+expect.values = { count = 2 }
+
+[[scenario.step]]
+tool = "set_footprint_placements"
+args = { board = "{work}/demo/demo.kicad_pcb", items = [{ reference = "R1", x = 1, y = 1, rotation = 0 }, { reference = "R99", x = 1, y = 1, rotation = 0 }] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-035"
+title = "Delete a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "delete_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R2" }
+expect.present = ["deleted"]
+
+[[scenario.step]]
+tool = "find_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R2" }
+expect.values = { match_count = 0 }
+
+[[scenario]]
+id = "SC-PCB-036"
+title = "Edit a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "edit_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", value = "47k" }
+expect.values = { value = "47k" }
+
+[[scenario.step]]
+tool = "edit_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", new_reference = "R7" }
+expect.values = { reference = "R7" }
+
+[[scenario.step]]
+tool = "edit_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R7", new_reference = "J1" }
+expect.error = "conflict"
+expect.error_reason = "reference_exists"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-038"
+title = "Footprint attributes"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_footprint_attributes"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", mounting_type = "smd", exclude_from_pos_files = true, exclude_from_bom = true, board_only = false }
+expect.count = { items = 1 }
+
+[[scenario]]
+id = "SC-PCB-040"
+title = "Find footprints"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "find_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", match = "exact" }
+expect.values = { match_count = 1 }
+
+[[scenario.step]]
+tool = "find_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R", match = "contains" }
+expect.values = { match_count = 2 }
+
+[[scenario]]
+id = "SC-PCB-041"
+title = "Footprint queries"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "list_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { count = 3 }
+
+[[scenario.step]]
+tool = "list_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", layer = "F.Cu" }
+expect.values = { count = 3 }
+
+[[scenario.step]]
+tool = "get_footprint_geometry"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1" }
+expect.values = { count = 1 }
+
+[[scenario.step]]
+tool = "get_footprint_pads"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1" }
+expect.values = { pad_count = 2 }
+
+[[scenario.step]]
+tool = "get_footprint_pads"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "R2"] }
+expect.values = { pad_count = 4 }
+
+[[scenario.step]]
+tool = "get_pad"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", pad = "1" }
+expect.values = { same_number_count = 1 }
+
+[[scenario.step]]
+tool = "get_pad"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", pad = "9" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_net_pads"
+args = { board = "{work}/demo/demo.kicad_pcb", net = "VIN" }
+expect.present = ["pad_count"]
+
+[[scenario]]
+id = "SC-PCB-044"
+title = "Footprint arrays"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "place_footprint_array"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", pattern = "grid", x = 130, y = 80, columns = 3, rows = 2, column_spacing = 5, row_spacing = 4, reference_prefix = "R", reference_start = 10 }
+expect.values = { placed_count = 6 }
+
+[[scenario.step]]
+tool = "place_footprint_array"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", pattern = "circular", x = 160, y = 120, count = 4, radius = 10, reference_prefix = "R", reference_start = 20 }
+expect.values = { placed_count = 4 }
+
+[[scenario]]
+id = "SC-PCB-045"
+title = "Align footprints"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "align_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "R2"], axis = "y" }
+expect.values = { aligned_count = 2 }
+
+[[scenario.step]]
+tool = "align_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "R2"], axis = "y", value = 102 }
+expect.values = { aligned_count = 2 }
+
+[[scenario]]
+id = "SC-PCB-046"
+title = "Duplicate a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "duplicate_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", new_reference = "R5", x = 130, y = 100 }
+expect.count = { footprints = 1 }
+
+[[scenario.step]]
+tool = "duplicate_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R2", offset = { x = 5, y = 0 }, count = 2 }
+expect.count = { footprints = 2 }
+
+[[scenario]]
+id = "SC-PCB-039"
+title = "Group footprints"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "group_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "R2"], name = "PSU" }
+expect.present = ["group"]
+
+[[scenario.step]]
+tool = "group_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "R99"], name = "X" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-047"
+title = "Footprint texts"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_footprint_field_visibility"
+args = { board = "{work}/demo/demo.kicad_pcb", field = "Value", visible = false, references = ["R1"] }
+expect.values = { verified = true }
+
+[[scenario.step]]
+tool = "set_footprint_field_position"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "J1", field = "Reference", x = 105, y = 97, rotation = 90 }
+expect.values = { x = 105, y = 97, rotation = 90 }
+
+# Board setup, layers, drawings, groups, bulk edits, search and statistics, checked against KiCad's own output.
+
+[[scenario]]
+id = "SC-INV-PCB-001"
+title = "Read and write board setup"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "get_board_setup"
+args = { board = "{work}/demo/demo.kicad_pcb", sections = ["via_tenting"] }
+expect.values = { "sections.via_tenting.front" = true, "sections.via_tenting.back" = true }
+
+[[scenario.step]]
+tool = "set_board_setup"
+args = { board = "{work}/demo/demo.kicad_pcb", section = "title_block", values = { title = "Divider" } }
+expect.values = { "values.title" = "Divider", stored_in = "board_header" }
+
+[[scenario.step]]
+tool = "set_board_setup"
+args = { board = "{work}/demo/demo.kicad_pcb", section = "title_block", values = { colour = "red" } }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-005"
+title = "Plan a layer swap and a layer count"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "swap_board_layers"
+args = { board = "{work}/demo/demo.kicad_pcb", map = { "F.SilkS" = "B.SilkS" } }
+expect.values = { dry_run = true, changed = false, "plan.moves.*.footprint_items" = [3] }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_board_layers"
+args = { board = "{work}/demo/demo.kicad_pcb", copper_count = 3 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-014"
+title = "Dimensions, graphics and barcodes"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "add_board_dimension"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "aligned", start = { x = 100, y = 80 }, end = { x = 140, y = 80 } }
+expect.values = { measured_value = 40.0, display_text = "40", layer = "Dwgs.User" }
+
+[[scenario.step]]
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "circle", center = { x = 120, y = 110 }, radius = 2, layer = "F.SilkS" }
+expect.values = { kind = "circle", "geometry.radius" = 2.0 }
+
+[[scenario.step]]
+tool = "add_board_barcode"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "qr", text = "OKM", x = 100, y = 100 }
+expect.values = { kind = "qr", layer = "F.SilkS" }
+
+[[scenario]]
+id = "SC-INV-PCB-022"
+title = "Find and hit test"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "search_board"
+args = { board = "{work}/demo/demo.kicad_pcb", query = '^R\d+$', regex = true, in = ["references"] }
+expect.values = { total = 2, "matches.0.reference" = "R1", "matches.1.reference" = "R2" }
+
+[[scenario.step]]
+tool = "search_board"
+args = { board = "{work}/demo/demo.kicad_pcb", query = "R1", at = { x = 0, y = 0 } }
+expect.error = "invalid_argument"
+expect.error_reason = "query_or_at"
+
+[[scenario]]
+id = "SC-INV-PCB-023"
+title = "Statistics from the board file"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "get_board_statistics"
+args = { board = "{work}/demo/demo.kicad_pcb", engine = "okm" }
+expect.values = { engine = "okm", "footprints.total" = 3, "pads.total" = 7, "board.area" = 330.0, min_drill = 1.0 }
+
+[[scenario]]
+id = "SC-INV-PCB-024"
+title = "Global deletions and bulk edits plan first"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "delete_board_items"
+args = { board = "{work}/demo/demo.kicad_pcb", kinds = ["tracks"], nets = ["/VIN"] }
+expect.values = { dry_run = true, "plan.counts.tracks" = 1 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_board_items"
+args = { board = "{work}/demo/demo.kicad_pcb", kinds = ["tracks"], dry_run = false }
+expect.error = "invalid_argument"
+expect.error_reason = "plan_revision_required"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "batch_edit_board_items"
+args = { board = "{work}/demo/demo.kicad_pcb", filter = { nets = ["/OUT"] }, set = { width = 0.4 } }
+expect.values = { dry_run = true, "plan.changed_count" = 3 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-027"
+title = "Groups"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "edit_board_group"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "create", name = "DIV", members = ["R1", "R2"] }
+expect.values = { "group.name" = "DIV", "group.member_count" = 2 }
+
+[[scenario.step]]
+tool = "edit_board_group"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "create", name = "X", members = ["R1"] }
+expect.error = "conflict"
+expect.error_reason = "already_grouped"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-029"
+title = "Pad shape, padstack and thermal"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "edit_placed_pad"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "J1", pad = "1", padstack = { mode = "front_inner_back", layers = { "F.Cu" = { shape = "rect", size = { x = 1.7, y = 1.7 } }, inner = { shape = "circle", size = { x = 1.2, y = 1.2 } } } }, zone_connection = "thermal", thermal = { gap = 0.3, spoke_width = 0.4 } }
+expect.values = { "pad.padstack_mode" = "front_inner_back", "pad.zone_connection" = "thermal", "pad.thermal.gap" = 0.3 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "edit_placed_pad"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "J1", pad = "1", swap_net_with = "2" }
+expect.error = "plan_blocked"
+expect.error_reason = "routed_pad_net_change"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-031"
+title = "Post-machining of a pad"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "edit_placed_pad"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "J1", pad = "1", post_machining = { front = { mode = "counterbore", diameter = 2.0, depth = 0.5 } } }
+expect.values = { "pad.post_machining.front.depth" = 0.5 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-PCB-037"
+title = "Replace footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/okm_fixture.pretty/R_0805.kicad_mod", find = '\(at -1 0\)', replace = '(at -1.4 0)' }
+
+[[scenario.step]]
+tool = "replace_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", footprint = "okm_fixture:R_0805" }
+expect.error = "plan_blocked"
+expect.error_reason = "routed_pad_moved"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "replace_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", footprint = "R_0805", dry_run = true }
+expect.values = { "routed_pad_issues.0.pad" = "1", "routed_pad_issues.0.code" = "routed_pad_moved" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "replace_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", footprint = "okm_fixture:R_0805", value = "47k", allow_routed_pad_changes = true }
+expect.values = { footprint = "okm_fixture:R_0805", uuid_changed = false, "pad_map.0.status" = "kept" }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-PCB-051"
+title = "Update footprints from library"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/okm_fixture.pretty/R_0805.kicad_mod", find = '\(width 0\.05\)', replace = '(width 0.1)' }
+
+[[scenario.step]]
+tool = "update_footprints_from_library"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "R2"] }
+expect.values = { status = "ready", "changes.0.changed_domains" = ["graphics"], "coverage.changed.planned" = 2 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "update_footprints_from_library"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1"], dry_run = false, expected_plan_revision = "p1:stale" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario.step]]
+edit = { file = "demo/okm_fixture.pretty/R_0805.kicad_mod", find = '\(pad "2"', replace = '(pad "7"' }
+
+[[scenario.step]]
+tool = "update_footprints_from_library"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1"] }
+expect.values = { status = "conflict", "diagnostics.0.code" = "routed_pad_removed" }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-049"
+title = "Footprint graphics"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\(property "Reference" "R1"', replace = '(fp_poly (pts (xy -1 -1) (xy 1 -1) (xy 1 1) (xy -1 1)) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd") (uuid "aaaaaaaa-0000-4000-8000-000000000001")) (property "Reference" "R1"' }
+
+[[scenario.step]]
+tool = "list_placed_footprint_graphics"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", layer = "F.CrtYd" }
+expect.values = { count = 2, "graphics.0.uuid" = "aaaaaaaa-0000-4000-8000-000000000001", "graphics.0.editable" = true, "graphics.1.editable" = false }
+
+[[scenario.step]]
+tool = "edit_placed_footprint_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", graphic_uuid = "aaaaaaaa-0000-4000-8000-000000000001", points = [{ x = -2, y = -1 }, { x = 2, y = -1 }, { x = 2, y = 1 }, { x = -2, y = 1 }] }
+expect.values = { kind = "poly", "points.1.x" = 2 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "edit_placed_footprint_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", graphic_uuid = "aaaaaaaa-0000-4000-8000-000000000001", points = [{ x = 0, y = 0 }, { x = 1, y = 0 }] }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-050"
+title = "3D models of placed footprints"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_placed_footprint_models"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", mode = "inspect" }
+expect.values = { "items.0.model_count" = 0 }
+
+[[scenario.step]]
+tool = "set_placed_footprint_models"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", mode = "append", model = { path = "r.step" }, expected_models_revision = "m1:stale" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_placed_footprint_models"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["*"], mode = "upsert", model = { path = "r.step", offset = { x = 0, y = 0, z = 0.1 } } }
+expect.values = { "items.0.result" = "added", "items.2.model_count" = 1 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "set_placed_footprint_models"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["*"], mode = "upsert", model = { path = "r.step", offset = { x = 0, y = 0, z = 0.1 } } }
+expect.values = { "items.1.result" = "unchanged", changed = false }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-053"
+title = "First sync of a missing part"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "delete_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R2" }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "update_pcb_from_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", board = "{work}/demo/demo.kicad_pcb", dry_run = true }
+expect.values = { status = "ready", "coverage.footprints_added.planned" = 1, "coverage.conflicts.planned" = 0 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-055"
+title = "Sync plan and stale apply"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(property "Value" "10k"', replace = '(property "Value" "22k"' }
+
+[[scenario.step]]
+tool = "update_pcb_from_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", board = "{work}/demo/demo.kicad_pcb", dry_run = true }
+expect.values = { status = "ready", "coverage.footprints_updated.planned" = 1 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "update_pcb_from_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", board = "{work}/demo/demo.kicad_pcb", dry_run = false, expected_plan_revision = "p1:stale" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-060"
+title = "Sync into a new board"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "update_pcb_from_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", board = "{work}/demo/fresh.kicad_pcb", dry_run = true }
+expect.error = "not_found"
+
+[[scenario.step]]
+tool = "update_pcb_from_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", board = "{work}/demo/fresh.kicad_pcb", create_board = true, dry_run = true }
+expect.values = { status = "ready", board_created = false, "coverage.footprints_added.planned" = 3 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-062"
+title = "Back-annotate a footprint"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(property "Value" "10k"\n((?:.*\n){7})\t\t\(property "Footprint" "okm_fixture:R_0805"', replace = '(property "Value" "10k"\n\1\t\t(property "Footprint" "okm_fixture:Conn_01x03"' }
+
+[[scenario.step]]
+tool = "backannotate_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", dry_run = true }
+expect.values = { status = "ready", "changes.0.reference" = "R1", "changes.0.from" = "okm_fixture:Conn_01x03", "changes.0.to" = "okm_fixture:R_0805" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "backannotate_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", dry_run = false, expected_plan_revision = "p1:stale" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-PCB-064"
+title = "Back-annotation of a board-only part"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "place_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", reference = "X7", x = 150, y = 150 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "backannotate_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", dry_run = true }
+expect.values = { status = "noop", not_in_schematic = ["X7"] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-020"
+title = "Text size without a running KiCad"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "measure_text"
+args = { text = "AB", size = 1, board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { source = "approximate", approximate = true, width = 2.107143, height = 1.6965, "bbox.x" = -1.053571 }
+expect.contains = { "warnings.*.code" = ["approximate"] }
+
+[[scenario.step]]
+tool = "measure_text"
+args = { text = "AB", include_shapes = true }
+expect.error = "kicad_unavailable"
+
+[[scenario]]
+id = "SC-INV-PCB-019"
+title = "Reference image placed, scaled and deleted"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "render_board"
+args = { board = "{work}/demo/demo.kicad_pcb", width = 200, height = 100, output = "{work}/ref.png" }
+expect.files = ["ref.png"]
+
+[[scenario.step]]
+tool = "set_board_reference_image"
+args = { board = "{work}/demo/demo.kicad_pcb", image = "{work}/ref.png", x = 100, y = 80, opacity = 0.5 }
+expect.values = { layer = "Dwgs.User", "position.x" = 100, "position.y" = 80, scale = 1, opacity = 0.5, deleted = false }
+
+[[scenario.step]]
+tool = "set_board_reference_image"
+args = { board = "{work}/demo/demo.kicad_pcb", uuid = "00000000-0000-0000-0000-000000000001", scale = 2 }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_board_reference_image"
+args = { board = "{work}/demo/demo.kicad_pcb", image = "{work}/missing.png", x = 0, y = 0 }
+expect.error = "not_found"
+
+# The spec's DXF needs a generator; the harness imports an SVG that KiCad itself plotted.
+[[scenario]]
+id = "SC-INV-PCB-012"
+title = "Graphics import from a plotted SVG"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "export_pcb_svg"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/edge.svg", "layers" = ["Edge.Cuts"] }
+expect.files = ["edge.svg"]
+
+[[scenario.step]]
+tool = "import_graphics"
+args = { target = "{work}/demo/demo.kicad_pcb", source = "{work}/edge.svg", layer = "Cmts.User", group = false }
+expect.present = ["counts.lines", "bbox.width", "uuids"]
+
+[[scenario.step]]
+tool = "import_graphics"
+args = { target = "{work}/demo/demo.kicad_pcb", source = "{work}/edge.svg" }
+expect.error = "invalid_argument"
+expect.error_reason = "missing_layer"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-021"
+title = "View state needs the editor"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_board_view"
+args = { board = "{work}/demo/demo.kicad_pcb", active_layer = "B.Cu" }
+expect.error = "kicad_unavailable"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_board_view"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.error = "invalid_argument"
+expect.error_reason = "empty_request"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_board_view"
+args = { board = "{work}/demo/demo.kicad_pcb", layer_presets = [{ name = "top", layers = ["F.Cu"] }], viewports = [{ name = "corner", x = 0, y = 0, width = 10, height = 5 }] }
+expect.values = { source = "file", "stored.0" = "layer_presets", "stored.1" = "viewports" }
+
+[[scenario]]
+id = "SC-INV-PCB-032"
+title = "Geographical reannotation plans the board and the schematic"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "reannotate_board"
+args = { board = "{work}/demo/demo.kicad_pcb", direction = "bottom_to_top_left_to_right" }
+expect.values = { dry_run = true, changed = false }
+expect.count = { "plan.renames" = 2, "plan.schematic_changes" = 2 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "reannotate_board"
+args = { board = "{work}/demo/demo.kicad_pcb", direction = "bottom_to_top_left_to_right", dry_run = false }
+expect.error = "invalid_argument"
+expect.error_reason = "plan_revision_required"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-025"
+title = "Copy footprints and tracks with a net map"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "copy_board_items"
+args = { board = "{work}/demo/demo.kicad_pcb", selection = { references = ["R1", "R2"] }, offset = { x = 0, y = 20 }, net_map = { "/OUT" = "/OUT2" } }
+expect.values = { dry_run = true, "plan.counts.footprint" = 2, "plan.nets_created" = ["/OUT2"] }
+expect.count = { "plan.reference_renames" = 2 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "copy_board_items"
+args = { board = "{work}/demo/demo.kicad_pcb", selection = { references = ["R1"] }, references = "keep" }
+expect.error = "plan_blocked"
+expect.error_reason = "duplicate_reference"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-017"
+title = "Generated stackup and drill tables"
+fixture = "F-4L"
+
+[[scenario.step]]
+tool = "set_board_table"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "create", content = "stackup", origin = { x = 60, y = 0 } }
+expect.values = { content = "stackup", "cells.0.0" = "Layer", cols = 7 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+name = "drills"
+tool = "set_board_table"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "create", content = "drill_table", origin = { x = 60, y = 40 } }
+expect.values = { content = "drill_table", cols = 5 }
+
+[[scenario.step]]
+tool = "set_board_table"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "export_csv", uuid = "{steps.drills.uuid}", output = "{work}/out/drills.csv" }
+expect.values = { changed = false, output = "{work}/out/drills.csv" }
+
+[[scenario]]
+id = "SC-INV-PCB-018"
+title = "Custom table edit and merge"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+name = "made"
+tool = "set_board_table"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "create", cells = [["A", "B", "C"], ["1", "2", "3"], ["x", "y", "z"]], origin = { x = 10, y = 50 } }
+expect.values = { rows = 3, cols = 3 }
+
+[[scenario.step]]
+tool = "set_board_table"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "edit", uuid = "{steps.made.uuid}", merge = [{ row = 0, col = 0, cols = 3 }] }
+expect.count = { merged = 1 }
+
+[[scenario.step]]
+tool = "set_board_table"
+args = { board = "{work}/demo/demo.kicad_pcb", action = "edit", uuid = "{steps.made.uuid}", cells = [["a", "b"], ["c"]] }
+expect.error = "invalid_argument"
+expect.error_reason = "ragged_cells"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-PCB-009"
+title = "Fillet the corners of a closed chain of lines"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+name = "l0"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 200, y = 0 }, end = { x = 220, y = 0 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+name = "l1"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 220, y = 0 }, end = { x = 220, y = 20 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+name = "l2"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 220, y = 20 }, end = { x = 200, y = 20 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+name = "l3"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 200, y = 20 }, end = { x = 200, y = 0 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+name = "dry"
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.l0.uuid}", "{steps.l1.uuid}", "{steps.l2.uuid}", "{steps.l3.uuid}"], operation = "fillet", radius = 3 }
+expect.values = { dry_run = true }
+expect.count = { "plan.created" = 4, "plan.modified" = 4 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.l0.uuid}", "{steps.l1.uuid}", "{steps.l2.uuid}", "{steps.l3.uuid}"], operation = "fillet", radius = 3, dry_run = false, expected_plan_revision = "{steps.dry.plan_revision}" }
+expect.count = { created = 4 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario]]
+id = "SC-INV-PCB-010"
+title = "Booleans and convert to zone"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+name = "a"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "polygon", points = [{ x = 200, y = 0 }, { x = 210, y = 0 }, { x = 210, y = 10 }, { x = 200, y = 10 }], layer = "F.SilkS", width = 0.1 }
+
+[[scenario.step]]
+name = "b"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "polygon", points = [{ x = 205, y = 5 }, { x = 215, y = 5 }, { x = 215, y = 15 }, { x = 205, y = 15 }], layer = "F.SilkS", width = 0.1 }
+
+[[scenario.step]]
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.a.uuid}", "{steps.b.uuid}"], operation = "merge" }
+expect.values = { "plan.created.0.area" = 175.0 }
+expect.count = { "plan.deleted" = 2 }
+
+[[scenario.step]]
+name = "c"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "polygon", points = [{ x = 230, y = 0 }, { x = 240, y = 0 }, { x = 240, y = 10 }, { x = 230, y = 10 }], layer = "Dwgs.User", width = 0.1 }
+
+[[scenario.step]]
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.c.uuid}"], operation = "convert", convert_to = "zone", net = "GND", layer = "F.Cu" }
+expect.values = { "plan.created.0.kind" = "zone", "plan.created.0.layer" = "F.Cu" }
+
+[[scenario]]
+id = "SC-INV-PCB-011"
+title = "Heal a gap; cut a hole in a zone"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+name = "h0"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 200, y = 0 }, end = { x = 220, y = 0 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+name = "h1"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 220, y = 0.05 }, end = { x = 220, y = 20 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+name = "h2"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 220, y = 20 }, end = { x = 200, y = 20 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+name = "h3"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "line", start = { x = 200, y = 20 }, end = { x = 200, y = 0 }, layer = "Cmts.User", width = 0.1 }
+
+[[scenario.step]]
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.h0.uuid}", "{steps.h1.uuid}", "{steps.h2.uuid}", "{steps.h3.uuid}"], operation = "heal", distance = 0.1 }
+expect.count = { "plan.gaps_closed" = 1, "plan.open_ends" = 0 }
+
+[[scenario.step]]
+name = "p"
+tool = "add_board_graphic"
+args = { board = "{work}/demo/demo.kicad_pcb", kind = "polygon", points = [{ x = 200, y = 30 }, { x = 220, y = 30 }, { x = 220, y = 50 }, { x = 200, y = 50 }], layer = "Dwgs.User", width = 0.1 }
+
+[[scenario.step]]
+name = "dry"
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.p.uuid}"], operation = "convert", convert_to = "zone", net = "GND", layer = "B.Cu" }
+
+[[scenario.step]]
+name = "made"
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.p.uuid}"], operation = "convert", convert_to = "zone", net = "GND", layer = "B.Cu", dry_run = false, expected_plan_revision = "{steps.dry.plan_revision}" }
+expect.count = { created = 1 }
+
+[[scenario.step]]
+tool = "transform_board_shapes"
+args = { board = "{work}/demo/demo.kicad_pcb", items = ["{steps.made.created.0}"], operation = "add_cutout", outline = [{ x = 205, y = 35 }, { x = 210, y = 35 }, { x = 210, y = 40 }, { x = 205, y = 40 }] }
+expect.values = { "plan.modified.0.area" = 375.0 }
+
+# Not from the spec: footprint tools on a live board.
+[[scenario]]
+id = "HX-PCB-003"
+title = "Footprint edits on a live board"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "list_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { count = 3 }
+
+[[scenario.step]]
+tool = "find_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", match = "exact" }
+expect.values = { match_count = 1 }
+
+[[scenario.step]]
+tool = "edit_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", value = "47k" }
+expect.values = { value = "47k" }
+
+[[scenario.step]]
+tool = "align_footprints"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "R2"], axis = "y", value = 102 }
+expect.values = { aligned_count = 2 }
+
+[[scenario.step]]
+tool = "duplicate_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R1", new_reference = "R5", x = 130, y = 100 }
+expect.count = { footprints = 1 }
+
+[[scenario.step]]
+tool = "place_footprint_array"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", pattern = "grid", x = 130, y = 80, columns = 3, rows = 2, column_spacing = 5, row_spacing = 4, reference_prefix = "R", reference_start = 10 }
+expect.values = { placed_count = 6 }
+
+[[scenario.step]]
+tool = "delete_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R2" }
+expect.present = ["deleted"]
+
+# Not from the spec: what KiCad's own flip gives for a back-side placement.
+[[scenario]]
+id = "HX-PCB-004"
+title = "Place on the back of a live board"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "place_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", footprint = "okm_fixture:R_0805", reference = "R9", x = 130, y = 90, layer = "B.Cu" }
+expect.values = { layer = "B.Cu", rotation = 0 }

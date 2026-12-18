@@ -1,0 +1,1957 @@
+# SPDX-License-Identifier: Apache-2.0
+# The files are written by the steps themselves, because they are only a few lines long.
+
+[[scenario]]
+# The spec nests through the global table. A project table gives the same result without one.
+id = "SC-LIB-003"
+title = "Nested table rows and cycles"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/inner-table"
+write.text = '''
+(fp_lib_table (version 7)
+  (lib (name "In1")(type "KiCad")(uri "${KIPRJMOD}/In1.pretty")(options "")(descr ""))
+  (lib (name "Loop")(type "Table")(uri "${KIPRJMOD}/fp-lib-table")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/fp-lib-table"
+write.text = '''
+(fp_lib_table (version 7)
+  (lib (name "Nest")(type "Table")(uri "${KIPRJMOD}/inner-table")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "list_footprint_libraries"
+args = { "scope" = "project", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "count" = 1, "libraries.0.nickname" = "In1", "libraries.0.via_table" = ["Nest"], "libraries.0.uri" = "${KIPRJMOD}/In1.pretty", "warnings.0.code" = "table_cycle" }
+
+[[scenario]]
+id = "SC-LIB-005"
+title = "Symbol library scope filtering"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "A"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "A" (at 0 0 0))
+    (symbol "A_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "P")(type "KiCad")(uri "${KIPRJMOD}/P.kicad_sym")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "list_symbol_libraries"
+args = { "scope" = "project" }
+expect.values = { "count" = 0 }
+
+[[scenario.step]]
+tool = "list_symbol_libraries"
+args = { "scope" = "project", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "count" = 1, "libraries.0.nickname" = "P", "libraries.0.scope" = "project", "libraries.0.exists" = true }
+
+[[scenario]]
+id = "SC-LIB-006"
+title = "Footprint wildcard and literal matching"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/F.pretty/R_0603_1608Metric.kicad_mod"
+write.text = '''
+(footprint "R_0603_1608Metric" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "Chip") (tags "chip") (attr smd)
+  (fp_line (start -1 -0.7) (end 1 -0.7) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/F.pretty/R_0805_2012Metric.kicad_mod"
+write.text = '''
+(footprint "R_0805_2012Metric" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "Chip") (tags "chip") (attr smd)
+  (fp_line (start -1 -0.7) (end 1 -0.7) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/F.pretty/C_0603.kicad_mod"
+write.text = '''
+(footprint "C_0603" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "Chip") (tags "chip") (attr smd)
+  (fp_line (start -1 -0.7) (end 1 -0.7) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+write.file = "{config}/fp-lib-table"
+write.text = '''
+(fp_lib_table (version 7)
+  (lib (name "F")(type "KiCad")(uri "{work}/demo/F.pretty")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "search_footprints"
+args = { "query" = "r_*metric", "library" = "F" }
+expect.values = { "total_matches" = 2 }
+
+[[scenario.step]]
+tool = "search_footprints"
+args = { "query" = "0.5", "library" = "F" }
+expect.values = { "total_matches" = 0 }
+
+[[scenario.step]]
+tool = "search_footprints"
+args = { "query" = "(", "library" = "F" }
+expect.values = { "total_matches" = 0 }
+
+[[scenario.step]]
+tool = "search_footprints"
+args = { "query" = "R_0603_1608Metric", "library" = "F" }
+expect.values = { "results.0.name" = "R_0603_1608Metric", "results.0.match" = "exact" }
+
+[[scenario]]
+id = "SC-LIB-008"
+title = "List one footprint library"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.pretty/b.kicad_mod"
+write.text = '''
+(footprint "b" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "Chip") (tags "chip") (attr smd)
+  (fp_line (start -1 -0.7) (end 1 -0.7) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/L.pretty/a.kicad_mod"
+write.text = '''
+(footprint "a" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "Chip") (tags "chip") (attr smd)
+  (fp_line (start -1 -0.7) (end 1 -0.7) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/L.pretty/B2.kicad_mod"
+write.text = '''
+(footprint "B2" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "Chip") (tags "chip") (attr smd)
+  (fp_line (start -1 -0.7) (end 1 -0.7) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/L.pretty/readme.txt"
+write.text = '''
+not a footprint
+'''
+
+[[scenario.step]]
+write.file = "{config}/fp-lib-table"
+write.text = '''
+(fp_lib_table (version 7)
+  (lib (name "L")(type "KiCad")(uri "{work}/demo/L.pretty")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "list_library_footprints"
+args = { "library" = "{work}/demo/L.pretty" }
+expect.values = { "footprints" = ["a", "b", "B2"], "total" = 3, "truncated" = false }
+
+[[scenario.step]]
+tool = "list_library_footprints"
+args = { "library" = "L" }
+expect.values = { "footprints" = ["a", "b", "B2"], "total" = 3, "truncated" = false }
+
+[[scenario.step]]
+tool = "list_library_footprints"
+args = { "library" = "L", "filter" = "b" }
+expect.values = { "footprints" = ["b", "B2"], "total" = 2 }
+
+[[scenario.step]]
+tool = "list_library_footprints"
+args = { "library" = "{work}/demo/L.pretty", "limit" = 0 }
+expect.error = "invalid_argument"
+expect.error_field = "limit"
+
+[[scenario.step]]
+tool = "list_library_footprints"
+args = { "library" = "{work}/demo/L.pretty/a.kicad_mod" }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "list_library_footprints"
+args = { "library" = "okm_no_such_library" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-LIB-009"
+title = "Describe a footprint"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.pretty/FP.kicad_mod"
+write.text = '''
+(footprint "FP" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "Chip") (tags "chip") (attr smd)
+  (fp_line (start -1 -0.7) (end 1 -0.7) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))
+  (fp_rect (start -1.5 -0.8) (end 1.5 0.8) (stroke (width 0.05) (type solid)) (fill no) (layer "F.CrtYd"))
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+  (pad "2" smd rect (at 0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+tool = "get_footprint_info"
+args = { "footprint" = "{work}/demo/L.pretty/FP.kicad_mod", "include_pads" = true, "graphics_layer" = "F.SilkS" }
+expect.values = { "pad_numbers" = ["1", "2"], "courtyard.front.width" = 3.0, "courtyard.front.height" = 1.6, "attributes.type" = "smd", "graphic_count" = 1, "coordinate_space" = "footprint_local" }
+expect.count = { "pads" = 2 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-010"
+title = "Resolve a library table"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/a.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "A"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "A" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "a")(type "KiCad")(uri "${KIPRJMOD}/a.kicad_sym")(options "")(descr "Caps (X7R) 50V"))
+  (lib (name "b")(type "KiCad")(uri "/nope/b.kicad_sym")(options "")(descr ""))
+  (lib (name "c")(type "KiCad")(uri "${UNDEFINED}/c.kicad_sym")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "list_library_table"
+args = { "table_type" = "symbol", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "entry_count" = 3, "missing_count" = 2, "entries.2.unresolved_variables" = ["UNDEFINED"], "entries.0.description" = "Caps (X7R) 50V" }
+expect.present = ["revision"]
+
+[[scenario]]
+id = "SC-LIB-016"
+title = "Table addressing guards"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "list_library_table"
+args = { "table_type" = "symbol", "table_path" = "{work}/demo/demo.kicad_pcb" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "list_library_table"
+args = { "table_type" = "symbol" }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-LIB-024"
+title = "Project symbols and directory libraries"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+# An empty global table, so the step does not depend on KiCad's own libraries.
+write.file = "{config}/sym-lib-table"
+write.text = "(sym_lib_table (version 7))"
+
+[[scenario.step]]
+write.file = "demo/lib.kicad_symdir/MYSYM.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "MYSYM"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "MYSYM" (at 0 0 0))
+    (symbol "MYSYM_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "lib")(type "KiCad")(uri "${KIPRJMOD}/lib.kicad_symdir")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "search_symbols"
+args = { "query" = "MYSYM", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "results.0.lib_id" = "lib:MYSYM" }
+
+[[scenario.step]]
+tool = "search_symbols"
+args = { "query" = "MYSYM" }
+expect.values = { "total_matches" = 0 }
+
+[[scenario]]
+id = "SC-LIB-025"
+title = "List one symbol library"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/S.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "C"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "C" (at 0 0 0))
+    (symbol "C_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+  (symbol "A"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "A" (at 0 0 0))
+    (symbol "A_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1"))
+      (pin passive line (at 0 2.54 0) (length 2.54) (name "P2") (number "2")))
+  )
+  (symbol "B"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "B" (at 0 0 0))
+  )
+  (symbol "_HIDDEN"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "_HIDDEN" (at 0 0 0))
+  )
+  (symbol "D"
+    (extends "A")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "D" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/broken.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (symbol 
+'''
+
+[[scenario.step]]
+tool = "list_library_symbols"
+args = { "library" = "{work}/demo/S.kicad_sym" }
+expect.values = { "total" = 5, "symbols" = ["_HIDDEN", "A", "B", "C", "D"] }
+
+[[scenario.step]]
+tool = "list_library_symbols"
+args = { "library" = "{work}/demo/broken.kicad_sym" }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-LIB-026"
+title = "Derived symbols"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1"))
+      (pin passive line (at 0 2.54 0) (length 2.54) (name "P2") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "10k" (at 0 0 0))
+  )
+  (symbol "Orphan"
+    (extends "Gone")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Orphan" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "Parts")(type "KiCad")(uri "${KIPRJMOD}/Parts.kicad_sym")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "get_symbol_info"
+args = { "symbol" = "Parts:Child", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "pin_count" = 2, "value" = "10k", "extends_chain" = ["Base"] }
+
+[[scenario.step]]
+tool = "get_symbol_info"
+args = { "symbol" = "Parts:Orphan", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "warnings.0.code" = "extends_unresolved" }
+
+[[scenario]]
+id = "SC-LIB-028"
+title = "Pin ordering"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Bga"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Bga" (at 0 0 0))
+    (symbol "Bga_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "PA10") (number "A10"))
+      (pin passive line (at 0 2.54 0) (length 2.54) (name "PB1") (number "B1"))
+      (pin passive line (at 0 5.08 0) (length 2.54) (name "PA2") (number "A2"))
+      (pin passive line (at 0 7.62 0) (length 2.54) (name "PA1") (number "A1")))
+  )
+  (symbol "Kid"
+    (extends "Bga")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Kid" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+write.file = "demo/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "Parts")(type "KiCad")(uri "${KIPRJMOD}/Parts.kicad_sym")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "list_symbol_pins"
+args = { "symbol" = "Parts:Kid", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "pin_count" = 4, "pins.0.number" = "A1", "pins.1.number" = "A2", "pins.2.number" = "A10", "pins.3.number" = "B1" }
+
+[[scenario.step]]
+tool = "list_symbol_pins"
+args = { "symbol" = "R" }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "list_symbol_pins"
+args = { "symbol" = "Parts:Bgaa", "project" = "{work}/demo/demo.kicad_pro" }
+expect.error = "not_found"
+expect.values = { "error.suggestions" = ["Bga"] }
+
+[[scenario]]
+id = "SC-LIB-036"
+title = "Duplicates by part number"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Dup.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "P1"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "P1" (at 0 0 0))
+    (property "MPN" "ABC123" (at 0 0 0))
+    (symbol "P1_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+  (symbol "P2"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "P2" (at 0 0 0))
+    (property "Manufacturer Part Number" "abc123" (at 0 0 0))
+    (symbol "P2_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+  (symbol "N1"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "N1" (at 0 0 0))
+    (property "MPN" "N/A" (at 0 0 0))
+    (symbol "N1_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+  (symbol "N2"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "N2" (at 0 0 0))
+    (property "MPN" "N/A" (at 0 0 0))
+    (symbol "N2_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "find_duplicate_symbols"
+args = { "library" = "{work}/demo/Dup.kicad_sym" }
+expect.values = { "group_count" = 1, "groups.0.matched_by" = ["mpn"], "groups.0.evidence.0.members" = ["P1", "P2"] }
+
+# Not from the spec: the searches through the global library tables.
+[[scenario]]
+id = "HX-LIB-001"
+title = "Global tables"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "libs/S.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "MYSYM"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "MYSYM-V" (at 0 0 0))
+    (property "Description" "Widget" (at 0 0 0))
+    (symbol "MYSYM_1_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "P1") (number "1")))
+  )
+)
+'''
+
+[[scenario.step]]
+write.file = "libs/F.pretty/WIDGET_1.kicad_mod"
+write.text = '''
+(footprint "WIDGET_1" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (attr smd)
+  (pad "1" smd rect (at -0.5 0) (size 0.5 0.6) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+write.file = "{config}/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "Syms")(type "KiCad")(uri "{work}/libs/S.kicad_sym")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+write.file = "{config}/fp-lib-table"
+write.text = '''
+(fp_lib_table (version 7)
+  (lib (name "Fps")(type "KiCad")(uri "{work}/libs/F.pretty")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "list_symbol_libraries"
+expect.values = { "libraries.*.nickname" = ["Syms"], "libraries.0.scope" = "global" }
+
+[[scenario.step]]
+tool = "list_footprint_libraries"
+expect.values = { "libraries.*.nickname" = ["Fps"], "libraries.0.scope" = "global" }
+
+[[scenario.step]]
+tool = "list_footprint_libraries"
+args = { "scope" = "project", "scan_dirs" = ["{work}/libs"] }
+expect.values = { "libraries.*.nickname" = ["F"], "libraries.0.scope" = "scanned" }
+
+[[scenario.step]]
+tool = "search_footprints"
+args = { "query" = "widget" }
+expect.values = { "results.*.lib_id" = ["Fps:WIDGET_1"] }
+
+[[scenario.step]]
+tool = "get_footprint_info"
+args = { "footprint" = "WIDGET_1", "library" = "Fps" }
+expect.values = { "pad_numbers" = ["1"] }
+
+[[scenario.step]]
+tool = "search_symbols"
+args = { "query" = "MYSYM" }
+expect.values = { "results.*.lib_id" = ["Syms:MYSYM"] }
+
+[[scenario.step]]
+tool = "search_symbols"
+args = { "query" = "MYSYM", "library" = "Syms" }
+expect.values = { "results.*.lib_id" = ["Syms:MYSYM"] }
+
+[[scenario.step]]
+tool = "get_symbol_info"
+args = { "symbol" = "Syms:MYSYM" }
+expect.values = { "value" = "MYSYM-V", "description" = "Widget", "pin_count" = 1 }
+
+[[scenario]]
+id = "SC-LIB-017"
+title = "Project footprint registration"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "register_footprint_library"
+args = { "library_path" = "{work}/demo/lib/My.pretty", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "nickname" = "My", "uri" = "${KIPRJMOD}/lib/My.pretty", "state" = "inserted", "created_table" = true }
+expect.contains = { "warnings.*.code" = ["library_missing"] }
+expect.files = ["demo/fp-lib-table"]
+
+[[scenario.step]]
+tool = "register_footprint_library"
+args = { "library_path" = "{work}/demo/lib/My.pretty", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "state" = "unchanged", "changed" = false }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-011"
+title = "Row removal with parentheses in a description"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/sym-lib-table"
+write.text = '''
+(sym_lib_table (version 7)
+  (lib (name "X")(type "KiCad")(uri "/a")(options "")(descr "Caps (X7R) 50V"))
+  (lib (name "Y")(type "KiCad")(uri "/b")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "remove_library_table_entry"
+args = { "table_type" = "symbol", "project" = "{work}/demo/demo.kicad_pro", "nicknames" = ["Q"] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "remove_library_table_entry"
+args = { "table_type" = "symbol", "project" = "{work}/demo/demo.kicad_pro", "nicknames" = ["Y"] }
+expect.values = { "remaining_count" = 1, "changed" = true }
+
+[[scenario.step]]
+tool = "list_library_table"
+args = { "table_type" = "symbol", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "entry_count" = 1, "entries.0.description" = "Caps (X7R) 50V" }
+
+[[scenario]]
+id = "SC-LIB-015"
+title = "URI change with Windows separators"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/fp-lib-table"
+write.text = '''
+(fp_lib_table (version 7)
+  (lib (name "X")(type "KiCad")(uri "/a")(options "")(descr "Caps (X7R) 50V"))
+  (lib (name "Y")(type "KiCad")(uri "/b")(options "")(descr ""))
+)
+'''
+
+[[scenario.step]]
+tool = "set_library_table_uri"
+args = { "table_type" = "footprint", "project" = "{work}/demo/demo.kicad_pro", "nickname" = "X", "uri" = "C:\\Libs\\New", "dry_run" = true }
+expect.values = { "changed" = false, "previous_uri" = "/a" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_library_table_uri"
+args = { "table_type" = "footprint", "project" = "{work}/demo/demo.kicad_pro", "nickname" = "X", "uri" = "C:\\Libs\\New" }
+expect.values = { "changed" = true, "uri" = "C:\\Libs\\New" }
+
+[[scenario]]
+id = "SC-LIB-027"
+title = "A created symbol is visible at once"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin unspecified line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin unspecified line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Child" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "register_symbol_library"
+args = { "library_path" = "{work}/demo/Parts.kicad_sym", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "nickname" = "Parts", "uri" = "${KIPRJMOD}/Parts.kicad_sym" }
+
+[[scenario.step]]
+tool = "list_library_symbols"
+args = { "library" = "{work}/demo/Parts.kicad_sym" }
+expect.values = { "symbols" = ["Base", "Child"] }
+
+[[scenario.step]]
+tool = "create_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "name" = "NEW1", "pins" = [{ "number" = "1", "name" = "A", "type" = "input" }, { "number" = "2", "name" = "B", "type" = "input" }, { "number" = "3", "name" = "Y", "type" = "output" }] }
+expect.values = { "unit_count" = 1, "replaced" = false }
+expect.count = { "units.0.pins" = 3 }
+
+[[scenario.step]]
+tool = "list_symbol_pins"
+args = { "symbol" = "Parts:NEW1", "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "pin_count" = 3 }
+
+[[scenario.step]]
+tool = "create_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "name" = "NEW1", "pins" = [{ "number" = "1", "name" = "A", "type" = "input" }, { "number" = "2", "name" = "B", "type" = "input" }, { "number" = "3", "name" = "Y", "type" = "output" }] }
+expect.error = "conflict"
+expect.error_reason = "exists"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-050"
+title = "Deleting a symbol that others are derived from"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin unspecified line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin unspecified line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Child" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "delete_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "name" = "Nope" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "name" = "Child" }
+expect.values = { "deleted" = ["Child"] }
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin unspecified line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin unspecified line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Child" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "delete_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "name" = "Base" }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-052"
+title = "Renaming a symbol updates units and derived symbols"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin unspecified line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin unspecified line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Child" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "rename_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "old_name" = "Base", "new_name" = "Core", "update_value" = false }
+expect.values = { "units_renamed" = 1, "extends_updated" = 1, "value_updated" = false }
+
+[[scenario.step]]
+tool = "list_library_symbols"
+args = { "library" = "{work}/demo/Parts.kicad_sym" }
+expect.values = { "symbols" = ["Child", "Core"] }
+
+[[scenario]]
+id = "SC-LIB-053"
+title = "Copying and exporting a derived symbol"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin unspecified line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin unspecified line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Child" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "copy_symbol"
+args = { "source_library" = "{work}/demo/Parts.kicad_sym", "symbol" = "Child", "target_library" = "{work}/demo/T.kicad_sym" }
+expect.values = { "copied" = ["Base", "Child"], "created_library" = true }
+expect.files = ["demo/T.kicad_sym"]
+
+[[scenario.step]]
+tool = "export_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "symbol" = "Child", "output" = "{work}/demo/one.kicad_sym" }
+expect.values = { "flattened" = true }
+expect.files = ["demo/one.kicad_sym"]
+
+[[scenario.step]]
+tool = "export_symbol"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "symbol" = "Child", "output" = "{work}/demo/one.kicad_sym" }
+expect.error = "conflict"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-051"
+title = "Setting a property in place"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin unspecified line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin unspecified line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Child" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "set_symbol_property"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "symbol" = "Base", "name" = "MPN", "value" = "ABC" }
+expect.values = { "action" = "added", "hidden" = true }
+
+[[scenario.step]]
+tool = "set_symbol_property"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "symbol" = "Base", "name" = "MPN", "value" = "ABC" }
+expect.values = { "action" = "unchanged", "changed" = false }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-030"
+title = "Pin types are planned before they are changed"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Parts.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Base"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Base" (at 0 0 0))
+    (symbol "Base_1_1"
+      (pin unspecified line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin unspecified line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))
+  )
+  (symbol "Child"
+    (extends "Base")
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Child" (at 0 0 0))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "set_symbol_pin_type"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "type" = "passive", "from_type" = "unspecified", "dry_run" = true }
+expect.values = { "change_count" = 2, "changed" = false }
+expect.present = ["plan_revision"]
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_symbol_pin_type"
+args = { "library" = "{work}/demo/Parts.kicad_sym", "type" = "passive", "from_type" = "unspecified", "dry_run" = false }
+from_reply = { expected_plan_revision = "plan_revision" }
+expect.values = { "change_count" = 2, "changed" = true }
+
+[[scenario]]
+id = "SC-LIB-039"
+title = "Flat symbols are found"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/Flat.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "Flat"
+    (property "Reference" "U" (at 0 0 0))
+    (property "Value" "Flat" (at 0 0 0))
+    (pin input line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "repair_flat_symbols"
+args = { "path" = "{work}/demo/Flat.kicad_sym", "dry_run" = true }
+expect.values = { "flat_symbols" = ["Flat"], "repaired" = [] }
+expect.present = ["plan_revision"]
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "repair_flat_symbols"
+args = { "path" = "{work}/demo/Flat.kicad_sym", "dry_run" = false }
+from_reply = { expected_plan_revision = "plan_revision" }
+expect.values = { "repaired" = ["Flat"], "changed" = true }
+
+[[scenario.step]]
+tool = "repair_flat_symbols"
+args = { "path" = "{work}/demo/Flat.kicad_sym", "dry_run" = true }
+expect.values = { "flat_symbols" = [] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-055"
+title = "New footprint with generated outlines, and no silent overwrite"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "create_footprint"
+expect.files = ["demo/L.pretty/R_test.kicad_mod"]
+expect.values = { "pad_count" = 2, "attributes" = ["smd"], "pin1_pad" = "1", "courtyard.clearance" = 0.25, "courtyard.rule" = "default", "courtyard.bbox.x_min" = -1.05, "courtyard.bbox.y_max" = 0.5, "silkscreen_bbox.x_max" = 0.95 }
+
+[scenario.step.args]
+library = "{work}/demo/L.pretty"
+name = "R_test"
+pads = [
+  { number = "1", type = "smd", x = -0.5, y = 0, width = 0.6, height = 0.5 },
+  { number = "2", type = "smd", x = 0.5, y = 0, width = 0.6, height = 0.5 },
+]
+
+[[scenario.step]]
+tool = "create_footprint"
+expect.error = "conflict"
+expect.unchanged = true
+
+[scenario.step.args]
+library = "{work}/demo/L.pretty"
+name = "R_test"
+pads = [{ number = "1", type = "smd", x = 0, y = 0, width = 1, height = 1 }]
+
+[[scenario]]
+id = "SC-LIB-061"
+title = "Pad edits: shape, size, zone connection and errors"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.pretty/S.kicad_mod"
+write.text = '''
+(footprint "S" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "A part")
+  (tags "old")
+  (attr smd)
+  (fp_line (start -1 -1) (end 1 -1) (stroke (width 0.12) (type solid)) (layer "F.SilkS")
+    (uuid "00000000-0000-4000-8000-000000000001"))
+  (pad "1" smd oval (at -1.50 0) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000002"))
+  (pad "2" smd rect (at 1.5 0 90) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000003"))
+)
+'''
+
+[[scenario.step]]
+tool = "edit_footprint_pad"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "pad" = "1", "shape" = "roundrect", "width" = 1.5 }
+expect.values = { "matched_count" = 1, "updated_count" = 1, "pads.0.shape" = "roundrect", "pads.0.roundrect_rratio" = 0.25, "pads.0.size.w" = 1.5 }
+
+[[scenario.step]]
+tool = "edit_footprint_pad"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "pad" = "2", "x" = 2, "zone_connect" = "solid" }
+expect.values = { "pads.0.rotation" = 90, "zone_connect" = "solid" }
+
+[[scenario.step]]
+tool = "edit_footprint_pad"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "pad" = "99", "x" = 2 }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-065"
+title = "Replace the graphics of one layer"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.pretty/S.kicad_mod"
+write.text = '''
+(footprint "S" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "A part")
+  (tags "old")
+  (attr smd)
+  (fp_line (start -1 -1) (end 1 -1) (stroke (width 0.12) (type solid)) (layer "F.SilkS")
+    (uuid "00000000-0000-4000-8000-000000000001"))
+  (pad "1" smd oval (at -1.50 0) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000002"))
+  (pad "2" smd rect (at 1.5 0 90) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000003"))
+)
+'''
+
+[[scenario.step]]
+tool = "set_footprint_graphics"
+expect.values = { "matched_count" = 1, "added_count" = 1, "changed" = true }
+
+[scenario.step.args]
+footprint = "{work}/demo/L.pretty/S.kicad_mod"
+layer = "F.SilkS"
+mode = "replace"
+graphics = [{ type = "circle", center = { x = 0, y = 0 }, radius = 1, stroke_width = 0.12, fill = "none" }]
+
+[[scenario.step]]
+tool = "set_footprint_graphics"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "layer" = "Silk", "mode" = "delete" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-068"
+title = "Footprint tags, attributes and net ties"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.pretty/S.kicad_mod"
+write.text = '''
+(footprint "S" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "A part")
+  (tags "old")
+  (attr smd)
+  (fp_line (start -1 -1) (end 1 -1) (stroke (width 0.12) (type solid)) (layer "F.SilkS")
+    (uuid "00000000-0000-4000-8000-000000000001"))
+  (pad "1" smd oval (at -1.50 0) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000002"))
+  (pad "2" smd rect (at 1.5 0 90) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000003"))
+)
+'''
+
+[[scenario.step]]
+tool = "set_footprint_metadata"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "tags" = ["resistor", "0402"], "attributes" = ["smd"] }
+expect.values = { "changed_fields" = ["tags"] }
+
+[[scenario.step]]
+tool = "set_footprint_metadata"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "net_tie_pad_groups" = ["1"] }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-LIB-069"
+title = "Footprint model modes"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.pretty/S.kicad_mod"
+write.text = '''
+(footprint "S" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "A part")
+  (tags "old")
+  (attr smd)
+  (fp_line (start -1 -1) (end 1 -1) (stroke (width 0.12) (type solid)) (layer "F.SilkS")
+    (uuid "00000000-0000-4000-8000-000000000001"))
+  (pad "1" smd oval (at -1.50 0) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000002"))
+  (pad "2" smd rect (at 1.5 0 90) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000003"))
+)
+'''
+
+[[scenario.step]]
+tool = "set_footprint_models"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "mode" = "append", "models" = [{ "path" = "${KIPRJMOD}/a.step" }] }
+expect.values = { "model_count" = 1, "added_count" = 1 }
+
+[[scenario.step]]
+tool = "set_footprint_models"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "mode" = "upsert", "models" = [{ "path" = "${KIPRJMOD}/a.step" }, { "path" = "${KIPRJMOD}/b.step" }] }
+expect.values = { "model_count" = 2, "added_count" = 1, "replaced_count" = 1 }
+
+[[scenario.step]]
+tool = "set_footprint_models"
+args = { "footprint" = "{work}/demo/L.pretty/S.kicad_mod", "mode" = "delete" }
+expect.values = { "matched_count" = 2, "model_count" = 0 }
+
+[[scenario]]
+id = "SC-LIB-070"
+title = "Copy a 3D model into the project"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "in/Part.step"
+write.text = "ISO-10303-21;"
+
+[[scenario.step]]
+tool = "import_3d_model"
+args = { "model" = "{work}/in/Part.step", "project" = "{work}/demo/demo.kicad_pro" }
+expect.files = ["demo/demo.3dshapes/Part.step"]
+expect.values = { "model_path" = "${KIPRJMOD}/demo.3dshapes/Part.step", "copied" = true }
+
+[[scenario.step]]
+tool = "import_3d_model"
+args = { "model" = "{work}/in/Part.step", "project" = "{work}/demo/demo.kicad_pro" }
+expect.error = "conflict"
+expect.unchanged = true
+
+[[scenario]]
+# A step can only write text, so this covers the refusals. The unit tests trace real pictures.
+id = "SC-LIB-071"
+title = "Picture footprints refuse files that are not pictures"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "in/logo.png"
+write.text = "not a picture"
+
+[[scenario.step]]
+tool = "create_footprint_from_image"
+args = { "image" = "{work}/in/logo.png", "library" = "{work}/demo/L.pretty", "name" = "Logo", "width" = 10 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "create_footprint_from_image"
+args = { "image" = "{work}/in/none.png", "library" = "{work}/demo/L.pretty", "name" = "Logo", "width" = 10 }
+expect.error = "not_found"
+expect.unchanged = true
+
+# Not from the spec: a symbol with full pin positions and sizes.
+[[scenario]]
+id = "HX-LIB-002"
+title = "A symbol with placed pins"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "create_symbol"
+expect.values = { "unit_count" = 1 }
+
+[scenario.step.args]
+library = "{work}/demo/New.kicad_sym"
+name = "Placed"
+reference_prefix = "IC"
+datasheet = "https://example.com/d.pdf"
+pins = [
+  { number = "1", name = "IN", type = "input", x = -7.62, y = 2.54, angle = 0, length = 2.54 },
+  { number = "2", name = "GND", type = "power_in", x = -7.62, y = -2.54, angle = 0, length = 2.54 },
+  { number = "3", name = "OUT", type = "output", x = 7.62, y = 0, angle = 180, length = 2.54, style = "inverted" },
+]
+
+[[scenario.step]]
+tool = "list_library_symbols"
+args = { library = "{work}/demo/New.kicad_sym" }
+expect.values = { symbols = ["Placed"] }
+
+[[scenario.step]]
+tool = "delete_symbol"
+args = { library = "{work}/demo/New.kicad_sym", name = "Placed" }
+expect.values = { deleted = ["Placed"] }
+
+[[scenario]]
+id = "HX-LIB-003"
+title = "A footprint with given outlines, then edited"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "create_footprint"
+expect.values = { pad_count = 3 }
+
+[scenario.step.args]
+library = "{work}/demo/L.pretty"
+name = "Mixed"
+description = "Mixed pads"
+tags = ["a", "b"]
+courtyard = { x1 = -3, y1 = -2, x2 = 3, y2 = 2 }
+silkscreen = { x1 = -2.8, y1 = -1.8, x2 = 2.8, y2 = 1.8 }
+fab = { x1 = -2.5, y1 = -1.5, x2 = 2.5, y2 = 1.5 }
+pads = [
+  { number = "1", type = "smd", shape = "roundrect", x = -2, y = 0, width = 1, height = 1.5, roundrect_rratio = 0.2 },
+  { number = "2", type = "smd", shape = "oval", x = 0, y = 0, width = 1, height = 2, rotation = 90 },
+  { number = "3", type = "thru_hole", shape = "circle", x = 2, y = 0, width = 1.6, height = 1.6, drill = 0.8 },
+]
+
+[[scenario.step]]
+tool = "create_footprint"
+expect.values = { pad_count = 2 }
+
+[scenario.step.args]
+library = "{work}/demo/L.pretty"
+name = "Plain"
+pads = [
+  { number = "1", type = "thru_hole", shape = "rect", x = 0, y = 0, width = 1.6, height = 1.6, drill = 0.8 },
+  { number = "2", type = "thru_hole", shape = "circle", x = 2.54, y = 0, width = 1.6, height = 1.6, drill = 0.8 },
+]
+
+[[scenario.step]]
+write.file = "demo/L.pretty/S.kicad_mod"
+write.text = '''
+(footprint "S" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (descr "A part")
+  (tags "old")
+  (attr smd)
+  (fp_line (start -1 -1) (end 1 -1) (stroke (width 0.12) (type solid)) (layer "F.SilkS")
+    (uuid "00000000-0000-4000-8000-000000000001"))
+  (pad "1" smd rect (at -1.5 0) (size 1 2) (layers "F.Cu" "F.Mask" "F.Paste")
+    (uuid "00000000-0000-4000-8000-000000000002"))
+)
+'''
+
+[[scenario.step]]
+tool = "edit_footprint_pad"
+args = { footprint = "{work}/demo/L.pretty/S.kicad_mod", pad = "1", shape = "oval", width = 1.2, height = 2.2 }
+expect.values = { updated_count = 1 }
+
+[[scenario.step]]
+tool = "edit_footprint_pad"
+args = { footprint = "{work}/demo/L.pretty/S.kicad_mod", pad = "1", x = 1, y = 2, rotation = 90 }
+expect.values = { updated_count = 1 }
+
+[[scenario.step]]
+tool = "set_footprint_models"
+args = { footprint = "{work}/demo/L.pretty/S.kicad_mod", mode = "append", models = [{ path = "${KIPRJMOD}/a.step", offset = { x = 1, y = 2, z = 3 } }] }
+expect.values = { model_count = 1 }
+
+[[scenario.step]]
+tool = "set_footprint_models"
+args = { footprint = "{work}/demo/L.pretty/S.kicad_mod", mode = "upsert", models = [{ path = "${KIPRJMOD}/a.step", offset = { x = 0, y = 0, z = 1 } }] }
+expect.values = { model_count = 1, replaced_count = 1 }
+
+[[scenario.step]]
+tool = "set_footprint_graphics"
+expect.values = { added_count = 5 }
+
+[scenario.step.args]
+footprint = "{work}/demo/L.pretty/S.kicad_mod"
+layer = "F.Fab"
+mode = "append"
+graphics = [
+  { type = "line", start = { x = 0, y = 0 }, end = { x = 1, y = 0 }, stroke_width = 0.1 },
+  { type = "arc", start = { x = 0, y = 0 }, mid = { x = 1, y = 1 }, end = { x = 2, y = 0 }, stroke_width = 0.1 },
+  { type = "rect", start = { x = -1, y = -1 }, end = { x = 1, y = 1 }, stroke_width = 0.1, fill = "none" },
+  { type = "poly", points = [{ x = 0, y = 0 }, { x = 1, y = 0 }, { x = 1, y = 1 }], stroke_width = 0.1, fill = "solid" },
+  { type = "circle", center = { x = 0, y = 0 }, radius = 2, stroke_width = 0.1, fill = "none" },
+]
+
+[[scenario]]
+id = "SC-INV-LIB-001"
+title = "Add, update and delete pins"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "add", pins = [{ number = "3", name = "NC", type = "no_connect", x = 0, y = -5.08, angle = 90 }] }
+expect.values = { added = 1, pin_count = 3, changed = true }
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "update", pins = [{ number = "1", name = "IN" }] }
+expect.values = { updated = 1, "pins.0.name" = "IN" }
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "delete", pins = [{ number = "3" }] }
+expect.values = { deleted = 1, pin_count = 2 }
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "delete", pins = [{ number = "3" }] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-002"
+title = "Pin table CSV round trip"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "export_csv", csv = "{work}/pins.csv" }
+expect.files = ["pins.csv"]
+expect.values = { changed = false }
+
+[[scenario.step]]
+edit.file = "pins.csv"
+edit.find = "2,B,passive"
+edit.replace = "2,OUT,input"
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "import_csv", csv = "{work}/pins.csv" }
+expect.values = { updated = 1, added = 0, "pins.1.name" = "OUT", "pins.1.type" = "input" }
+
+[[scenario.step]]
+write.file = "pins.csv"
+write.text = "Num,Nme"
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "import_csv", csv = "{work}/pins.csv" }
+expect.error = "invalid_argument"
+expect.error_reason = "bad_header"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-003"
+title = "Stacked pins need KiCad 10"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20241209) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "add", pins = [{ number = "[5-7]", name = "GND", type = "power_in", x = 0, y = -5.08, angle = 90 }] }
+expect.error = "unsupported_capability"
+expect.unchanged = true
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "edit_library_symbol_pins"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "add", pins = [{ number = "[5-7]", name = "GND", type = "power_in", x = 0, y = -5.08, angle = 90 }] }
+expect.values = { "pins.2.numbers" = ["5", "6", "7"] }
+
+[[scenario]]
+id = "SC-INV-LIB-005"
+title = "Body graphics of a symbol"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "edit_library_symbol_graphics"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "add", private = true, shapes = [{ kind = "text", text = "note", x = 0, y = 0 }] }
+expect.values = { added = 1 }
+expect.count = { uuids = 2 }
+
+[[scenario.step]]
+tool = "edit_library_symbol_graphics"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "replace", shapes = [{ kind = "polyline", points = [{ x = 0, y = 0 }, { x = 1, y = 1 }] }] }
+expect.values = { removed = 2, added = 1 }
+expect.count = { uuids = 1 }
+
+[[scenario.step]]
+tool = "edit_library_symbol_graphics"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", action = "move_anchor", anchor = { dx = 2.54, dy = 0 } }
+expect.values = { "anchor_moved_by.dx" = 2.54 }
+
+[[scenario.step]]
+tool = "list_symbol_pins"
+args = { symbol = "P:R", project = "{work}/demo/demo.kicad_pro" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-INV-LIB-008"
+title = "Symbol settings of KiCad 10"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", jumper_pin_groups = [["1", "2"]], unit_names = { "1" = "Body" }, body_style_names = ["Normal", "IEC", "DeMorgan"], power = "local", keywords = "res" }
+expect.values = { changed = true, power = "local", keywords = "res" }
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", jumper_pin_groups = [["1", "2"]], unit_names = { "1" = "Body" }, body_style_names = ["Normal", "IEC", "DeMorgan"], power = "local", keywords = "res" }
+expect.values = { changed = false }
+expect.count = { changed_fields = 0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", jumper_pin_groups = [["1"]] }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-009"
+title = "Settings that KiCad 9 does not have"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20241209) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", jumper_pin_groups = [["1", "2"]] }
+expect.error = "unsupported_capability"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", unit_names = { "1" = "Body" } }
+expect.error = "unsupported_capability"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", power = "local" }
+expect.error = "unsupported_capability"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", body_style_names = ["A", "B", "C"] }
+expect.error = "unsupported_capability"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_library_symbol_metadata"
+args = { library = "{work}/demo/P.kicad_sym", symbol = "R", keywords = "res" }
+expect.values = { changed = true }
+
+[[scenario]]
+id = "SC-INV-LIB-010"
+title = "Derive and flatten"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/P.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "okm_harness")
+  (symbol "R"
+    (property "Reference" "R" (at 0 2.54 0))
+    (property "Value" "R" (at 0 -2.54 0))
+    (symbol "R_0_1"
+      (rectangle (start -2.54 1.27) (end 2.54 -1.27) (stroke (width 0.254) (type default)) (fill (type none))))
+    (symbol "R_1_1"
+      (pin passive line (at -5.08 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 5.08 0 180) (length 2.54) (name "B") (number "2")))
+  )
+)
+'''
+
+[[scenario.step]]
+tool = "derive_library_symbol"
+args = { library = "{work}/demo/P.kicad_sym", action = "derive", symbol = "R", new_name = "R_Big", fields = { Value = "10k" } }
+expect.values = { extends = "R", inheritance_depth = 1 }
+
+[[scenario.step]]
+tool = "derive_library_symbol"
+args = { library = "{work}/demo/P.kicad_sym", action = "derive", symbol = "R_Big", new_name = "R_Bigger" }
+expect.error = "invalid_argument"
+expect.error_reason = "base_is_derived"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "derive_library_symbol"
+args = { library = "{work}/demo/P.kicad_sym", action = "flatten", symbol = "R_Big", new_name = "R_Flat", keep_derived = true }
+expect.values = { extends = "null", new_symbol = "R_Flat" }
+
+[[scenario]]
+id = "SC-INV-LIB-011"
+title = "Copy, rename, export, import and delete a footprint"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.pretty/S.kicad_mod"
+write.text = '''
+(footprint "S" (version 20260206) (generator "okm_harness") (layer "F.Cu")
+  (property "Reference" "REF**" (at 0 -2 0) (layer "F.SilkS"))
+  (property "Value" "S" (at 0 2 0) (layer "F.Fab"))
+  (pad "1" smd rect (at 1 0) (size 1 1) (layers "F.Cu" "F.Mask" "F.Paste"))
+)
+'''
+
+[[scenario.step]]
+tool = "manage_library_footprint"
+args = { action = "copy", footprint = "{work}/demo/L.pretty/S.kicad_mod", library = "{work}/demo/M.pretty" }
+expect.files = ["demo/M.pretty/S.kicad_mod"]
+
+[[scenario.step]]
+tool = "manage_library_footprint"
+args = { action = "copy", footprint = "{work}/demo/L.pretty/S.kicad_mod", library = "{work}/demo/M.pretty" }
+expect.error = "conflict"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "manage_library_footprint"
+args = { action = "rename", footprint = "{work}/demo/M.pretty/S.kicad_mod", new_name = "T" }
+expect.files = ["demo/M.pretty/T.kicad_mod"]
+expect.no_files = ["demo/M.pretty/S.kicad_mod"]
+
+[[scenario.step]]
+tool = "manage_library_footprint"
+args = { action = "export", footprint = "{work}/demo/M.pretty/T.kicad_mod", file = "{work}/x.kicad_mod" }
+expect.files = ["x.kicad_mod"]
+
+[[scenario.step]]
+tool = "manage_library_footprint"
+args = { action = "import", file = "{work}/x.kicad_mod", library = "{work}/demo/M.pretty", new_name = "U" }
+expect.files = ["demo/M.pretty/U.kicad_mod"]
+
+[[scenario.step]]
+tool = "manage_library_footprint"
+args = { action = "delete", footprint = "{work}/demo/M.pretty/T.kicad_mod" }
+expect.no_files = ["demo/M.pretty/T.kicad_mod"]
+
+[[scenario.step]]
+tool = "manage_library_footprint"
+args = { action = "move_anchor", footprint = "{work}/demo/M.pretty/U.kicad_mod", anchor = { dx = 0.5, dy = 0 } }
+expect.values = { changed = true }
+
+[[scenario]]
+id = "SC-INV-LIB-013"
+title = "A board without footprints has none to save"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_footprints_to_library"
+args = { board = "{work}/demo/demo.kicad_pcb", board_source = "saved", library = "{work}/demo/M.pretty" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-023"
+title = "Compare a symbol whose library is missing"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "compare_with_library"
+args = { kind = "symbol", schematic = "{work}/demo/demo.kicad_sch", reference = "R1" }
+expect.values = { library_found = false, identical = false, "differences.0.category" = "library_missing" }
+expect.unchanged = true
+
+[[scenario]]
+# The tool refuses to write while any KiCad runs, so only the unit tests write tables.
+id = "SC-INV-LIB-020"
+title = "Global tables of a version that is not supported"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "initialize_library_tables"
+args = { mode = "empty", kicad_version = "8.0" }
+expect.error = "invalid_argument"
+expect.error_reason = "invalid_version"
+expect.unchanged = true
+
+[[scenario]]
+# The shipped fillet table holds only checked gull-wing goals, so a chip is refused and a SOIC
+# is computed. The unit tests cover chips through a user table.
+id = "SC-INV-LIB-014"
+title = "Generate land patterns from package dimensions"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "generate_footprint"
+args = { library = "{work}/demo/Gen.pretty", kind = "chip", package = { body = { length = 1.6, width = 0.8 }, lead_length = { min = 0.2, max = 0.4 } } }
+expect.error = "invalid_argument"
+expect.error_reason = "fillet_table_missing"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "generate_footprint"
+args = { library = "{work}/demo/Gen.pretty", kind = "soic", package = { body = { length = 4.9, width = 3.9, height = 1.75 }, pins = 8, pitch = 1.27, lead_span = { min = 5.8, max = 6.2 }, lead_width = { min = 0.31, max = 0.51 }, lead_length = { min = 0.4, max = 1.27 } } }
+expect.values = { name = "SOIC127P620X175-8N", "land_pattern.toe" = 0.35, "pads.0.number" = "1", changed = true }
+expect.count = { pads = 8 }
+expect.files = ["demo/Gen.pretty/SOIC127P620X175-8N.kicad_mod"]
+
+[[scenario.step]]
+tool = "get_footprint_info"
+args = { footprint = "{work}/demo/Gen.pretty/SOIC127P620X175-8N.kicad_mod", include_pads = true }
+expect.count = { pads = 8 }
+
+[[scenario]]
+id = "SC-INV-LIB-015"
+title = "QFN and BGA need a fillet table; an inconsistent grid is refused"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "generate_footprint"
+args = { library = "{work}/demo/Gen.pretty", kind = "qfn", package = { body = { length = 4, width = 4 }, pins = 16, pitch = 0.65, lead_width = { min = 0.25, max = 0.35 }, lead_length = { min = 0.3, max = 0.5 }, exposed_pad = { length = 2.1, width = 2.1 } } }
+expect.error = "invalid_argument"
+expect.error_reason = "fillet_table_missing"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "generate_footprint"
+args = { library = "{work}/demo/Gen.pretty", kind = "bga", package = { body = { length = 5, width = 9 }, pins = { rows = 10, columns = 10 }, pitch = 0.8, ball_diameter = 0.4 } }
+expect.error = "invalid_argument"
+expect.error_reason = "inconsistent"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-016"
+title = "Generate a QR footprint"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "generate_footprint"
+args = { library = "{work}/demo/Gen.pretty", kind = "qr_code", name = "QR", package = { qr = { text = "https://example.org", module_size = 0.5, error_correction = "M", layer = "F.SilkS" } } }
+expect.values = { name = "QR", "courtyard.x2" = 8.25, land_pattern = "null" }
+expect.count = { pads = 0 }
+expect.files = ["demo/Gen.pretty/QR.kicad_mod"]
+
+[[scenario.step]]
+tool = "generate_footprint"
+args = { library = "{work}/demo/Gen.pretty", kind = "qr_code", name = "QR2", package = { qr = { text = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" } } }
+expect.error = "invalid_argument"
+expect.error_field = "package.qr.text"
+expect.no_files = ["demo/Gen.pretty/QR2.kicad_mod"]
+
+[[scenario]]
+# The steps can only write text, so the image conversions themselves are in the unit tests.
+id = "SC-INV-LIB-017"
+title = "A file that is not a picture is refused"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/logo.png"
+write.text = "not a picture"
+
+[[scenario.step]]
+tool = "convert_image"
+args = { image = "{work}/demo/logo.png", output_kind = "symbol", target = "{work}/demo/logos.kicad_sym", name = "Logo", size = { width = 20 } }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-018"
+title = "A layer only goes with footprint output"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "convert_image"
+args = { image = "{work}/demo/logo.png", output_kind = "symbol", target = "{work}/demo/logos.kicad_sym", name = "Logo", size = { dpi = 254 }, layer = "F.Cu" }
+expect.error = "invalid_argument"
+expect.error_field = "layer"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-019"
+title = "Design-block library table"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "register_design_block_library"
+args = { library_path = "{work}/demo/blocks.kicad_blocks", project = "{work}/demo", create = true }
+expect.values = { state = "inserted", created_table = true, uri = "${KIPRJMOD}/blocks.kicad_blocks" }
+expect.files = ["demo/design-block-lib-table", "demo/blocks.kicad_blocks"]
+
+[[scenario.step]]
+tool = "list_library_table"
+args = { table_type = "design_block", project = "{work}/demo" }
+expect.values = { "entries.0.name" = "blocks", "entries.0.exists" = true }
+
+[[scenario.step]]
+tool = "register_design_block_library"
+args = { library_path = "{work}/demo/blocks.kicad_blocks", project = "{work}/demo" }
+expect.values = { state = "unchanged", changed = false }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-021"
+title = "Database library definition"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_external_library"
+args = { kind = "database", path = "{work}/demo/parts.kicad_dbl", action = "create", register = { project = "{work}/demo" }, config = { name = "Parts", source = { type = "odbc", connection_string = "Database=parts.sqlite", password_env = "DB_PASSWORD" }, libraries = [{ name = "Resistors", table = "resistors", key = "part_id", symbols = "symbol", footprints = "footprint", fields = [{ column = "value", name = "Value", visible_on_add = true }] }] } }
+expect.values = { "registered.nickname" = "parts" }
+expect.files = ["demo/parts.kicad_dbl", "demo/sym-lib-table"]
+
+[[scenario.step]]
+tool = "list_library_table"
+args = { table_type = "symbol", project = "{work}/demo" }
+expect.values = { "entries.0.name" = "parts", "entries.0.exists" = true }
+
+[[scenario.step]]
+tool = "set_external_library"
+args = { kind = "database", path = "{work}/demo/parts.kicad_dbl", action = "update", config = { source = { password = "x" } } }
+expect.error = "invalid_argument"
+expect.error_reason = "credential_value"
+expect.unchanged = true
+
+[[scenario]]
+# The harness runs with the HTTP provider off; the unit tests enable it against a local stub.
+id = "SC-INV-LIB-022"
+title = "HTTP library is opt-in"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_external_library"
+args = { kind = "http", path = "{work}/demo/web.kicad_httplib", action = "create", test = true, config = { name = "Web", source = { root_url = "http://127.0.0.1:9/api", token_env = "WEB_TOKEN" } } }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+expect.no_files = ["demo/web.kicad_httplib"]
+
+[[scenario]]
+id = "SC-INV-LIB-025"
+title = "Symbol checker"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/L.kicad_sym"
+write.text = '''
+(kicad_symbol_lib (version 20251024) (generator "t")
+  (symbol "BAD_Sym" (power)
+    (property "Reference" "?" (at 0 0 0))
+    (property "Value" "BAD_Sym" (at 0 0 0))
+    (symbol "BAD_Sym_0_1"
+      (pin power_in line (at 0.5 0 0) (length 2.54) (name "A") (number "1"))
+      (pin power_in line (at 0 2.54 0) (length 2.54) (name "B") (number "1"))
+      (pin power_in line (at 0 2.54 0) (length 2.54) (name "C") (number "2"))))
+  (symbol "GOOD"
+    (property "Reference" "R" (at 0 0 0))
+    (property "Value" "GOOD" (at 0 0 0))
+    (symbol "GOOD_0_1"
+      (pin passive line (at 0 0 0) (length 2.54) (name "A") (number "1"))
+      (pin passive line (at 0 2.54 0) (length 2.54) (name "B") (number "2")))))
+'''
+
+[[scenario.step]]
+tool = "check_library_item"
+args = { kind = "symbol", library = "{work}/demo/L.kicad_sym" }
+expect.values = { items_checked = 2 }
+expect.contains = { counts = ["pin_off_grid", "duplicate_pin_number", "overlapping_pins", "invalid_reference_prefix", "power_symbol_pin_count"] }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "check_library_item"
+args = { kind = "symbol", library = "{work}/demo/L.kicad_sym", checks = ["pads_overlap"] }
+expect.error = "invalid_argument"
+expect.error_reason = "unknown_check"
+
+[[scenario]]
+id = "SC-INV-LIB-026"
+title = "Footprint checker"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write.file = "demo/F.pretty/BAD_Fp.kicad_mod"
+write.text = '''
+(footprint "BAD_Fp" (version 20260206) (layer "F.Cu")
+  (net_tie_pad_groups "1, 9")
+  (property "Reference" "REF**" (at 0 -3 0) (layer "F.SilkS"))
+  (fp_text user "${REFERENCE}" (at 0 0 0) (layer "F.Fab"))
+  (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "2" smd rect (at 1 0) (size 2 2) (layers "F.Cu" "F.Paste" "F.Mask"))
+  (pad "3" thru_hole circle (at 5 0) (size 1.5 1.5) (drill 2) (layers "*.Cu" "*.Mask")))
+'''
+
+[[scenario.step]]
+tool = "check_library_item"
+args = { kind = "footprint", library = "{work}/demo/F.pretty" }
+expect.values = { items_checked = 1, "counts.pads_overlap" = 1 }
+expect.contains = { counts = ["courtyard_missing", "pads_overlap", "hole_larger_than_pad", "net_tie_pad_missing"] }
+expect.unchanged = true
+
+# The PCM tools are off unless OKM_ENABLE_PCM is set, and the harness runs the server with every
+# network provider off. The repository, checksum, archive and uninstall steps of SC-INV-LIB-027..029
+# need a loopback repository and a private KiCad config, so they run in tests/tools/libraries/test_pcm.py.
+
+[[scenario]]
+id = "SC-INV-LIB-027"
+title = "PCM search is opt-in"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "search_pcm_packages"
+args = { type = "library", kicad_version = "10.0" }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-028"
+title = "PCM install is opt-in"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "manage_pcm_package"
+args = { action = "install", package = "com.example.good", kicad_version = "10.0", dry_run = false }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-LIB-029"
+title = "PCM install from a file is opt-in"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "manage_pcm_package"
+args = { action = "install_from_file", file = "{work}/evil.zip", kicad_version = "10.0", dry_run = false }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+expect.unchanged = true

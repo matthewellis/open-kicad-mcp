@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: Apache-2.0
+# The harness has no network and cannot write an SQLite file, so the scenarios that need a
+# catalogue are only in tests/tools/parts_sourcing.
+
+[[scenario]]
+id = "SC-PRT-001"
+title = "Stats without a catalogue"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "get_jlcpcb_database_stats"
+expect.values = { exists = false }
+
+[[scenario.step]]
+tool = "get_jlcpcb_part"
+args = { lcsc = "C25804" }
+expect.error = "not_found"
+
+[[scenario.step]]
+tool = "download_jlcpcb_database"
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+[[scenario]]
+id = "SC-PRT-014"
+title = "Datasheet URL sources"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "get_datasheet_url"
+args = { lcsc = "C2", sources = ["lcsc_pattern"] }
+expect.values = { datasheet_url = "https://www.lcsc.com/datasheet/C2.pdf", verified = false }
+
+[[scenario.step]]
+tool = "get_datasheet_url"
+args = { lcsc = "C2", sources = ["lcsc_api"] }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+[[scenario]]
+id = "SC-PRT-015"
+title = "Enrichment dry run and apply"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(property "Reference" "R1"', replace = '(property "LCSC" "C25804" (at 0 0 0) (effects (font (size 1.27 1.27)))) (property "Reference" "R1"' }
+
+[[scenario.step]]
+tool = "enrich_datasheets"
+args = { schematic = "{work}/demo/demo.kicad_sch", sources = ["lcsc_pattern"], include_subsheets = false, dry_run = true }
+expect.values = { "counts.would_update" = 1, "items.0.reference" = "R1", changed = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "enrich_datasheets"
+args = { schematic = "{work}/demo/demo.kicad_sch", sources = ["lcsc_pattern"], include_subsheets = false, dry_run = false }
+from_reply = { expected_plan_revision = "plan_revision" }
+expect.values = { changed = true }
+
+[[scenario]]
+id = "SC-PRT-011"
+title = "Catalogue tools without a catalogue"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "search_jlcpcb_parts"
+args = { query = "100nF 0402" }
+expect.error = "not_found"
+
+[[scenario.step]]
+tool = "suggest_jlcpcb_alternatives"
+args = { value = "100nF", footprint = "Capacitor_SMD:C_0402_1005Metric" }
+expect.error = "not_found"
+
+[[scenario.step]]
+tool = "qualify_part"
+args = { candidates = ["C1525"], package = "0402", quantity = 10 }
+expect.error = "not_found"
+
+[[scenario.step]]
+tool = "set_part_selection"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", lcsc = "C25804" }
+expect.error = "not_found"
+expect.unchanged = true
+
+# The online providers are switched off in the harness, so every parts_online tool must refuse
+# before any request.
+
+[[scenario]]
+id = "SC-PRT-024"
+title = "Registry tools refuse while the provider is off"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "search_parts_registry"
+args = { query = "usb" }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+[[scenario.step]]
+tool = "get_registry_part"
+args = { id = "usb-c" }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+[[scenario.step]]
+tool = "download_registry_part"
+args = { id = "usb-c", format = "kicad_mod", dest_dir = "{work}" }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+[[scenario]]
+id = "SC-PRT-028"
+title = "Digi-Key tools refuse while the provider is off"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "digikey_test_connection"
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+[[scenario.step]]
+tool = "digikey_search_parts"
+args = { keywords = "LM358", prefer_packaging = "CT" }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+[[scenario.step]]
+tool = "digikey_check_library_availability"
+args = { library = "{work}/none.kicad_sym", max_symbols = 2 }
+expect.error = "not_permitted"
+expect.error_reason = "provider_disabled"
+
+# Not from the spec: the answers without a catalogue and without a network.
+[[scenario]]
+id = "HX-PRT-001"
+title = "No catalogue, no network"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "search_jlcpcb_parts"
+args = { query = "100nF" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_jlcpcb_part"
+args = { lcsc = "C25804" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "suggest_jlcpcb_alternatives"
+args = { value = "100nF", footprint = "Capacitor_SMD:C_0402_1005Metric" }
+expect.error = "not_found"
+expect.unchanged = true

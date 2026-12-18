@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[[scenario]]
+id = "SC-META-001"
+title = "Starter kit"
+fixture = "F-EMPTY"
+env = { OKM_EAGER_TOOLSETS = "0" }
+
+[[scenario.step]]
+list_tools = true
+expect.count = { "tools" = 34 }
+expect.contains = { "tools" = ["list_toolsets", "get_server_info", "create_project", "get_kicad_status", "add_design_guideline"] }
+
+[[scenario.step]]
+tool = "list_toolsets"
+expect.values = { "mode" = "write" }
+expect.contains = { "toolsets.*.name" = ["project", "config"] }
+
+[[scenario]]
+id = "SC-META-003"
+title = "Load one (stdio)"
+fixture = "F-EMPTY"
+env = { OKM_EAGER_TOOLSETS = "0" }
+
+[[scenario.step]]
+tool = "load_toolset"
+args = { "name" = "import" }
+expect.values = { "loaded" = ["import"], "tools_added" = 3, "list_changed" = true, "profile_source" = "process" }
+expect.present = ["toolset_profile"]
+expect.notifications = 1
+
+[[scenario.step]]
+list_tools = true
+expect.contains = { "tools" = ["import_board"] }
+
+[[scenario.step]]
+tool = "get_active_toolsets"
+expect.values = { "active_toolsets.*.name" = ["project", "config", "import"] }
+
+[[scenario]]
+id = "SC-META-006"
+title = "Unload"
+fixture = "F-EMPTY"
+env = { OKM_EAGER_TOOLSETS = "0" }
+
+[[scenario.step]]
+tool = "load_toolset"
+args = { "name" = "import" }
+expect.notifications = 1
+
+[[scenario.step]]
+tool = "unload_toolset"
+args = { "name" = "import" }
+expect.values = { "unloaded" = ["import"] }
+expect.notifications = 1
+
+[[scenario.step]]
+list_tools = true
+expect.excludes = { "tools" = ["import_board"] }
+
+[[scenario.step]]
+tool = "unload_toolset"
+args = { "name" = "import" }
+expect.values = { "not_loaded" = ["import"], "list_changed" = false }
+expect.notifications = 0
+
+# Not from the spec: the meta tools that the first acceptance scenarios do not reach.
+[[scenario]]
+id = "HX-META-001"
+title = "Catalogue, search, history and server facts"
+fixture = "F-EMPTY"
+env = { OKM_EAGER_TOOLSETS = "0" }
+
+[[scenario.step]]
+tool = "get_user_config"
+
+[[scenario.step]]
+tool = "get_active_toolsets"
+expect.values = { "active_toolsets.*.name" = ["project", "config"] }
+
+[[scenario.step]]
+tool = "get_recent_calls"
+args = { "limit" = 2 }
+expect.contains = { "calls.*.tool" = ["get_active_toolsets", "get_user_config"] }
+
+[[scenario.step]]
+tool = "get_server_stats"
+expect.values = { "total_calls" = 3 }
+
+[[scenario.step]]
+tool = "search_tools"
+args = { "query" = "project information" }
+expect.contains = { "matches.*.tool" = ["get_project_info"] }
+
+[[scenario.step]]
+tool = "get_server_info"
+expect.present = ["server.version", "kicad_cli.version"]
+
+[[scenario.step]]
+tool = "load_toolset"
+args = { "name" = "no_such_toolset" }
+expect.error = "invalid_argument"
+
+# Not from the spec: load and unload with a toolset that exists in the first milestone.
+[[scenario]]
+id = "HX-META-002"
+title = "Unload and load an existing toolset"
+fixture = "F-EMPTY"
+env = { OKM_EAGER_TOOLSETS = "0" }
+
+[[scenario.step]]
+tool = "unload_toolset"
+args = {"name" = "config"}
+expect.values = {"unloaded" = ["config"], "list_changed" = true}
+expect.notifications = 1
+
+[[scenario.step]]
+list_tools = true
+expect.excludes = {"tools" = ["get_user_config"]}
+
+[[scenario.step]]
+tool = "unload_toolset"
+args = {"name" = "config"}
+expect.values = {"not_loaded" = ["config"], "list_changed" = false}
+expect.notifications = 0
+
+[[scenario.step]]
+tool = "load_toolset"
+args = {"name" = "config"}
+expect.values = {"loaded" = ["config"], "list_changed" = true}
+expect.notifications = 1

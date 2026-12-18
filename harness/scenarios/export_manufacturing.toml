@@ -1,0 +1,329 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[[scenario]]
+id = "SC-EXP-017"
+title = "Schematic BOM"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "export_bom"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/bom.csv", "exclude_dnp" = false }
+expect.values = { "designator_count" = 2 }
+expect.files = ["bom.csv"]
+
+[[scenario]]
+id = "SC-EXP-023"
+title = "Inline netlist"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "export_netlist"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "component_count" = 2, "components.*.reference" = ["C1", "R1"] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-EXP-031"
+title = "Schematic PDF"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "export_schematic_pdf"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/out.pdf" }
+expect.values = { "pages" = ["1", "2"] }
+expect.files = ["out.pdf"]
+
+[[scenario.step]]
+tool = "export_schematic_pdf"
+args = { "schematic" = "{work}/demo/none.kicad_sch", "output" = "{work}/none.pdf" }
+expect.error = "not_found"
+expect.no_files = ["none.pdf"]
+
+[[scenario]]
+id = "SC-EXP-033"
+title = "One schematic page as SVG"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "export_schematic_svg"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/page.svg" }
+expect.values = { "mode" = "single_page" }
+expect.files = ["page.svg"]
+
+# Not from the spec: the netlist, BOM and PDF written to files.
+[[scenario]]
+id = "HX-EXP-001"
+title = "Netlist file"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "export_netlist"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/demo.net", "format" = "kicadsexpr" }
+expect.files = ["demo.net"]
+
+[[scenario.step]]
+tool = "export_bom"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/demo.csv", "exclude_dnp" = false }
+expect.files = ["demo.csv"]
+
+[[scenario.step]]
+tool = "export_schematic_pdf"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/root.pdf", "root_only" = true }
+expect.files = ["root.pdf"]
+
+[[scenario]]
+id = "HX-GBR-001"
+title = "Inspect, compare and render a small Gerber file"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+write = { file = "a/x-F_Cu.gbr", text = """
+%TF.FileFunction,Copper,L1,Top*%
+%FSLAX46Y46*%
+%MOMM*%
+%ADD10R,2X1*%
+D10*
+%TO.P,R1,1*%
+%TO.N,GND*%
+X0Y0D03*
+%TD*%
+X5000000Y0D03*
+M02*
+""" }
+
+[[scenario.step]]
+write = { file = "b/x-F_Cu.gbr", text = """
+%TF.FileFunction,Copper,L1,Top*%
+%FSLAX46Y46*%
+%MOMM*%
+%ADD10R,2X1*%
+D10*
+X0Y0D03*
+X5000000Y500000D03*
+M02*
+""" }
+
+[[scenario.step]]
+tool = "inspect_gerbers"
+args = { directory = "{work}/a", compute_area = true }
+expect.values = { "files.*.area_mm2" = [4], "files.*.counts.flashes" = [2], "files.*.layer.kicad_layer_guess" = ["F.Cu"] }
+
+[[scenario.step]]
+tool = "inspect_gerbers"
+args = { directory = "{work}/a", job_file = "{work}/a/x.gbrjob" }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "compare_gerbers"
+args = { set_a = { directory = "{work}/a" }, set_b = { directory = "{work}/b" } }
+expect.values = { identical = false, "layers.*.status" = ["different"], "layers.*.diff_regions" = [2] }
+
+[[scenario.step]]
+tool = "render_gerbers"
+args = { directory = "{work}/a", output = "{work}/a.png", dpi = 254, highlight = { net = "GND" } }
+expect.values = { highlighted_objects = 1, "size_px.width" = 70, "size_px.height" = 10 }
+expect.files = ["a.png"]
+
+[[scenario.step]]
+tool = "render_gerbers"
+args = { directory = "{work}/b", output = "{work}/b.png", highlight = { net = "GND" } }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-EXP-001"
+title = "Fabrication files of a board"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_gerbers"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/fab", "layers" = ["F.Cu", "B.Cu", "Edge.Cuts"], "include_drill" = false }
+expect.values = { "mode" = "per_layer" }
+expect.files = ["fab/demo-job.gbrjob"]
+
+[[scenario.step]]
+tool = "export_gerbers"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/bad", "layers" = ["F.Cu", "Bogus.Layer"] }
+expect.error = "invalid_argument"
+
+[[scenario.step]]
+tool = "export_position_file"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/pos.csv", "format" = "csv", "side" = "both", "units" = "mm" }
+expect.files = ["pos.csv"]
+
+[[scenario.step]]
+tool = "export_3d"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/demo.step", "format" = "step", "include_unspecified" = true }
+expect.files = ["demo.step"]
+
+[[scenario]]
+id = "SC-INV-EXP-013"
+title = "Make and run a jobset"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "manage_jobset"
+args = { "path" = "{work}/demo/out.kicad_jobset", "action" = "create" }
+
+[[scenario.step]]
+tool = "manage_jobset"
+args = { "path" = "{work}/demo/out.kicad_jobset", "action" = "add_job", "job" = { "type" = "drill" } }
+
+[[scenario.step]]
+tool = "manage_jobset"
+args = { "path" = "{work}/demo/out.kicad_jobset", "action" = "add_destination", "destination" = { "type" = "archive", "output_path" = "out.zip" } }
+
+[[scenario.step]]
+tool = "run_jobset"
+args = { "project" = "{work}/demo/demo.kicad_pro", "jobset" = "out.kicad_jobset" }
+expect.values = { "outcome.status" = "complete" }
+expect.files = ["demo/out.zip"]
+
+[[scenario]]
+id = "SC-EXP-008"
+title = "Drill files"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_drill"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/drill", "separate_plated" = true }
+expect.values = { "units" = "mm" }
+
+[[scenario]]
+id = "SC-EXP-009"
+title = "Board plots"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_pcb_pdf"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/a.pdf", "layers" = ["F.Cu", "Edge.Cuts"], "black_and_white" = true }
+expect.files = ["a.pdf"]
+
+[[scenario.step]]
+tool = "export_pcb_svg"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/a.svg", "layers" = ["F.Cu", "Edge.Cuts"] }
+expect.files = ["a.svg"]
+
+[[scenario.step]]
+tool = "export_pcb_dxf"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/dxf", "layers" = ["Edge.Cuts"], "output_units" = "in" }
+expect.files = ["dxf/demo-Edge_Cuts.dxf"]
+
+[[scenario]]
+id = "SC-EXP-028"
+title = "Exchange formats"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_gencad"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/a.cad" }
+expect.files = ["a.cad"]
+
+[[scenario.step]]
+tool = "export_ipc2581"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/a.xml" }
+expect.files = ["a.xml"]
+
+[[scenario.step]]
+tool = "export_odb"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/odb.zip" }
+expect.files = ["odb.zip"]
+
+[[scenario.step]]
+tool = "export_ipcd356"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/a.d356" }
+expect.files = ["a.d356"]
+
+[[scenario]]
+id = "SC-EXP-035"
+title = "Schematic DXF, PostScript and HPGL"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "export_schematic_dxf"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/dxf" }
+expect.files = ["dxf/demo.dxf"]
+
+[[scenario.step]]
+tool = "export_schematic_ps"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/ps" }
+expect.files = ["ps/demo.ps"]
+
+[[scenario.step]]
+tool = "export_schematic_hpgl"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "output" = "{work}/hpgl" }
+expect.error = "unsupported_capability"
+
+[[scenario]]
+id = "SC-INV-EXP-003"
+title = "Board PostScript"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_pcb_ps"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output" = "{work}/ps", "layers" = ["F.Cu"] }
+expect.files = ["ps/demo-F_Cu.ps"]
+
+[[scenario]]
+id = "SC-INV-EXP-002"
+title = "Pictures of a library"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_library_svg"
+args = { "kind" = "footprint", "library" = "{work}/demo/none.pretty", "output" = "{work}/lib" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-INV-EXP-005"
+title = "Footprint report"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_board_report"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "format" = "footprint_rpt", "output" = "{work}/demo.rpt" }
+expect.files = ["demo.rpt"]
+
+[[scenario.step]]
+tool = "export_board_report"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "format" = "cmp", "output" = "{work}/demo.cmp", "units" = "in" }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-INV-EXP-009"
+title = "Generator not on the allowlist"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "run_netlist_generator"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "generator" = "rm_everything", "output" = "{work}/bom.csv" }
+expect.error = "not_permitted"
+
+[[scenario]]
+id = "SC-EXP-048"
+title = "JLCPCB assembly needs mm"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "export_manufacturing_package"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "output_dir" = "{work}/fab", "fab_house" = "jlcpcb", "position_units" = "in" }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-EXP-058"
+title = "Cost: quantity must be at least 1"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "estimate_cost"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "fab_house" = "pcbway", "quantity" = 0 }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-EXP-053"
+title = "Readiness of a board that does not exist"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "validate_for_manufacturing"
+args = { "board" = "{work}/demo/none.kicad_pcb" }
+expect.error = "not_found"

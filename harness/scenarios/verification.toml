@@ -1,0 +1,296 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[[scenario]]
+id = "SC-VER-001"
+title = "ERC of a design with unconnected pins"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "run_erc"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "status" = "violations", "truncated" = false }
+expect.contains = { "violations.*.rule" = ["pin_not_connected"] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-001-empty"
+title = "ERC of an empty design"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "run_erc"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "status" = "clean", "total" = 0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "run_erc"
+args = { "schematic" = "{work}/demo/none.kicad_sch" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-VER-026"
+title = "Validate a schematic file"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "validate_schematic_file"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "valid" = true }
+expect.unchanged = true
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\)\s*$', replace = "" }
+
+[[scenario.step]]
+tool = "validate_schematic_file"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "valid" = false }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-028"
+title = "Validate a symbol library file"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+write = { file = "my.kicad_sym", text = '(kicad_symbol_lib (version 20241209) (generator "okm") (symbol "A" (property "Reference" "U" (at 0 0 0)) (property "Value" "A" (at 0 0 0))))' }
+
+[[scenario.step]]
+tool = "validate_symbol_library_file"
+args = { "library" = "{work}/my.kicad_sym" }
+expect.values = { "valid" = true, "symbol_count" = 1 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-006"
+title = "DRC finds a clearance violation, and reads no other file into it"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\)\s*$', replace = '''
+(gr_rect (start 100 100) (end 130 120) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts") (uuid "00000000-0000-4000-8000-0000000000e1"))
+(segment (start 105 110) (end 115 110) (width 0.2) (layer "F.Cu") (net "A") (uuid "00000000-0000-4000-8000-0000000000a1"))
+(segment (start 105 110.3) (end 115 110.3) (width 0.2) (layer "F.Cu") (net "B") (uuid "00000000-0000-4000-8000-0000000000b1"))
+(via (at 120 110) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "A") (uuid "00000000-0000-4000-8000-0000000000c1"))
+)''' }
+
+[[scenario.step]]
+tool = "run_drc"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "refill_zones" = true, "schematic_parity" = true }
+expect.values = { "status" = "violations", "by_rule.clearance" = 1, "zones_refilled" = true }
+expect.contains = { "violations.*.rule" = ["clearance"] }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_drc_violations"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "severity" = "error" }
+expect.contains = { "violations.*.rule" = ["clearance"] }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "check_clearance"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "mode" = "copper", "item1" = { "uuid" = "00000000-0000-4000-8000-0000000000a1" }, "item2" = { "uuid" = "00000000-0000-4000-8000-0000000000b1" } }
+expect.values = { "distance" = 0.1, "required_clearance" = 0.2, "meets_requirement" = false, "layer" = "F.Cu" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "run_drc"
+args = { "board" = "{work}/demo/none.kicad_pcb" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-VER-014"
+title = "Design limits of the project"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_design_rules"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "min_clearance" = 0.15, "min_track_width" = 0.18, "min_via_diameter" = 0.55 }
+expect.values = { "changed" = true, "rules.min_clearance" = 0.15 }
+
+[[scenario.step]]
+tool = "get_design_rules"
+args = { "board" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "rules.min_clearance" = 0.15, "rules.min_track_width" = 0.18, "rules.min_via_diameter" = 0.55 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_design_rules"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "min_clearance" = -1 }
+expect.error = "invalid_argument"
+expect.error_field = "min_clearance"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-015"
+title = "Predefined sizes"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_predefined_sizes"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "track_widths" = [0.5, 0.2], "via_dimensions" = [{ "diameter" = 0.6, "drill" = 0.3 }] }
+expect.values = { "changed" = true }
+
+[[scenario.step]]
+tool = "get_predefined_sizes"
+args = { "board" = "{work}/demo/demo.kicad_pcb" }
+# The first entry stands for "use the net class".
+expect.count = { "track_widths" = 3, "via_dimensions" = 2 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-016"
+title = "Layer limits as rules that DRC enforces"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\)\s*$', replace = '''
+(gr_rect (start 100 100) (end 130 120) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts") (uuid "00000000-0000-4000-8000-0000000000e1"))
+(segment (start 105 110) (end 115 110) (width 0.2) (layer "F.Cu") (net "A") (uuid "00000000-0000-4000-8000-0000000000a1"))
+)''' }
+
+[[scenario.step]]
+tool = "set_layer_constraints"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "layer" = "F.Cu", "min_track_width" = 0.3 }
+expect.values = { "changed" = true }
+expect.files = ["demo/demo.kicad_dru"]
+
+[[scenario.step]]
+tool = "run_drc"
+args = { "board" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "by_rule.track_width" = 1 }
+
+[[scenario.step]]
+tool = "set_layer_constraints"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "layer" = "In7.Cu", "min_track_width" = 0.3 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-VER-005"
+title = "Custom rules: comments survive, and DRC obeys"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write = { file = "demo/demo.kicad_dru", text = "(version 1)\n# keep me\n(rule \"old\" (constraint clearance (min 0.2mm)))\n" }
+
+[[scenario.step]]
+tool = "set_custom_rules"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "action" = "upsert", "raw" = "(rule \"new\" (constraint track_width (min 0.3mm)))" }
+expect.values = { "changed" = false }
+expect.present = ["plan_revision"]
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_custom_rules"
+args = { "board" = "{work}/demo/demo.kicad_pcb" }
+expect.contains = { "rules.*.name" = ["old"] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-VER-001"
+title = "Check settings"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_check_settings"
+args = { "project" = "{work}/demo/demo.kicad_pro", "kind" = "drc", "severities" = { "silk_overlap" = "ignore" } }
+expect.values = { "changed" = true }
+
+[[scenario.step]]
+tool = "get_check_settings"
+args = { "project" = "{work}/demo/demo.kicad_pro", "kind" = "drc" }
+expect.values = { "kind" = "drc" }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-VER-009"
+title = "Validate a board file"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "validate_pcb_file"
+args = { "file" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "valid" = true, "kicad_cli.ok" = true }
+expect.unchanged = true
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\)\s*$', replace = "" }
+
+[[scenario.step]]
+tool = "validate_pcb_file"
+args = { "file" = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "valid" = false, "kicad_cli.ran" = false }
+expect.contains = { "issues.*.code" = ["unclosed_form"] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-018"
+title = "Spacing by voltage, with too small a table"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_voltage_clearance_rules"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "classes" = [{ "name" = "Default", "voltage" = 400 }], "spacing" = [{ "up_to" = 500, "clearance" = 2.5 }], "other_nets_voltage" = 0, "dry_run" = true }
+expect.values = { "changed" = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_voltage_clearance_rules"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "classes" = [{ "name" = "Default", "voltage" = 800 }], "spacing" = [{ "up_to" = 500, "clearance" = 2.5 }], "other_nets_voltage" = 0 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-021"
+title = "A via that changed net since an earlier file"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+write = { file = "old.kicad_pcb", text = '(kicad_pcb (version 20260206) (generator "okm") (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (via (at 120 110) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "A") (uuid "00000000-0000-4000-8000-0000000000c1")))' }
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\)\s*$', replace = '''
+(via (at 120 110) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "B") (uuid "00000000-0000-4000-8000-0000000000c1"))
+)''' }
+
+[[scenario.step]]
+tool = "audit_via_nets"
+args = { "board" = "{work}/demo/demo.kicad_pcb", "reference" = "{work}/old.kicad_pcb" }
+expect.values = { "vias_compared" = 1, "net_changed_count" = 1, "moved_count" = 0 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-VER-024"
+title = "A board without an outline is not ready"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "check_pcb_readiness"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+# The spec (SC-VER-024): NOT READY. The sync check now runs offline, so nothing is blocked.
+expect.values = { "verdict" = "NOT READY" }
+expect.contains = { "checks.*.status" = ["fail"] }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-VER-003"
+title = "Exclude every violation of one rule"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "manage_exclusions"
+args = { "project" = "{work}/demo/demo.kicad_pro", "kind" = "drc", "action" = "exclude_rule", "rule" = "silk_overlap" }
+expect.values = { "changed" = true }
+
+[[scenario]]
+id = "SC-INV-VER-008"
+title = "inject_drc_marker checks its message before it asks KiCad"
+fixture = "F-RECT"
+
+[[scenario.step]]
+tool = "inject_drc_marker"
+args = { board = "{work}/demo/demo.kicad_pcb", message = "", position = { x = 10, y = 10 } }
+expect.error = "invalid_argument"
+expect.unchanged = true

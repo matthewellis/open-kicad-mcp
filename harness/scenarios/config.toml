@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[[scenario]]
+id = "SC-CFG-001"
+title = "Defaults without writing"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "get_user_config"
+expect.values = { "source" = "defaults", "revision" = "null", "config.fab_constraints.layer_count" = 2, "config.fab_constraints.fab_house" = "null" }
+expect.path_absent = ["path"]
+
+[[scenario]]
+id = "SC-CFG-003"
+title = "Set nested key"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "set_user_config"
+args = { "key_path" = "fab_constraints.min_clearance_mm", "value" = 0.2 }
+expect.values = { "created" = true, "value" = 0.2 }
+expect.path_exists = ["path"]
+
+[[scenario.step]]
+tool = "set_user_config"
+args = { "key_path" = "custom.deep.key", "value" = [1, 2] }
+expect.values = { "value" = [1, 2], "config.fab_constraints.min_clearance_mm" = 0.2 }
+expect.contains = { "warnings.*.code" = ["unknown_key"] }
+
+[[scenario.step]]
+tool = "get_user_config"
+expect.values = { "source" = "file", "config.custom.deep.key" = [1, 2] }
+
+[[scenario]]
+id = "SC-CFG-006"
+title = "Project config lifecycle"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "get_project_config"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "source" = "absent" }
+expect.no_files = ["demo/.okm"]
+
+[[scenario.step]]
+tool = "set_project_config"
+args = { "project" = "{work}/demo/demo.kicad_pro", "key_path" = "fab_constraints.layer_count", "value" = 4 }
+expect.values = { "created" = true, "value" = 4 }
+expect.files = ["demo/.okm/project.json"]
+
+[[scenario.step]]
+tool = "get_project_config"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "source" = "file", "config.fab_constraints.layer_count" = 4 }
+
+[[scenario]]
+id = "SC-CFG-008"
+title = "Effective merge"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_user_config"
+args = { "key_path" = "fab_constraints.min_clearance_mm", "value" = 0.2 }
+
+[[scenario.step]]
+tool = "set_project_config"
+args = { "project" = "{work}/demo/demo.kicad_pro", "key_path" = "fab_constraints.layer_count", "value" = 4 }
+
+[[scenario.step]]
+tool = "get_effective_config"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "effective_config.fab_constraints.layer_count" = 4, "effective_config.fab_constraints.min_clearance_mm" = 0.2, "sources" = { "user" = "file", "project" = "file" } }
+
+[[scenario]]
+id = "SC-CFG-011"
+title = "Add and list guidelines"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_design_guideline"
+args = { "text" = "Keep crystal traces short", "scope" = "project", "project" = "{work}/demo/demo.kicad_pro" }
+
+[[scenario.step]]
+tool = "add_design_guideline"
+args = { "text" = "Prefer 0603", "scope" = "user" }
+
+[[scenario.step]]
+tool = "list_design_guidelines"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "total" = 2, "user_guidelines.*.text" = ["Prefer 0603"], "project_guidelines.*.text" = ["Keep crystal traces short"] }
+expect.prefix = { "user_guidelines.*.id" = "g-", "project_guidelines.*.id" = "g-" }
+
+[[scenario]]
+id = "SC-INV-CFG-001"
+title = "Read KiCad settings from the private config folder"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "get_kicad_settings"
+args = { "file" = "eeschema", "key_path" = "appearance.show_hidden_pins" }
+expect.values = { "curated.type" = "boolean", "config_dir.source" = "env" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_kicad_settings"
+args = { "file" = "common", "view" = "path_variables" }
+expect.contains = { "variables.*.name" = ["KIPRJMOD"] }
+expect.unchanged = true
+
+[[scenario]]
+# Other set_kicad_settings steps would depend on whether the developer has KiCad running.
+id = "SC-INV-CFG-002"
+title = "One change per call"
+fixture = "F-EMPTY"
+
+[[scenario.step]]
+tool = "set_kicad_settings"
+args = { "file" = "common", "key_path" = "api.enable_server", "value" = true, "path_variables" = { "MY_LIBS" = "{work}" } }
+expect.error = "invalid_argument"
+expect.error_reason = "mutually_exclusive"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-CFG-013"
+title = "Remove a guideline"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_design_guideline"
+args = { "project" = "{work}/demo/demo.kicad_pro", "text" = "Use ENIG" }
+
+[[scenario.step]]
+tool = "remove_design_guideline"
+args = { "project" = "{work}/demo/demo.kicad_pro", "text" = "Use  ENIG" }
+expect.values = { "removed.text" = "Use ENIG", "remaining" = 0 }
+
+[[scenario.step]]
+tool = "remove_design_guideline"
+args = { "project" = "{work}/demo/demo.kicad_pro", "text" = "Use ENIG" }
+expect.error = "not_found"
+expect.unchanged = true

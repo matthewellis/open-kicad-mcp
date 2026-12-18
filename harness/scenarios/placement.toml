@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: Apache-2.0
+# F-DIVIDER: R1 at (120, 100), R2 at (120, 105.08) turned 180, J1 at (110, 100), all on the front,
+# with courtyards; the outline is a rectangle from (105, 95) to (127, 110).
+
+[[scenario]]
+id = "SC-PLC-H01"
+title = "Score the divider without DRC"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "score_placement"
+args = { board = "{work}/demo/demo.kicad_pcb", drc_evidence = "off" }
+expect.values = { verdict = "pass", score = 100, outline_shape = "rectangular", footprints_scored = 3, "drc.ran" = false }
+expect.contains = { "connector_edges.*.reference" = ["J1"] }
+
+[[scenario]]
+id = "SC-PLC-H02"
+title = "Courtyards apart, then overlapping"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "check_courtyard_overlaps"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "summary.overlap_count" = 0, "summary.boundary_checked" = true, "summary.checked" = 3 }
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\(at 120 105\.08 180\)', replace = "(at 120 102 180)" }
+
+[[scenario.step]]
+tool = "check_courtyard_overlaps"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "summary.overlap_count" = 1, "overlaps.0.a" = "R1", "overlaps.0.b" = "R2", "overlaps.0.overlap_y" = 0.4 }
+
+[[scenario.step]]
+tool = "check_courtyard_overlaps"
+args = { board = "{work}/demo/demo.kicad_pcb", references = ["R1", "J1"], margin = 0.5 }
+expect.values = { "summary.overlap_count" = 0, "summary.checked" = 2, "summary.margin" = 0.5 }
+
+[[scenario]]
+id = "SC-PLC-H03"
+title = "Virtual placements"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "check_courtyard_overlaps"
+args = { board = "{work}/demo/demo.kicad_pcb", positions = { R2 = { x = 120, y = 101.5 }, J1 = { x = 140, y = 100 } } }
+expect.values = { "summary.overlap_count" = 1, "summary.virtual_placements" = 2, "summary.boundary_violation_count" = 1, "boundary_violations.0.reference" = "J1", "boundary_violations.0.exceeds.right" = 14.5 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "check_courtyard_overlaps"
+args = { board = "{work}/demo/demo.kicad_pcb", positions = { R9 = { x = 120, y = 101.5 } } }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-PLC-H04"
+title = "Placement clearance"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "check_placement_clearance"
+args = { board = "{work}/demo/demo.kicad_pcb", same_side_only = false }
+expect.values = { clear = false, violation_count = 1, "violations.0.type" = "text_overlap" }
+
+[[scenario.step]]
+tool = "check_placement_clearance"
+args = { board = "{work}/demo/demo.kicad_pcb", margin = 3, pad_clearance = 1, same_side_only = false }
+expect.values = { violation_count = 5, "summary.courtyard_overlap" = 1, "summary.body_overlap" = 1 }
+
+[[scenario]]
+id = "SC-PLC-H05"
+title = "Ratsnest of the divider"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "get_ratsnest"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { net_count = 3, segment_count = 4, copper_considered = false, "nets.0.net" = "/GND", "nets.0.segments.0.length" = 9.0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_ratsnest"
+args = { board = "{work}/demo/demo.kicad_pcb", nets = ["/OUT"], max_pads_per_net = 2 }
+expect.values = { net_count = 1, "nets.0.skipped" = true, "nets.0.reason" = "too_many_pads" }
+
+[[scenario.step]]
+tool = "get_ratsnest"
+args = { board = "{work}/demo/demo.kicad_pcb", consider_copper = true }
+expect.values = { segment_count = 0, copper_considered = true }
+
+[[scenario]]
+id = "SC-PLC-H06"
+title = "Planners on the divider"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+name = "dry"
+tool = "plan_placement"
+args = { board = "{work}/demo/demo.kicad_pcb", strategy = "connectivity", iterations = 50, dry_run = true }
+expect.values = { plan_status = "applicable", dry_run = true, "metrics.overlaps_after" = 0, "metrics.converged" = true }
+expect.present = ["plan_revision", "metrics.hpwl_after"]
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "plan_placement"
+args = { board = "{work}/demo/demo.kicad_pcb", strategy = "connectivity", iterations = 50, dry_run = false, expected_plan_revision = "p1:stale" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "plan_placement"
+args = { board = "{work}/demo/demo.kicad_pcb", strategy = "connectivity", iterations = 50, dry_run = false, expected_plan_revision = "{steps.dry.plan_revision}" }
+expect.values = { dry_run = false }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "plan_placement"
+args = { board = "{work}/demo/demo.kicad_pcb", strategy = "grouped", group_by = "nets", dry_run = true }
+expect.values = { plan_status = "applicable", "groups.0.key" = "cluster-1", "metrics.overlaps_after" = 0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "place_decoupling_caps"
+args = { board = "{work}/demo/demo.kicad_pcb", ic_reference = "J1", capacitor_references = ["R1"], dry_run = true }
+expect.values = { plan_status = "blocked", "blocking_reasons.0.code" = "no_score_improvement", side = "bottom" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "place_decoupling_caps"
+args = { board = "{work}/demo/demo.kicad_pcb", ic_reference = "U9", capacitor_references = ["R1"] }
+expect.error = "invalid_argument"
+expect.error_field = "ic_reference"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "plan_bga_fanout"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "J1", dry_run = true }
+expect.error = "invalid_argument"
+expect.error_reason = "not_a_grid"
+expect.unchanged = true
+
+# Two channels made from F-DIVIDER, whose footprints know no sheet: R1 goes to sheet /a/ and R2
+# to /b/, two instances of one sheet file.
+
+[[scenario]]
+id = "SC-INV-PLC-H01"
+title = "Placement rule areas per sheet"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\(at 120 100\)', replace = '(at 120 100) (path "/aaaaaaaa-0000-0000-0000-000000000001/aaaaaaaa-0000-0000-0000-000000000011") (sheetname "/a/") (sheetfile "ch.kicad_sch")' }
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\(at 120 105\.08 180\)', replace = '(at 120 105.08 180) (path "/aaaaaaaa-0000-0000-0000-000000000002/aaaaaaaa-0000-0000-0000-000000000012") (sheetname "/b/") (sheetfile "ch.kicad_sch")' }
+
+[[scenario.step]]
+tool = "generate_placement_rule_areas"
+args = { board = "{work}/demo/demo.kicad_pcb", source = "sheet", margin = 1 }
+expect.values = { plan_status = "applicable", "plan.areas.0.name" = "/a/", "plan.areas.0.footprints" = ["R1"], "plan.areas.1.name" = "/b/", "plan.areas.0.overlaps_with" = [] }
+expect.present = ["plan_revision"]
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "generate_placement_rule_areas"
+args = { board = "{work}/demo/demo.kicad_pcb", source = "sheet", sources = ["/c/"] }
+expect.error = "invalid_argument"
+expect.error_reason = "unknown_source"
+
+[[scenario.step]]
+tool = "generate_placement_rule_areas"
+args = { board = "{work}/demo/demo.kicad_pcb", source = "group" }
+expect.values = { "plan.areas" = [] }
+
+[[scenario]]
+id = "SC-INV-PLC-H02"
+title = "Repeat the layout of one sheet on another"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\(at 120 100\)', replace = '(at 120 100) (path "/aaaaaaaa-0000-0000-0000-000000000001/aaaaaaaa-0000-0000-0000-000000000011") (sheetname "/a/") (sheetfile "ch.kicad_sch")' }
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '\(at 120 105\.08 180\)', replace = '(at 120 105.08 180) (path "/aaaaaaaa-0000-0000-0000-000000000002/aaaaaaaa-0000-0000-0000-000000000012") (sheetname "/b/") (sheetfile "ch.kicad_sch")' }
+
+[[scenario.step]]
+tool = "replicate_layout"
+args = { board = "{work}/demo/demo.kicad_pcb", source = { sheet = "/a/" } }
+expect.values = { plan_status = "applicable", "plan.targets.0.target" = "/b/", "plan.targets.0.matched.0.method" = "topology", "plan.targets.0.net_map./VIN" = "/OUT" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "replicate_layout"
+args = { board = "{work}/demo/demo.kicad_pcb", source = { references = ["R1"] } }
+expect.error = "invalid_argument"
+expect.error_reason = "targets_required"
+
+[[scenario.step]]
+tool = "replicate_layout"
+args = { board = "{work}/demo/demo.kicad_pcb", source = { sheet = "/a/" }, targets = [{ references = ["R1"] }] }
+expect.error = "invalid_argument"
+expect.error_reason = "target_is_source"
+
+# F-INV-MC: /ch1/ placed and routed at the left, /ch2/ stacked at (40, 25).
+
+[[scenario]]
+id = "SC-INV-PLC-001"
+title = "One rule area per sheet instance, applied, then nothing to change"
+fixture = "F-INV-MC"
+
+[[scenario.step]]
+name = "dry"
+tool = "generate_placement_rule_areas"
+args = { board = "{work}/demo/demo.kicad_pcb", source = "sheet", margin = 1 }
+expect.values = { plan_status = "applicable", "plan.areas.0.name" = "/ch1/", "plan.areas.0.footprints" = ["C101", "R101", "U101"], "plan.areas.1.name" = "/ch2/", "plan.areas.1.footprint_count" = 3 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "generate_placement_rule_areas"
+args = { board = "{work}/demo/demo.kicad_pcb", source = "sheet", margin = 1, dry_run = false, expected_plan_revision = "{steps.dry.plan_revision}" }
+expect.values = { changed = true }
+expect.count = { uuids = 2 }
+
+[[scenario.step]]
+tool = "list_zones"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.values = { "zones.0.placement.source_type" = "sheet" }
+expect.contains = { "zones.*.name" = ["/ch1/", "/ch2/"] }
+
+[[scenario.step]]
+name = "again"
+tool = "generate_placement_rule_areas"
+args = { board = "{work}/demo/demo.kicad_pcb", source = "sheet", margin = 1 }
+expect.values = { "plan.areas.0.status" = "unchanged", "plan.areas.1.status" = "unchanged" }
+
+[[scenario.step]]
+tool = "generate_placement_rule_areas"
+args = { board = "{work}/demo/demo.kicad_pcb", source = "sheet", margin = 1, dry_run = false, expected_plan_revision = "{steps.again.plan_revision}" }
+expect.values = { changed = false }
+
+[[scenario]]
+id = "SC-INV-PLC-003"
+title = "Repeat the placement and routing of /ch1/ on /ch2/"
+fixture = "F-INV-MC"
+
+[[scenario.step]]
+tool = "get_ratsnest"
+args = { board = "{work}/demo/demo.kicad_pcb", nets = ["/ch1/MID", "/ch2/MID"], consider_copper = true }
+expect.values = { "nets.0.segment_count" = 1 }
+
+[[scenario.step]]
+name = "dry"
+tool = "replicate_layout"
+args = { board = "{work}/demo/demo.kicad_pcb", source = { sheet = "/ch1/" } }
+expect.values = { plan_status = "applicable", "plan.targets.0.target" = "/ch2/", "plan.targets.0.matched.0.method" = "sheet_path", "plan.targets.0.net_map./ch1/MID" = "/ch2/MID", "plan.targets.0.added.tracks" = 6, "plan.targets.0.added.vias" = 1 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "move_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R101", x = 11, y = 10 }
+
+[[scenario.step]]
+tool = "replicate_layout"
+args = { board = "{work}/demo/demo.kicad_pcb", source = { sheet = "/ch1/" }, dry_run = false, expected_plan_revision = "{steps.dry.plan_revision}" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "move_footprint"
+args = { board = "{work}/demo/demo.kicad_pcb", reference = "R101", x = 10, y = 10 }
+
+[[scenario.step]]
+name = "fresh"
+tool = "replicate_layout"
+args = { board = "{work}/demo/demo.kicad_pcb", source = { sheet = "/ch1/" } }
+
+[[scenario.step]]
+tool = "replicate_layout"
+args = { board = "{work}/demo/demo.kicad_pcb", source = { sheet = "/ch1/" }, dry_run = false, expected_plan_revision = "{steps.fresh.plan_revision}" }
+expect.values = { changed = true, verdict_after = "pass" }
+
+[[scenario.step]]
+tool = "get_ratsnest"
+args = { board = "{work}/demo/demo.kicad_pcb", nets = ["/ch1/MID", "/ch2/MID"], consider_copper = true }
+expect.values = { "nets.0.segment_count" = 1, "nets.1.segment_count" = 1 }
+
+[[scenario.step]]
+tool = "run_drc"
+args = { board = "{work}/demo/demo.kicad_pcb" }
+expect.excludes = { "violations.*.rule" = ["clearance", "shorting_items", "tracks_crossing", "courtyards_overlap"] }

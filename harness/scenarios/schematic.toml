@@ -1,0 +1,1814 @@
+# SPDX-License-Identifier: Apache-2.0
+# R1 of these fixtures has pin 1 at (101.6, 72.39) and pin 2 at (101.6, 80.01).
+
+[[scenario]]
+id = "SC-SCH-502"
+title = "Wires, labels and nets of a sheet"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 101.6 72.39) (xy 127 72.39)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (label "SDA" (at 127 72.39 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (hierarchical_label "EN" (shape input) (at 101.6 80.01 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000003")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "list_schematic_wires"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "count" = 1, "wires.0.x1" = 101.6, "wires.0.x2" = 127.0, "wires.0.kind" = "wire" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "list_schematic_labels"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "count" = 2 }
+expect.contains = { "labels.*.net" = ["SDA", "EN"], "labels.*.type" = ["local", "hierarchical"] }
+
+[[scenario.step]]
+tool = "list_schematic_nets"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "count" = 2, "nets.0.name" = "EN", "nets.1.name" = "SDA" }
+
+[[scenario.step]]
+tool = "get_net_connections"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "net" = "SDA" }
+expect.values = { "net" = "/SDA", "pin_count" = 1, "pins.0.reference" = "R1", "pins.0.pin" = "1", "connectivity_source" = "netlist" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_net_components"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "net" = "SDA" }
+expect.values = { "component_count" = 1, "components.0.reference" = "R1" }
+
+[[scenario.step]]
+tool = "get_net_connections"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "net" = "NOPE" }
+expect.error = "not_found"
+
+[[scenario.step]]
+tool = "get_pin_connections"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "reference" = "R1", "pin" = "1" }
+expect.values = { "net" = "/SDA", "net_named" = true, "no_connect" = false }
+
+[[scenario.step]]
+tool = "get_component_nets"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "reference" = "R1" }
+expect.count = { "pins" = 2 }
+
+[[scenario.step]]
+tool = "get_connected_items"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "reference" = "R1" }
+expect.values = { "connected_wires" = 1, "leaves_sheet" = true }
+
+[[scenario.step]]
+tool = "validate_wire_connections"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "valid" = true }
+
+[[scenario.step]]
+tool = "validate_component_connections"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "valid" = true, "checked_pin_count" = 2 }
+
+[[scenario.step]]
+tool = "find_single_pin_nets"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "single_pin_net_count" = 2 }
+
+[[scenario.step]]
+tool = "find_shorted_nets"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "short_count" = 0 }
+
+[[scenario]]
+id = "SC-SCH-506"
+title = "A T contact without a junction"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 88.9 63.5) (xy 114.3 63.5)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (wire (pts (xy 101.6 63.5) (xy 101.6 72.39)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (label "N1" (at 88.9 63.5 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000003")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "get_net_connectivity"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "net" = "N1" }
+expect.values = { "t_points.0.has_junction" = false }
+expect.count = { "pins" = 0, "wires" = 1 }
+
+[[scenario.step]]
+tool = "find_orphan_items"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.contains = { "orphans.*.kind" = ["t_without_junction", "dangling_wire_end", "label_without_pins"] }
+
+[[scenario]]
+id = "SC-SCH-508"
+title = "Trace from a point"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 101.6 80.01) (xy 127 80.01)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (label "OUT" (at 127 80.01 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "trace_from_point"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "x" = 127.0, "y" = 80.01 }
+expect.values = { "hit" = "label", "net" = "OUT", "net_source" = "local_label", "group.pins.0.reference" = "R1" }
+
+[[scenario.step]]
+tool = "trace_from_point"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "x" = 114.3, "y" = 80.01 }
+expect.values = { "hit" = "wire_interior", "net" = "OUT" }
+
+[[scenario.step]]
+tool = "trace_from_point"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "reference" = "R1", "pin" = "2" }
+expect.values = { "hit" = "pin", "net" = "OUT" }
+
+[[scenario.step]]
+tool = "trace_from_point"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "x" = 10.0, "y" = 10.0 }
+expect.values = { "hit" = "nothing", "net" = "null" }
+
+[[scenario]]
+id = "SC-SCH-516"
+title = "Netlist summary over two sheets"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "get_netlist_summary"
+args = { "schematic" = "{work}/demo/child.kicad_sch" }
+expect.values = { "component_count" = 2, "components.0.reference" = "C1", "unconnected_pin_count" = 4, "connectivity_source" = "netlist" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_netlist_summary"
+args = { "schematic" = "{work}/demo/child.kicad_sch", "scope" = "file" }
+expect.values = { "component_count" = 1, "components.0.reference" = "C1" }
+
+[[scenario]]
+id = "SC-SCH-517"
+title = "Plan a near-miss repair"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 101.6 63.5) (xy 101.6 72.36)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (label "N" (at 101.6 63.5 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "fix_connectivity"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "dry_run" = true }
+expect.values = { "fixes_found" = 1, "fixes.0.target.reference" = "R1", "changed" = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "fix_connectivity"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "dry_run" = false }
+from_reply = { expected_plan_revision = "plan_revision" }
+expect.values = { "fixes_found" = 1, "applied" = true, "changed" = true }
+
+# Editing. F-DIVIDER is R1 (101.6, 76.2) over R2 (101.6, 91.44) and the connector J1, wired as VIN,
+# OUT and GND, with the project library okm_fixture.
+
+[[scenario]]
+id = "SC-SCH-001"
+title = "Place and snap"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "add_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", lib_id = "okm_fixture:R", x = 150.1, y = 100.2, reference = "R9", value = "1k" }
+expect.values = { reference = "R9", x = 149.86, y = 100.33, value = "1k" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "list_schematic_components"
+args = { schematic = "{work}/demo/demo.kicad_sch" }
+expect.count = { components = 4 }
+
+[[scenario]]
+id = "SC-SCH-004"
+title = "Unknown library or symbol"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "add_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", lib_id = "okm_fixture:NoSuch", x = 150, y = 100, reference = "R9" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-011"
+title = "Batch placement, one write"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "batch_add_schematic_components"
+args = { schematic = "{work}/demo/demo.kicad_sch", atomic = false, auto_position_fields = true, items = [{ lib_id = "okm_fixture:R", x = 152.4, y = 101.6, reference = "R10" }, { lib_id = "okm_fixture:R", x = 165.1, y = 101.6, reference = "R11" }] }
+expect.values = { placed_count = 2 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-014"
+title = "Delete a component"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "delete_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R2" }
+expect.values = { deleted_count = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "delete_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R2" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-016"
+title = "Edit fields, rename"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "edit_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", new_reference = "R7", value = "22k" }
+expect.values = { reference = "R7", "fields.Value" = "22k" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "get_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-020"
+title = "Property set and remove"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_schematic_component_property"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", name = "MPN", value = "RC0805" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "remove_schematic_component_property"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", name = "MPN" }
+expect.values = { removed_units = 1 }
+
+[[scenario]]
+id = "SC-SCH-022"
+title = "Move drags wiring and keeps nets"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "move_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", x = 111.76, y = 76.2, wire_mode = "drag" }
+expect.values = { reference = "R1", "moved_units.0.to.x" = 111.76 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "get_net_components"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "OUT" }
+expect.values = { component_count = 3 }
+
+[[scenario]]
+id = "SC-SCH-023"
+title = "Detach mode"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "move_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "J1", x = 152.4, y = 81.28, wire_mode = "detach" }
+expect.values = { wires_moved = 0 }
+expect.count = { detached = 3 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-028"
+title = "Rotate"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "rotate_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", rotation = 90, wire_mode = "detach" }
+expect.values = { "rotated_units.0.rotation" = 90 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-036"
+title = "Pin locations"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "get_schematic_pin_locations"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1" }
+expect.count = { pins = 2 }
+expect.values = { "pins.0.x" = 101.6, "pins.0.y" = 72.39 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-046"
+title = "Text add and list"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "add_schematic_text"
+args = { schematic = "{work}/demo/demo.kicad_sch", text = "Check me", x = 50, y = 50 }
+expect.values = { text = "Check me", x = 50, y = 50 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "list_schematic_texts"
+args = { schematic = "{work}/demo/demo.kicad_sch", contains = "check" }
+expect.count = { texts = 1 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-047"
+title = "Rectangle"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_schematic_rectangle"
+args = { schematic = "{work}/demo/demo.kicad_sch", start = { x = 20, y = 20 }, end = { x = 60, y = 40 } }
+expect.values = { action = "created" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "list_schematic_rectangles"
+args = { schematic = "{work}/demo/demo.kicad_sch" }
+expect.count = { rectangles = 1 }
+
+# sch_wiring. R1 of F-DEMO-R1 has pin 1 at (101.6, 72.39) and pin 2 at (101.6, 80.01).
+
+[[scenario]]
+id = "SC-SCH-019"
+title = "Batch edit"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "batch_edit_schematic_components"
+args = { schematic = "{work}/demo/demo.kicad_sch", items = [{ reference = "R1", value = "4k7" }, { reference = "X9", value = "1" }] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "batch_edit_schematic_components"
+args = { schematic = "{work}/demo/demo.kicad_sch", atomic = false, items = [{ reference = "R1", value = "4k7" }, { reference = "X9", value = "1" }] }
+expect.values = { updated_count = 1, "outcome.status" = "partial" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-026"
+title = "Group move"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "batch_move_schematic_components"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["R1", "R2"], dx = 2.54, dy = 0 }
+expect.values = { moved_count = 2 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "get_net_components"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "OUT" }
+expect.values = { component_count = 3 }
+
+[[scenario]]
+id = "SC-SCH-027"
+title = "Region move"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "move_schematic_region"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 120, y1 = 70, x2 = 135, y2 = 95, dx = 12.7, dy = 0, include = "symbols", wire_mode = "detach" }
+expect.values = { moved_count = 1, "selected.symbols" = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-030"
+title = "Basic annotation with dry run"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "add_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", lib_id = "okm_fixture:R", x = 152.4, y = 101.6 }
+
+[[scenario.step]]
+tool = "annotate_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", dry_run = true }
+expect.values = { "assigned.0.from" = "R?", "assigned.0.to" = "R3", written = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "annotate_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", dry_run = false }
+expect.values = { written = true, remaining_unannotated = 0 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-039"
+title = "Replace refused, then allowed for a loose part"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "replace_schematic_symbol"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R2", new_lib_id = "okm_fixture:Conn_01x03" }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_schematic_component"
+args = { schematic = "{work}/demo/demo.kicad_sch", lib_id = "okm_fixture:R", x = 152.4, y = 101.6, reference = "R9" }
+
+[[scenario.step]]
+tool = "replace_schematic_symbol"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R9", new_lib_id = "okm_fixture:Conn_01x03" }
+expect.values = { old_lib_id = "okm_fixture:R", units_replaced = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-041"
+title = "Update cache: unchanged, changed"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "update_symbols_from_library"
+args = { schematic = "{work}/demo/demo.kicad_sch", dry_run = true }
+expect.values = { updated_count = 0, unchanged_count = 2 }
+expect.unchanged = true
+
+[[scenario.step]]
+edit = { file = "demo/okm_fixture.kicad_sym", find = '\(start -1\.016 2\.54\)', replace = '(start -1.27 2.54)' }
+
+[[scenario.step]]
+tool = "update_symbols_from_library"
+args = { schematic = "{work}/demo/demo.kicad_sch", dry_run = true }
+expect.values = { updated_count = 1, unchanged_count = 1, pins_moved_count = 0 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-044"
+title = "Embedded property"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_embedded_symbol_property"
+args = { schematic = "{work}/demo/demo.kicad_sch", lib_id = "okm_fixture:R", name = "MPN", value = "RC0603" }
+expect.values = { action = "created", instances_without_property = 2 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "set_embedded_symbol_property"
+args = { schematic = "{work}/demo/demo.kicad_sch", lib_id = "okm_fixture:Nope", name = "MPN", value = "RC0603" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-045"
+title = "Remap lib_ids"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '"okm_fixture:R"', replace = '"eagle_import:R"' }
+
+[[scenario.step]]
+tool = "remap_symbol_lib_ids"
+args = { schematic = "{work}/demo/demo.kicad_sch", mapping = { "eagle_import:R" = "okm_fixture:R" }, source_library = "eagle_import" }
+expect.values = { replaced_count = 2, remaining = 0 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-048"
+title = "Mixed delete"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "delete_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["R2"], uuids = ["nope"] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["R2"], uuids = ["nope"], atomic = false }
+expect.values = { deleted_count = 1, "not_found.0" = "nope" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-049"
+title = "Wire snapping to the grid"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 50.8, y1 = 40.64, x2 = 50.8, y2 = 30.0 }
+expect.values = { "wires.0.segments.0.y2" = 30.48 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-051"
+title = "Diagonal policy"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 10.16, y1 = 10.16, x2 = 20.32, y2 = 15.24 }
+expect.error = "invalid_argument"
+expect.error_reason = "diagonal_segment"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 10.16, y1 = 10.16, x2 = 20.32, y2 = 15.24, diagonal = "route_hv" }
+expect.values = { "segment_count" = 2 }
+
+[[scenario]]
+id = "SC-SCH-053"
+title = "A T joint comes and goes"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 40.64, y1 = 123.19, x2 = 60.96, y2 = 123.19 }
+
+[[scenario.step]]
+tool = "add_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 50.8, y1 = 110.49, x2 = 50.8, y2 = 123.19 }
+expect.values = { "wires_split" = 1, "junctions_added.0.x" = 50.8 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "split_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x = 45.72, y = 123.19 }
+expect.values = { "split_at.x" = 45.72 }
+
+[[scenario.step]]
+tool = "delete_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 50.8, y1 = 110.49, x2 = 50.8, y2 = 123.19 }
+expect.values = { "deleted_count" = 1 }
+expect.count = { "junctions_removed" = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-060"
+title = "Labels: add, edit, delete"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 50.8, y1 = 50.8, x2 = 60.96, y2 = 50.8 }
+
+[[scenario.step]]
+tool = "add_schematic_net_label"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "SDA", x = 60.96, y = 50.8 }
+expect.values = { "added.0.type" = "net_label", "added.0.attached_to.kind" = "wire_end" }
+
+[[scenario.step]]
+tool = "edit_schematic_net_label"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "SDA", x = 60.96, y = 50.8, rotation = 180 }
+expect.values = { "justify" = "right" }
+
+[[scenario.step]]
+tool = "batch_edit_schematic_net_labels"
+args = { schematic = "{work}/demo/demo.kicad_sch", items = [{ "net" = "SDA", "x" = 60.96, "y" = 50.8, "rotation" = 0 }] }
+expect.values = { "edited_count" = 1 }
+
+[[scenario.step]]
+tool = "delete_schematic_net_label"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "SCL" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "delete_schematic_net_label"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "SDA", x = 60.96, y = 50.8 }
+expect.values = { "deleted_count" = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-059"
+title = "A label does not merge nets"
+fixture = "F-DEMO-R1"
+# The spec checks this against KiCad's own output only.
+
+[[scenario.step]]
+tool = "add_schematic_net_label"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "GND", x = 101.6, y = 72.39 }
+
+[[scenario.step]]
+tool = "add_schematic_net_label"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "VCC", x = 101.6, y = 72.39 }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-063"
+title = "Power symbols"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_power_symbol"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "GND", x = 50.1, y = 50.0 }
+expect.values = { "added.0.reference" = "#PWR01", "added.0.x" = 49.53, "added.0.y" = 49.53 }
+
+[[scenario.step]]
+tool = "add_power_symbol"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "WEIRD_NET", x = 60.96, y = 50.8 }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-065"
+title = "No-connect flags"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "add_no_connect"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", pin = "1" }
+expect.values = { "x" = 101.6, "y" = 72.39, "changed" = true }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "add_no_connect"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", pin = "1" }
+expect.values = { "changed" = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_no_connect"
+args = { schematic = "{work}/demo/demo.kicad_sch", x = 10.16, y = 10.16 }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "batch_add_no_connects"
+args = { schematic = "{work}/demo/demo.kicad_sch", items = [{ "x" = 101.6, "y" = 80.01 }] }
+expect.values = { "added_count" = 1 }
+
+[[scenario.step]]
+tool = "delete_no_connect"
+args = { schematic = "{work}/demo/demo.kicad_sch", x = 101.6, y = 72.39 }
+expect.values = { "deleted_count" = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-067"
+title = "A junction at a T"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_schematic_wire"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 40.64, y1 = 50.8, x2 = 60.96, y2 = 50.8 }
+
+[[scenario.step]]
+tool = "add_junction"
+args = { schematic = "{work}/demo/demo.kicad_sch", x = 50.8, y = 50.8 }
+expect.values = { "wires_split" = 1 }
+expect.count = { "added" = 1 }
+
+[[scenario]]
+id = "SC-SCH-068"
+title = "A pin onto a net"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "connect_to_net"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "TOP", reference = "R1", pin = "1", label_type = "net_label" }
+expect.values = { "direction" = "up", "item.y" = 69.85, "item.rotation" = 0 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "connect_to_net"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "TOP", reference = "R1", pin = "1", label_type = "net_label" }
+expect.values = { "changed" = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "connect_to_net"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "OTHER", reference = "R1", pin = "1", label_type = "net_label" }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-073"
+title = "Many pins onto nets"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "batch_connect_to_net"
+args = { schematic = "{work}/demo/demo.kicad_sch", items = [{ "reference" = "R1", "pin" = "1", "net" = "A" }, { "reference" = "R1", "pin" = "2", "net" = "B" }], label_type = "net_label" }
+expect.values = { "connected_count" = 2 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-078"
+title = "Point to point"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "connect_pins"
+args = { schematic = "{work}/demo/demo.kicad_sch", from = { "x" = 10.16, "y" = 10.16 }, to = { "x" = 30.48, "y" = 20.32 }, route = "hv" }
+expect.values = { "route" = "hv" }
+expect.count = { "wires" = 2 }
+
+[[scenario.step]]
+tool = "batch_connect_pins"
+args = { schematic = "{work}/demo/demo.kicad_sch", connections = [{ "from" = { "reference" = "R1", "pin" = "1" }, "to" = { "x" = 127.0, "y" = 72.39 } }] }
+expect.values = { "connected_count" = 1, "connected.0.route" = "straight" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-082"
+title = "Buses and entries"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "add_schematic_bus"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 152.4, y1 = 110.49, x2 = 203.2, y2 = 110.49 }
+expect.values = { "segment_count" = 1 }
+
+[[scenario.step]]
+tool = "add_bus_entry"
+args = { schematic = "{work}/demo/demo.kicad_sch", x = 160.02, y = 113.03, direction = "up_right" }
+expect.values = { "bus_attached" = true, "bus_side.x" = 162.56 }
+
+[[scenario]]
+id = "SC-SCH-083"
+title = "Fan out to a bus"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "add_schematic_bus"
+args = { schematic = "{work}/demo/demo.kicad_sch", x1 = 76.2, y1 = 101.6, x2 = 152.4, y2 = 101.6 }
+
+[[scenario.step]]
+tool = "add_schematic_net_label"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "D[0..7]", x = 76.2, y = 101.6 }
+
+[[scenario.step]]
+tool = "connect_pins_to_bus"
+args = { schematic = "{work}/demo/demo.kicad_sch", bus_y = 101.6, connections = [{ "reference" = "R1", "pin" = "2", "member" = "D0" }] }
+expect.values = { "connected_count" = 1, "connected.0.entry_at.y" = 99.06 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-080"
+title = "Passthrough needs both connectors"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "connect_passthrough"
+args = { schematic = "{work}/demo/demo.kicad_sch", source_reference = "R1", target_reference = "J2" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-081"
+title = "Add parts and connect them"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "batch_add_and_connect"
+args = { schematic = "{work}/demo/demo.kicad_sch", items = [{ lib_id = "Device:R", x = 101.6, y = 76.2, reference = "R1", nets = { "2" = "MID" } }, { lib_id = "Device:R", x = 127.0, y = 76.2, reference = "R2", nets = { "1" = "MID", "2" = "GND" } }, { lib_id = "power:GND", x = 152.4, y = 76.2, nets = { "GND" = "GND" } }] }
+expect.values = { "placed.2.reference" = "#PWR01", "connected.0.net" = "MID", "outcome.status" = "complete" }
+expect.count = { placed = 3, connected = 4 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "batch_add_and_connect"
+args = { schematic = "{work}/demo/demo.kicad_sch", items = [{ lib_id = "Device:R", x = 101.6, y = 101.6, reference = "R3" }, { lib_id = "Device:NOPE", x = 127.0, y = 101.6 }] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-540"
+title = "Create a sheet and set its page"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "create_schematic"
+args = { "path" = "{work}/demo/a.kicad_sch", "paper" = "A3", "portrait" = true }
+expect.values = { "width_mm" = 297.0, "height_mm" = 420.0 }
+
+[[scenario.step]]
+tool = "create_schematic"
+args = { "path" = "{work}/demo/a.kicad_sch" }
+expect.error = "conflict"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_schematic_page"
+args = { "schematic" = "{work}/demo/a.kicad_sch", "paper" = "A4" }
+expect.values = { "width_mm" = 297.0, "height_mm" = 210.0 }
+
+[[scenario]]
+id = "SC-SCH-542"
+title = "Link a child twice, copy it, delete one use and renumber"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "add_hierarchical_sheet"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_file" = "child.kicad_sch", "sheet_name" = "Second", "x" = 50.8, "y" = 101.6, "width" = 40.64, "height" = 25.4, "child_mode" = "link" }
+expect.values = { "reused_existing_file" = true, "patched_symbol_instances" = 1, "reference_changes.0.reference" = "C2", "pages.0.page" = "3" }
+
+[[scenario.step]]
+tool = "duplicate_hierarchical_sheet"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "source_sheet_name" = "Second", "new_sheet_name" = "Copy", "new_file" = "copy.kicad_sch", "x" = 50.8, "y" = 152.4 }
+expect.values = { "reference_changes.0.reference" = "C3", "pages.0.page" = "4" }
+
+[[scenario.step]]
+tool = "delete_hierarchical_sheet"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "Second" }
+expect.values = { "pruned_instance_entries" = 1, "child_file_preserved" = true }
+
+[[scenario.step]]
+tool = "renumber_sheet_pages"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "renumbered_count" = 1, "pages.2.page" = "3" }
+
+[[scenario.step]]
+tool = "get_sheet_hierarchy"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "sheet_count" = 3 }
+expect.contains = { "root.children.*.name" = ["child", "Copy"], "root.children.*.page" = ["2", "3"] }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "add_hierarchical_sheet"
+args = { "schematic" = "{work}/demo/child.kicad_sch", "sheet_file" = "demo.kicad_sch", "sheet_name" = "Loop" }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-549"
+title = "Sheet pins"
+fixture = "F-HIER"
+
+[[scenario.step]]
+tool = "add_sheet_pin"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "child", "pin_name" = "IN", "pin_type" = "input", "x" = 152.4, "y" = 81.28, "side" = "left" }
+expect.values = { "side" = "left", "child_label_exists" = false }
+
+[[scenario.step]]
+tool = "add_sheet_pin"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "child", "pin_name" = "OFF", "pin_type" = "input", "x" = 160.02, "y" = 81.28, "side" = "top" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "validate_sheet_pins"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "issue_count" = 1, "issues.0.pins_without_labels.0" = "IN" }
+
+[[scenario.step]]
+tool = "edit_sheet_pin"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "child", "pin_name" = "IN", "new_name" = "SDA", "pin_type" = "bidirectional" }
+expect.values = { "pin.name" = "SDA", "pin.pin_type" = "bidirectional" }
+
+[[scenario.step]]
+tool = "delete_sheet_pin"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "child", "pin_name" = "SDA" }
+expect.values = { "deleted_pin" = "SDA" }
+
+[[scenario.step]]
+tool = "move_hierarchical_sheet"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "child", "x" = 152.4, "y" = 101.6 }
+expect.values = { "x" = 152.4, "y" = 101.6, "changed" = true }
+
+[[scenario.step]]
+tool = "edit_hierarchical_sheet"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "child", "new_name" = "Amp", "width" = 40.64, "height" = 25.4 }
+expect.values = { "sheet.name" = "Amp", "sheet.width" = 40.64, "changed_fields" = ["name", "size"] }
+
+[[scenario.step]]
+edit = { file = "demo/child.kicad_sch", find = '\)\s*$', replace = '(hierarchical_label "OUT" (shape output) (at 50.8 50.8 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000010")))' }
+
+[[scenario.step]]
+tool = "import_sheet_pins"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "sheet_name" = "Amp", "side" = "right" }
+expect.values = { "imported_pins.0.name" = "OUT", "imported_pins.0.pin_type" = "output", "imported_pins.0.x" = 193.04 }
+
+[[scenario]]
+id = "SC-SCH-552"
+title = "Variants"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "create_variant"
+args = { "project" = "{work}/demo/demo.kicad_pro", "name" = "Lite", "description" = "cheap" }
+expect.values = { "variant_count" = 1, "variant.name" = "Lite" }
+
+[[scenario.step]]
+tool = "set_component_variant"
+args = { "project" = "{work}/demo/demo.kicad_pro", "schematic" = "{work}/demo/demo.kicad_sch", "reference" = "R1", "variant" = "Lite", "dnp" = true }
+expect.values = { "changed" = true, "units.0.dnp" = true }
+
+[[scenario.step]]
+tool = "get_component_variant"
+args = { "project" = "{work}/demo/demo.kicad_pro", "schematic" = "{work}/demo/demo.kicad_sch", "reference" = "R1", "variant" = "Lite" }
+expect.values = { "units.0.dnp" = true }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "list_variants"
+args = { "project" = "{work}/demo/demo.kicad_pro" }
+expect.values = { "variants.0.name" = "Lite" }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-084"
+title = "Find and place templates"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "list_template_categories"
+args = {}
+expect.values = { "total_templates" = 6 }
+
+[[scenario.step]]
+tool = "search_templates"
+args = { "query" = "regulator" }
+expect.contains = { "templates.*.id" = ["ldo_3v3", "buck_converter"] }
+
+[[scenario.step]]
+tool = "get_template"
+args = { "template_id" = "nope" }
+expect.error = "not_found"
+
+[[scenario.step]]
+tool = "apply_template"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "template_id" = "i2c_pullups" }
+expect.values = { "reference_map.R1" = "R1", "reference_map.R2" = "R2" }
+
+[[scenario.step]]
+tool = "apply_template"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "template_id" = "i2c_pullups", "x" = 152.4, "connect" = true }
+expect.values = { "reference_map.R1" = "R3", "connections.0.done" = true }
+
+[[scenario]]
+id = "SC-SCH-518"
+title = "Overlapping labels and wires"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 50.8 50.8) (xy 63.5 50.8)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (wire (pts (xy 58.42 50.8) (xy 76.2 50.8)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (label "A" (at 50.8 101.6 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000003")) (label "B" (at 50.8 101.6 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000004")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "check_schematic_overlaps"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "overlap_count" = 2, "counts.label_overlap" = 1, "counts.wire_overlap" = 1 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-519"
+title = "A wire through a body"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 96.52 76.2) (xy 106.68 76.2)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "find_wires_crossing_symbols"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "crossing_count" = 1, "crossings.0.reference" = "R1" }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-520"
+title = "Legibility of a clean sheet"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "check_schematic_legibility"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "total" = 0 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-521"
+title = "Layout"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 50.8 50.8) (xy 63.5 50.8)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "get_schematic_layout"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "include_wires" = false }
+expect.values = { "component_count" = 1, "components.0.reference" = "R1" }
+expect.count = { "wires" = 0 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-522"
+title = "Off-grid report and fix"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 50.8 50.8) (xy 63.7 50.8)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "lint_schematic_offgrid"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "grid" = 1.27 }
+expect.values = { "offender_count" = 1, "offenders.0.needs_human" = false, "fixed" = 0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "lint_schematic_offgrid"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "grid" = 1.27, "fix" = true }
+expect.values = { "fixed" = 1 }
+
+[[scenario]]
+id = "SC-SCH-523"
+title = "A grid of zero"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "lint_schematic_offgrid"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "grid" = 0 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-524"
+title = "Cosmetic lint plan"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "lint_schematic_cosmetic"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "dry_run" = true }
+expect.values = { "dry_run" = true, "changed" = false }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-525"
+title = "Declutter plan"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(label "LONG_NAME_A" (at 50.8 50.8 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (label "LONG_NAME_B" (at 55.88 50.8 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "suggest_schematic_declutter"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "dry_run" = true }
+expect.present = ["proposals.0.label_uuid"]
+expect.values = { "applied" = false, "score.overlaps_after" = 0 }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-526"
+title = "Autoplace fields"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "autoplace_schematic_fields"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "mode" = "auto" }
+expect.present = ["moved_count"]
+
+[[scenario.step]]
+tool = "check_schematic_legibility"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "counts.text_over_text" = 0 }
+
+[[scenario]]
+id = "SC-SCH-527"
+title = "Reset fields to the library"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "autoplace_schematic_fields"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "mode" = "library" }
+expect.present = ["moved_count"]
+
+[[scenario]]
+id = "SC-SCH-528"
+title = "Place a field"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "set_schematic_field_position"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "items" = [{ "reference" = "R1", "field" = "Reference", "x" = 110.49, "y" = 76.2, "angle" = 0, "visible" = true }] }
+expect.values = { "applied.0.drawn_angle" = 0, "applied.0.x" = 110.49, "outcome.status" = "complete" }
+
+[[scenario]]
+id = "SC-SCH-529"
+title = "Render a sheet"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "render_schematic"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "width_px" = 800 }
+expect.values = { "format" = "png", "width_px" = 800 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "render_schematic"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "width_px" = 5000 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-SCH-531"
+title = "Visual baseline"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "compare_visual_baseline"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "status" = "no_baseline" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_visual_baseline"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "width_px" = 800 }
+expect.values = { "replaced" = false }
+
+[[scenario.step]]
+tool = "compare_visual_baseline"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "status" = "PASS", "changed_pixels" = 0 }
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(text "CHANGED" (at 101.6 50.8 0) (effects (font (size 10 10))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000009")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "compare_visual_baseline"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "status" = "DRIFT", "source_changed_since_baseline" = true }
+
+[[scenario]]
+id = "SC-INV-SCH-034"
+title = "Create, edit and read a drawing sheet"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_drawing_sheet"
+args = { "path" = "{work}/demo/frame.kicad_wks", "action" = "create", "items" = [{ "kind" = "rect", "start" = { "x" = 0, "y" = 0, "corner" = "top_left" }, "end" = { "x" = 0, "y" = 0 } }] }
+expect.values = { "changed" = true, "items.0.kind" = "rect" }
+
+[[scenario.step]]
+tool = "set_drawing_sheet"
+args = { "path" = "{work}/demo/frame.kicad_wks", "action" = "add", "items" = [{ "kind" = "text", "text" = "${TITLE}", "pos" = { "x" = 50, "y" = 10 }, "page_option" = "first" }] }
+expect.values = { "items.1.keywords.0" = "TITLE", "items.1.page_option" = "first" }
+
+[[scenario.step]]
+tool = "set_drawing_sheet"
+args = { "path" = "{work}/demo/frame.kicad_wks", "action" = "edit", "items" = [{ "index" = 7, "text" = "x" }] }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_drawing_sheet"
+args = { "path" = "{work}/demo/frame.kicad_wks", "action" = "create" }
+expect.error = "conflict"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "get_drawing_sheet"
+args = { "path" = "{work}/demo/frame.kicad_wks" }
+expect.values = { "source" = "file", "items.1.text" = "${TITLE}" }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-006"
+title = "Table create, merge, export"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_schematic_table"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "action" = "create", "origin" = { "x" = 50.8, "y" = 50.8 }, "column_widths" = [10.16, 10.16, 10.16], "cells" = [["A", "B", "C"], ["1", "2", "3"], ["4", "5", "6"]], "header" = true }
+expect.values = { "rows" = 3, "cols" = 3, "header" = true }
+
+[[scenario.step]]
+tool = "set_schematic_table"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "action" = "create", "origin" = { "x" = 50.8, "y" = 50.8 }, "column_widths" = [10.16], "cells" = [["A"], ["1", "2"]] }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-016"
+title = "Copy a part with each annotation mode"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "copy_schematic_items"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "references" = ["R1"], "dx" = 25.4, "dy" = 0, "annotation" = "keep" }
+expect.error = "conflict"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "copy_schematic_items"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "references" = ["R1"], "dx" = 25.4, "dy" = 0, "annotation" = "increment" }
+expect.values = { "created.0.reference" = "R2", "created.0.kind" = "symbol" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-INV-SCH-017"
+title = "Footprint assignment"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "assign_footprints"
+args = { "action" = "apply", "schematic" = "{work}/demo/demo.kicad_sch", "assignments" = [{ "reference" = "R9", "footprint" = "Resistor_SMD:R_0603_1608Metric" }] }
+expect.values = { "skipped.0.reason" = "not_found", "changed" = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "assign_footprints"
+args = { "action" = "import_cmp", "schematic" = "{work}/demo/demo.kicad_sch", "cmp_file" = "{work}/demo/none.cmp" }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-023"
+title = "Design blocks: list and search a project library"
+fixture = "F-BLOCKS"
+
+[[scenario.step]]
+tool = "list_design_blocks"
+args = { "project" = "{work}/demo" }
+expect.count = { "blocks" = 2 }
+expect.values = { "blocks.0.id" = "blocks:ldo", "blocks.0.has_board" = true, "blocks.1.id" = "blocks:led", "blocks.1.has_board" = false, "libraries.0.status" = "ok", "truncated" = false }
+
+[[scenario.step]]
+tool = "list_design_blocks"
+args = { "project" = "{work}/demo", "query" = "ldo" }
+expect.values = { "blocks.0.name" = "ldo" }
+
+[[scenario.step]]
+tool = "list_design_blocks"
+args = { "project" = "{work}/demo", "library" = "nope" }
+expect.error = "not_found"
+
+[[scenario]]
+id = "SC-INV-SCH-024"
+title = "Design blocks: save a selection, refuse a second save"
+fixture = "F-BLOCKS"
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:ldo", "schematic" = "{work}/demo/demo.kicad_sch", "x" = 50.8, "y" = 50.8, "annotation" = "increment", "dry_run" = false }
+expect.values = { "changed" = true }
+
+[[scenario.step]]
+tool = "save_design_block"
+args = { "project" = "{work}/demo", "library" = "blocks", "name" = "pair", "source" = { "schematic" = "{work}/demo/demo.kicad_sch", "references" = ["R1", "R2"] }, "description" = "Two resistors" }
+expect.values = { "id" = "blocks:pair", "symbol_count" = 2, "has_board" = false }
+expect.files = ["demo/blocks.kicad_blocks/pair.kicad_block/pair.kicad_sch", "demo/blocks.kicad_blocks/pair.kicad_block/pair.json"]
+expect.exports = ["demo/blocks.kicad_blocks/pair.kicad_block/pair.kicad_sch"]
+
+[[scenario.step]]
+tool = "save_design_block"
+args = { "project" = "{work}/demo", "library" = "blocks", "name" = "pair", "source" = { "schematic" = "{work}/demo/demo.kicad_sch", "references" = ["R1"] } }
+expect.error = "conflict"
+expect.error_reason = "block_exists"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "save_design_block"
+args = { "project" = "{work}/demo", "library" = "blocks", "name" = "a/b", "source" = { "schematic" = "{work}/demo/demo.kicad_sch", "references" = ["R1"] } }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-001"
+title = "Text item"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_schematic_text_item"
+args = { schematic = "{work}/demo/demo.kicad_sch", text = "Rev ${REVISION}", x = 50.0, y = 50.0, size = 2.0, rotation = 90, href = "#2" }
+expect.values = { "text" = "Rev ${REVISION}", "rotation" = 90, "href" = "#2", "kind" = "text" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-INV-SCH-002"
+title = "Text box and validation"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_schematic_text_item"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "textbox", text = "Note", start = { x = 20.0, y = 20.0 }, end = { x = 10.0, y = 40.0 }, border = { style = "dash" }, fill = { color = { r = 255, g = 255, b = 0 } } }
+expect.values = { "start.x" = 10.0, "start.y" = 20.0, "end.x" = 20.0, "border.style" = "dash" }
+
+[[scenario.step]]
+tool = "set_schematic_text_item"
+args = { schematic = "{work}/demo/demo.kicad_sch", text = "x", x = 1.0, y = 1.0, rotation = 45 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-003"
+title = "Shapes"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_schematic_shape"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "polyline", closed = true, points = [{ x = 10.0, y = 10.0 }, { x = 20.0, y = 10.0 }, { x = 20.0, y = 20.0 }] }
+expect.values = { "closed" = true, "points.3.x" = 10.0 }
+
+[[scenario.step]]
+tool = "set_schematic_shape"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "bezier", control_points = [{ x = 80.0, y = 50.0 }, { x = 85.0, y = 40.0 }, { x = 90.0, y = 60.0 }, { x = 95.0, y = 50.0 }] }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "set_schematic_shape"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "arc", start = { x = 60.0, y = 50.0 }, mid = { x = 65.0, y = 50.0 }, end = { x = 70.0, y = 50.0 } }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-004"
+title = "Rule area"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "set_schematic_shape"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "rule_area", points = [{ x = 91.44, y = 66.04 }, { x = 111.76, y = 66.04 }, { x = 111.76, y = 86.36 }, { x = 91.44, y = 86.36 }] }
+expect.values = { "rule_area.contained_references.0" = "R1", "rule_area.in_bom" = true }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-INV-SCH-005"
+title = "An image that cannot be read"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_schematic_image"
+args = { schematic = "{work}/demo/demo.kicad_sch", image = "{work}/demo/demo.kicad_pro", x = 100.0, y = 100.0 }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-012"
+title = "Schematic group"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "set_schematic_group"
+args = { schematic = "{work}/demo/demo.kicad_sch", action = "create", name = "div", members = { references = ["R1"] } }
+expect.values = { "groups.0.name" = "div", "groups.0.members.0.reference" = "R1" }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "set_schematic_group"
+args = { schematic = "{work}/demo/demo.kicad_sch", action = "ungroup", group = "div" }
+expect.count = { groups = 0 }
+
+[[scenario]]
+id = "SC-INV-SCH-007"
+title = "Bulk restyle"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "restyle_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", kinds = ["field"], references = ["R1"], fields = ["Value"], text = { size = 1.0 }, dry_run = true }
+expect.values = { "count" = 1, "changed_items.0.properties.0" = "text.size" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "restyle_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", kinds = ["field"], references = ["R1"], fields = ["Value"], text = { size = 1.0 } }
+expect.values = { "count" = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-INV-SCH-008"
+title = "Repeat a component"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "repeat_schematic_item"
+args = { schematic = "{work}/demo/demo.kicad_sch", reference = "R1", count = 2, dx = 25.4, dy = 0.0 }
+expect.values = { "created.1.x" = 152.4, "created.1.kind" = "symbol" }
+expect.count = { created = 2 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-INV-SCH-009"
+title = "Swap positions"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(label "X" (at 127 63.5 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "swap_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "positions", a = { reference = "R1" }, b = { uuid = "5f0b6c1e-0000-4a0c-9d55-000000000001" } }
+expect.count = { net_changes = 0, swapped = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "swap_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "pin_labels", a = { reference = "R1", pin = "1" }, b = { reference = "R1", pin = "2" } }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-010"
+title = "Pin swaps across components are refused"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "swap_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", kind = "pins", a = { reference = "R1", pin = "1" }, b = { reference = "R2", pin = "1" } }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-011"
+title = "Align"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(text "Note" (exclude_from_sim no) (at 127 63.5 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "align_schematic_items"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["R1"], uuids = ["5f0b6c1e-0000-4a0c-9d55-000000000001"], mode = "left", anchor = "first" }
+expect.values = { "moves.0.id" = "5f0b6c1e-0000-4a0c-9d55-000000000001" }
+expect.count = { moves = 1 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-INV-SCH-014"
+title = "Search and copy as text"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "search_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", query = "^R\\d+$", regex = true, in = ["references"] }
+expect.values = { "total" = 1, "matches.0.text" = "R1", "matches.0.kind" = "symbol" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "search_schematic"
+args = { schematic = "{work}/demo/demo.kicad_sch", query = "(", regex = true }
+expect.error = "invalid_argument"
+
+[[scenario]]
+id = "SC-INV-SCH-015"
+title = "Replace with a plan"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "replace_schematic_text"
+args = { schematic = "{work}/demo/demo.kicad_sch", query = "R1", replacement = "R7", in = ["references"] }
+expect.values = { "plan.0.before" = "R1", "plan.0.after" = "R7", "dry_run" = true }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "replace_schematic_text"
+args = { schematic = "{work}/demo/demo.kicad_sch", query = "R1", replacement = "R7", in = ["references"], dry_run = false, expected_plan_revision = "p1:stale" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-019"
+title = "Multiple top-level sheets"
+fixture = "F-DEMO"
+
+[[scenario.step]]
+tool = "set_top_level_sheets"
+args = { project = "{work}/demo", action = "list" }
+expect.values = { "top_level_sheets.0.file" = "demo.kicad_sch", "changed" = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_top_level_sheets"
+args = { project = "{work}/demo", action = "add", file = "power.kicad_sch", name = "Power" }
+expect.values = { "top_level_sheets.1.name" = "Power", "top_level_sheets.1.page" = "2" }
+
+[[scenario.step]]
+tool = "set_top_level_sheets"
+args = { project = "{work}/demo", action = "reorder", order = ["power.kicad_sch", "demo.kicad_sch"] }
+expect.values = { "top_level_sheets.0.file" = "power.kicad_sch" }
+
+[[scenario.step]]
+tool = "set_top_level_sheets"
+args = { project = "{work}/demo", action = "remove", file = "demo.kicad_sch" }
+expect.values = { "top_level_sheets.0.file" = "power.kicad_sch" }
+
+[[scenario.step]]
+tool = "set_top_level_sheets"
+args = { project = "{work}/demo", action = "remove", file = "power.kicad_sch" }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-021"
+title = "Variant rename, copy, delete"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "create_variant"
+args = { project = "{work}/demo/demo.kicad_pro", name = "LITE" }
+expect.values = { "variant_count" = 1 }
+
+[[scenario.step]]
+tool = "set_component_variant"
+args = { project = "{work}/demo/demo.kicad_pro", schematic = "{work}/demo/demo.kicad_sch", reference = "R1", variant = "LITE", dnp = true }
+expect.values = { "changed" = true }
+
+[[scenario.step]]
+name = "copy"
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "copy", variant = "LITE", new_name = "FULL" }
+expect.values = { "dry_run" = true, "plan.1.clauses_changed" = 1, "variants.1.name" = "FULL" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "copy", variant = "LITE", new_name = "FULL", dry_run = false, expected_plan_revision = "{steps.copy.plan_revision}" }
+expect.values = { "changed" = true, "variants.1.name" = "FULL" }
+
+[[scenario.step]]
+tool = "get_component_variant"
+args = { project = "{work}/demo/demo.kicad_pro", schematic = "{work}/demo/demo.kicad_sch", reference = "R1", variant = "FULL" }
+expect.values = { "units.0.dnp" = true }
+expect.unchanged = true
+
+[[scenario.step]]
+name = "rename"
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "rename", variant = "LITE", new_name = "BASIC" }
+expect.values = { "dry_run" = true }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "rename", variant = "LITE", new_name = "BASIC", dry_run = false, expected_plan_revision = "p1:stale" }
+expect.error = "stale_target"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "rename", variant = "LITE", new_name = "BASIC", dry_run = false, expected_plan_revision = "{steps.rename.plan_revision}" }
+expect.values = { "changed" = true, "variants.0.name" = "BASIC" }
+
+[[scenario.step]]
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "describe", variant = "BASIC", description = "cheap" }
+expect.values = { "changed" = true, "variants.0.description" = "cheap" }
+
+[[scenario.step]]
+name = "delete"
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "delete", variant = "FULL" }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "delete", variant = "FULL", dry_run = false, expected_plan_revision = "{steps.delete.plan_revision}" }
+expect.values = { "changed" = true }
+expect.count = { variants = 1 }
+
+[[scenario.step]]
+tool = "get_component_variant"
+args = { project = "{work}/demo/demo.kicad_pro", schematic = "{work}/demo/demo.kicad_sch", reference = "R1", variant = "BASIC" }
+expect.values = { "units.0.dnp" = true }
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-020"
+title = "Top-level sheets on KiCad 9"
+fixture = "F-DEMO"
+kicad_version = "9"
+
+[[scenario.step]]
+tool = "set_top_level_sheets"
+args = { project = "{work}/demo", action = "list" }
+expect.values = { "top_level_sheets.0.file" = "demo.kicad_sch" }
+expect.count = { top_level_sheets = 1 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_top_level_sheets"
+args = { project = "{work}/demo", action = "add", file = "power.kicad_sch" }
+expect.error = "unsupported_capability"
+expect.unchanged = true
+expect.no_files = ["demo/power.kicad_sch"]
+
+[[scenario]]
+id = "SC-INV-SCH-022"
+title = "Variant tools on KiCad 9"
+fixture = "F-DEMO"
+kicad_version = "9"
+
+[[scenario.step]]
+write = { file = "demo/demo.kicad_pro", text = '{ "meta": { "filename": "demo.kicad_pro", "version": 3 }, "schematic": { "variants": [ { "name": "LITE" } ] } }' }
+
+[[scenario.step]]
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "rename", variant = "LITE", new_name = "BASIC" }
+expect.error = "unsupported_capability"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-022-LIVE"
+title = "Live current variant"
+fixture = "F-DIVIDER"
+kicad = "demo/demo.kicad_pcb"
+
+[[scenario.step]]
+tool = "edit_variant"
+args = { project = "{work}/demo/demo.kicad_pro", action = "set_current", variant = "LITE", target = "live_board", board = "{work}/demo/demo.kicad_pcb" }
+# KiCad 10.0.6 has no variant commands in its API; a later release may answer not_found instead.
+expect.error = "unsupported_capability"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-028"
+title = "Simulation model fields"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "set_simulation_model"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["J1"], model = { kind = "builtin", device = "V", type = "DC", params = { dc = 5 } }, pin_map = { "1" = "+", "3" = "-" } }
+expect.values = { "components.0.fields" = { "Sim.Device" = "V", "Sim.Type" = "DC", "Sim.Params" = "dc=5", "Sim.Pins" = "1=+ 3=-" } }
+
+[[scenario.step]]
+tool = "set_simulation_model"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["R2"], exclude_from_sim = true }
+expect.values = { "components.0.exclude_from_sim" = true }
+
+[[scenario.step]]
+tool = "set_simulation_model"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["R1"], model = { kind = "builtin" } }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+# ngspice is optional, so the harness checks only what is refused before it would run.
+[[scenario]]
+id = "SC-INV-SCH-031"
+title = "Simulation inputs that never reach ngspice"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "run_simulation"
+args = { schematic = "{work}/demo/demo.kicad_sch", analysis = { kind = "op" }, directives = [".control"] }
+expect.error = "invalid_argument"
+expect.error_reason = "directive_not_allowed"
+
+[[scenario]]
+id = "SC-INV-SCH-025"
+title = "Design blocks: place inline twice and as a sheet"
+fixture = "F-BLOCKS"
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:led", "schematic" = "{work}/demo/demo.kicad_sch", "x" = 100, "y" = 100, "repeat" = { "count" = 2, "dx" = 20 }, "annotation" = "increment" }
+expect.values = { "dry_run" = true, "changed" = false }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:led", "schematic" = "{work}/demo/demo.kicad_sch", "x" = 100, "y" = 100, "repeat" = { "count" = 2, "dx" = 20 }, "annotation" = "increment", "dry_run" = false }
+expect.values = { "changed" = true }
+expect.count = { "schematic_created" = 2 }
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:led", "schematic" = "{work}/demo/demo.kicad_sch", "mode" = "sheet", "x" = 50.8, "y" = 50.8, "annotation" = "increment", "dry_run" = false }
+expect.values = { "sheet.names.0" = "led" }
+expect.files = ["demo/led.kicad_sch"]
+expect.path_exists = ["sheet.file"]
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:nope", "schematic" = "{work}/demo/demo.kicad_sch", "x" = 0, "y" = 0 }
+expect.error = "not_found"
+expect.unchanged = true
+
+[[scenario]]
+id = "SC-INV-SCH-026"
+title = "Design blocks: place linked with the block's board"
+fixture = "F-BLOCKS"
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:ldo", "schematic" = "{work}/demo/demo.kicad_sch", "x" = 50.8, "y" = 50.8, "annotation" = "increment", "linked" = true, "board" = "{work}/demo/demo.kicad_pcb", "board_mode" = "place", "board_x" = 50, "board_y" = 50, "dry_run" = false }
+expect.values = { "changed" = true, "tracks_added" = 5 }
+expect.count = { "group" = 1, "board_changes" = 3 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:ldo", "schematic" = "{work}/demo/demo.kicad_sch", "x" = 152.4, "y" = 50.8, "annotation" = "increment", "board" = "{work}/demo/demo.kicad_pcb", "board_mode" = "apply_layout", "dry_run" = false }
+expect.values = { "changed" = true, "footprints_added" = 3, "tracks_added" = 5 }
+expect.count = { "board_changes" = 3 }
+
+[[scenario]]
+id = "SC-INV-SCH-027"
+title = "Design blocks: update linked placements from the library"
+fixture = "F-BLOCKS"
+
+[[scenario.step]]
+tool = "place_design_block"
+args = { "block" = "blocks:ldo", "schematic" = "{work}/demo/demo.kicad_sch", "x" = 50.8, "y" = 50.8, "annotation" = "increment", "linked" = true, "dry_run" = false }
+expect.values = { "changed" = true }
+
+[[scenario.step]]
+tool = "update_design_block"
+args = { "action" = "update_instances", "block" = "blocks:ldo", "project" = "{work}/demo" }
+expect.values = { "dry_run" = true }
+expect.count = { "plan" = 1, "plan.0.added" = 0, "plan.0.removed" = 0 }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "update_design_block"
+args = { "action" = "update_instances", "block" = "blocks:ldo", "project" = "{work}/demo", "dry_run" = false }
+expect.values = { "changed" = true }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-511"
+title = "Orphans"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 101.6 72.39) (xy 114.3 72.39)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (label "FREE" (at 50.8 50.8 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (wire (pts (xy 63.5 101.6) (xy 76.2 101.6)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000003")) (no_connect (at 101.6 80.01) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000004")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "find_orphan_items"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "kinds" = ["dangling_wire_end", "floating_label", "unconnected_pin"] }
+expect.values = { "orphan_count" = 4 }
+expect.contains = { "orphans.*.kind" = ["dangling_wire_end", "floating_label"] }
+
+[[scenario.step]]
+tool = "find_orphan_items"
+args = { "schematic" = "{work}/demo/demo.kicad_sch", "kinds" = ["dangling_wire_end", "t_without_junction"] }
+expect.values = { "orphan_count" = 3 }
+
+[[scenario.step]]
+tool = "validate_wire_connections"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "valid" = false, "floating_count" = 3 }
+
+[[scenario.step]]
+tool = "validate_component_connections"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "valid" = true }
+
+[[scenario]]
+id = "SC-SCH-513"
+title = "Shorts"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_sch", find = '\(sheet_instances', replace = '(wire (pts (xy 101.6 72.39) (xy 127 72.39)) (stroke (width 0) (type default)) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000001")) (label "A" (at 101.6 72.39 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000002")) (label "B" (at 127 72.39 0) (effects (font (size 1.27 1.27))) (uuid "5f0b6c1e-0000-4a0c-9d55-000000000003")) (sheet_instances' }
+
+[[scenario.step]]
+tool = "find_shorted_nets"
+args = { "schematic" = "{work}/demo/demo.kicad_sch" }
+expect.values = { "short_count" = 1, "shorts.0.names" = ["A", "B"] }
+
+[[scenario]]
+id = "HX-SCH-001"
+title = "Many pins onto one net (the net + pins form)"
+fixture = "F-DEMO-R1"
+
+[[scenario.step]]
+tool = "batch_connect_to_net"
+args = { schematic = "{work}/demo/demo.kicad_sch", net = "A", pins = [{ "reference" = "R1", "pin" = "1" }, { "reference" = "R1", "pin" = "2" }], label_type = "net_label", stub_length = 2.54 }
+expect.values = { "connected_count" = 2 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "HX-SCH-002"
+title = "Group move that leaves the wiring"
+fixture = "F-DIVIDER"
+
+[[scenario.step]]
+tool = "batch_move_schematic_components"
+args = { schematic = "{work}/demo/demo.kicad_sch", references = ["R1", "R2"], dx = 2.54, dy = 0, wire_mode = "detach" }
+expect.values = { moved_count = 2 }
+expect.exports = ["demo/demo.kicad_sch"]
+
+[[scenario]]
+id = "SC-SCH-H01"
+title = "Rename a part in one use of a shared sheet"
+fixture = "F-INV-MC"
+
+[[scenario.step]]
+tool = "edit_schematic_component"
+args = { schematic = "{work}/demo/ch.kicad_sch", reference = "R201", new_reference = "R301", sheet_instance_path = "/ch2/" }
+expect.values = { reference = "R101", "changes.0.field" = "Reference", "changes.0.units" = 1 }
+expect.contains = { "units.0.instances.*.reference" = ["R101", "R301"] }
+expect.exports = ["demo/ch.kicad_sch"]
+
+[[scenario.step]]
+tool = "get_schematic_component"
+args = { schematic = "{work}/demo/ch.kicad_sch", reference = "R101" }
+expect.contains = { "units.0.instances.*.reference" = ["R101", "R301"] }
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "edit_schematic_component"
+args = { schematic = "{work}/demo/ch.kicad_sch", reference = "R301", new_reference = "R101", sheet_instance_path = "/ch2/" }
+expect.error = "conflict"
+expect.error_reason = "reference_in_use"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "edit_schematic_component"
+args = { schematic = "{work}/demo/ch.kicad_sch", reference = "C101", new_reference = "C9" }
+expect.contains = { "warnings.*.code" = ["reference_shared_across_uses"] }
