@@ -66,7 +66,7 @@ The classifiers are shared and live in one place (A-REV-02): power and ground ne
 
 ### R7. Later-phase checks
 
-Each check below is part of OKM's contract but is scheduled in a later roadmap phase (M9, see 06-roadmap.md). Until a check ships, the audit lists it in `not_checked`, so a verdict never implies it ran:
+Each check below is part of OKM's contract but was deferred from v1. Until a check ships, the audit lists it in `not_checked`, so a verdict never implies it ran:
 
 | Audit | Later-phase check | Why later / interim coverage |
 |---|---|---|

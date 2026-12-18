@@ -79,12 +79,12 @@ The project's standing decisions, first set on 2026-12-16. Findings and smaller 
 - The schematic viewer delegates to a configured command or the OS handler (OQ-06).
 - Eagle import goes through kicad-cli first. An in-house converter comes later (OQ-07).
 - Other [Design] items in `docs/spec/05-open-questions.md` take the spec's stated assumption, recorded in `docs/decision-log.md` as each is implemented. [Verify] items are settled by tests.
-- **Standards tables (OQ-74): transcribe them.**
+- **Standards tables (OQ-75): transcribe them.**
   - Numeric tables from IPC-2221B, IPC-6012, IPC-7351B and MIL-STD-889 may be transcribed.
   - They live only in a separate data directory, `src/open_kicad_mcp/data/standards/`. Use one file per standard, with a header stating the source, edition and table numbers, so the data can be removed or replaced as a unit.
   - Code reads them through one loader. Users can override any table with their own file.
   - Don't copy the standards' prose.
-- **OQ-75 to OQ-85 take the spec's stated assumption:**
+- **OQ-76 to OQ-85 take the spec's stated assumption:**
   - IPC-2152 uses a published curve fit, with the citation.
   - `set_kicad_settings` stays strict.
   - HyperLynx export stays experimental.

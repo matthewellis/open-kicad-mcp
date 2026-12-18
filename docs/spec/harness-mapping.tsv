@@ -260,7 +260,7 @@ rename_project	project	project	active	all files incl .kicad_dru/.kicad_prl, all 
 snapshot_project	project	project	active	PDFs and/or design-file copy into <project>/.okm/snapshots by default, manifest
 get_kicad_status	project	project	active	per-board write route
 launch_kicad	project	project	active	never used by tests; OKM_TEST_SANDBOX refuses
-open_schematic_viewer	project	project	active	phase M9; delegates to configured viewer or OS SVG handler
+open_schematic_viewer	project	project	active	; delegates to configured viewer or OS SVG handler
 get_editor_state	project	editor	active	kicad_unavailable when no editor
 get_editor_selection	project	editor	active	wrong_document with reasons
 set_editor_selection	project	editor	active	replace operation
@@ -287,7 +287,7 @@ get_project_config	config	config	active	.okm/project.json; project required
 set_project_config	config	config	active	.okm/project.json
 get_effective_config	config	config	active	guidelines concatenated; origins map
 add_design_guideline	config	config	active	idempotent
-remove_design_guideline	config	config	active	phase M11
+remove_design_guideline	config	config	active	
 list_design_guidelines	config	config	active	
 export_gerbers	export-manufacturing	export	active	single-file as mode=single_file (emulated on KiCad 10); default layer set = fabrication set; drill included by default
 export_drill	export-manufacturing	export	active	OKM defaults separate PTH/NPTH, mm, absolute origin
@@ -306,7 +306,7 @@ export_schematic_pdf	export-manufacturing	export	active	all_sheets=false -> root
 export_schematic_svg	export-manufacturing	export	active	.svg output = single page at exact path; directory = all pages
 export_schematic_dxf	export-manufacturing	export	active	
 export_schematic_ps	export-manufacturing	export	active	
-export_schematic_hpgl	export-manufacturing	export	active	capability-gated; phase M8
+export_schematic_hpgl	export-manufacturing	export	active	capability-gated
 export_manufacturing_package	export-manufacturing	manufacturing	active	all-or-nothing; OKM CPL policy format; designator check for all fabs; JLCPCB assembly live_only
 validate_for_manufacturing	export-manufacturing	manufacturing	active	blocked->INCOMPLETE; actual track widths checked
 estimate_cost	export-manufacturing	manufacturing	active	all Edge.Cuts geometry; extra term floored; oshpark area-based; numeric output
@@ -319,115 +319,115 @@ run_design_review	review	review	active	ERC + capped findings; blocked > fail > p
 get_design_requirements	review	review	active	OKM-defined record at .okm/requirements.json
 set_design_requirements	review	review	active	hash-conditional whole-record replace
 check_design_requirements	review	review	active	typed findings, subject hashing
-save_project_as_template	project	project	active	phase M11
-archive_project	project	project	active	phase M11
-import_project_settings	project	project	active	phase M11
-manage_embedded_files	project	project	active	phase M11
-expand_text	project	project	active	phase M11
-get_kicad_project_settings	project	project	active	phase M11
-set_kicad_project_settings	project	project	active	phase M11
-upgrade_kicad_files	project	import	active	phase M11
-project_vcs	project	vcs	active	phase M13
-diff_design_files	project	vcs	active	phase M13
-run_editor_action	project	editor	active	phase M13
-get_kicad_settings	config	kicad_settings	active	phase M11
-set_kicad_settings	config	kicad_settings	active	phase M11
-set_schematic_text_item	schematic	sch_edit	active	phase M11
-set_schematic_shape	schematic	sch_edit	active	phase M11
-set_schematic_image	schematic	sch_edit	active	phase M11
-set_schematic_table	schematic	sch_edit	active	phase M11
-restyle_schematic_items	schematic	sch_edit	active	phase M11
-repeat_schematic_item	schematic	sch_edit	active	phase M11
-swap_schematic_items	schematic	sch_edit	active	phase M11
-align_schematic_items	schematic	sch_edit	active	phase M11
-set_schematic_group	schematic	sch_edit	active	phase M11
-search_schematic	schematic	sch_edit	active	phase M11
-replace_schematic_text	schematic	sch_edit	active	phase M11
-copy_schematic_items	schematic	sch_edit	active	phase M11
-assign_footprints	schematic	sch_edit	active	phase M11
-set_top_level_sheets	schematic	sch_hierarchy	active	phase M11
-edit_variant	schematic	sch_hierarchy	active	phase M11
-list_design_blocks	schematic	design_blocks	active	phase M12
-save_design_block	schematic	design_blocks	active	phase M12
-place_design_block	schematic	design_blocks	active	phase M12
-update_design_block	schematic	design_blocks	active	phase M12
-set_simulation_model	schematic	simulation	active	phase M13
-run_simulation	schematic	simulation	active	phase M13
-get_drawing_sheet	schematic	drawing_sheets	active	phase M12
-set_drawing_sheet	schematic	drawing_sheets	active	phase M12
-get_board_setup	pcb	pcb_board	active	phase M11
-set_board_setup	pcb	pcb_board	active	phase M11
-set_board_layers	pcb	pcb_board	active	phase M11
-swap_board_layers	pcb	pcb_board	active	phase M11
-add_board_graphic	pcb	pcb_board	active	phase M11
-transform_board_shapes	pcb	pcb_board	active	phase M12
-import_graphics	pcb	pcb_board	active	phase M12
-add_board_dimension	pcb	pcb_board	active	phase M11
-add_board_barcode	pcb	pcb_board	active	phase M11
-set_board_table	pcb	pcb_board	active	phase M12
-set_board_reference_image	pcb	pcb_board	active	phase M12
-measure_text	pcb	pcb_board	active	phase M12
-set_board_view	pcb	pcb_board	active	phase M12
-search_board	pcb	pcb_board	active	phase M11
-get_board_statistics	pcb	pcb_board	active	phase M11
-delete_board_items	pcb	pcb_board	active	phase M11
-copy_board_items	pcb	pcb_board	active	phase M12
-edit_board_group	pcb	pcb_board	active	phase M11
-batch_edit_board_items	pcb	pcb_board	active	phase M11
-edit_placed_pad	pcb	pcb_footprints	active	phase M11
-reannotate_board	pcb	pcb_footprints	active	phase M12
-edit_zone	routing	routing	active	phase M11
-set_teardrops	routing	routing	active	phase M11
-cleanup_tracks	routing	routing	active	phase M12
-edit_track_geometry	routing	routing	active	phase M12
-get_board_connected_items	routing	routing	active	phase M11
-edit_board_net	routing	routing	active	phase M11
-set_tuning_pattern	routing	routing	active	phase M13
-set_tuning_profile	routing	routing	active	phase M12
-get_net_lengths	routing	routing	active	phase M11
-set_component_classes	routing	routing	active	phase M11
-add_copper_thieving	routing	routing	active	phase M12
-generate_placement_rule_areas	placement	placement	active	phase M12
-replicate_layout	placement	placement	active	phase M13
-edit_library_symbol_pins	libraries	library_authoring	active	phase M11
-edit_library_symbol_graphics	libraries	library_authoring	active	phase M11
-set_library_symbol_metadata	libraries	library_authoring	active	phase M11
-derive_library_symbol	libraries	library_authoring	active	phase M11
-manage_library_footprint	libraries	library_authoring	active	phase M11
-export_footprints_to_library	libraries	library_authoring	active	phase M11
-generate_footprint	libraries	library_authoring	active	phase M12
-convert_image	libraries	library_authoring	active	phase M12
-register_design_block_library	libraries	library_authoring	active	phase M12
-initialize_library_tables	libraries	library_authoring	active	phase M11
-set_external_library	libraries	library_authoring	active	phase M12
-compare_with_library	libraries	libraries	active	phase M11
-check_library_item	libraries	libraries	active	phase M12
-search_pcm_packages	libraries	pcm	active	phase M13
-manage_pcm_package	libraries	pcm	active	phase M13
-get_check_settings	verification	verification	active	phase M11
-set_check_settings	verification	verification	active	phase M11
-manage_exclusions	verification	verification	active	phase M11
-get_custom_rules	verification	verification	active	phase M11
-set_custom_rules	verification	verification	active	phase M11
-inject_drc_marker	verification	verification	active	phase M12
-validate_pcb_file	verification	verification	active	phase M11
-export_library_svg	export-manufacturing	export	active	phase M11
-export_pcb_ps	export-manufacturing	export	active	phase M11
-export_board_report	export-manufacturing	export	active	phase M12
-run_netlist_generator	export-manufacturing	export	active	phase M13
-manage_jobset	export-manufacturing	jobsets	active	phase M11
-run_jobset	export-manufacturing	jobsets	active	phase M11
-inspect_gerbers	export-manufacturing	gerber	active	phase M12
-compare_gerbers	export-manufacturing	gerber	active	phase M12
-render_gerbers	export-manufacturing	gerber	active	phase M12
-import_gerbers_to_board	export-manufacturing	gerber	active	phase M13
-calc_track_current	calculators	calculators	active	phase M11
-calc_via	calculators	calculators	active	phase M11
-calc_transmission_line	calculators	calculators	active	phase M11
-calc_resistor	calculators	calculators	active	phase M11
-calc_regulator	calculators	calculators	active	phase M11
-calc_attenuator	calculators	calculators	active	phase M11
-calc_fusing_current	calculators	calculators	active	phase M11
-calc_propagation	calculators	calculators	active	phase M11
-lookup_reference_table	calculators	calculators	active	phase M11
-undo_last_edit	project	project	active	phase M11
+save_project_as_template	project	project	active	
+archive_project	project	project	active	
+import_project_settings	project	project	active	
+manage_embedded_files	project	project	active	
+expand_text	project	project	active	
+get_kicad_project_settings	project	project	active	
+set_kicad_project_settings	project	project	active	
+upgrade_kicad_files	project	import	active	
+project_vcs	project	vcs	active	
+diff_design_files	project	vcs	active	
+run_editor_action	project	editor	active	
+get_kicad_settings	config	kicad_settings	active	
+set_kicad_settings	config	kicad_settings	active	
+set_schematic_text_item	schematic	sch_edit	active	
+set_schematic_shape	schematic	sch_edit	active	
+set_schematic_image	schematic	sch_edit	active	
+set_schematic_table	schematic	sch_edit	active	
+restyle_schematic_items	schematic	sch_edit	active	
+repeat_schematic_item	schematic	sch_edit	active	
+swap_schematic_items	schematic	sch_edit	active	
+align_schematic_items	schematic	sch_edit	active	
+set_schematic_group	schematic	sch_edit	active	
+search_schematic	schematic	sch_edit	active	
+replace_schematic_text	schematic	sch_edit	active	
+copy_schematic_items	schematic	sch_edit	active	
+assign_footprints	schematic	sch_edit	active	
+set_top_level_sheets	schematic	sch_hierarchy	active	
+edit_variant	schematic	sch_hierarchy	active	
+list_design_blocks	schematic	design_blocks	active	
+save_design_block	schematic	design_blocks	active	
+place_design_block	schematic	design_blocks	active	
+update_design_block	schematic	design_blocks	active	
+set_simulation_model	schematic	simulation	active	
+run_simulation	schematic	simulation	active	
+get_drawing_sheet	schematic	drawing_sheets	active	
+set_drawing_sheet	schematic	drawing_sheets	active	
+get_board_setup	pcb	pcb_board	active	
+set_board_setup	pcb	pcb_board	active	
+set_board_layers	pcb	pcb_board	active	
+swap_board_layers	pcb	pcb_board	active	
+add_board_graphic	pcb	pcb_board	active	
+transform_board_shapes	pcb	pcb_board	active	
+import_graphics	pcb	pcb_board	active	
+add_board_dimension	pcb	pcb_board	active	
+add_board_barcode	pcb	pcb_board	active	
+set_board_table	pcb	pcb_board	active	
+set_board_reference_image	pcb	pcb_board	active	
+measure_text	pcb	pcb_board	active	
+set_board_view	pcb	pcb_board	active	
+search_board	pcb	pcb_board	active	
+get_board_statistics	pcb	pcb_board	active	
+delete_board_items	pcb	pcb_board	active	
+copy_board_items	pcb	pcb_board	active	
+edit_board_group	pcb	pcb_board	active	
+batch_edit_board_items	pcb	pcb_board	active	
+edit_placed_pad	pcb	pcb_footprints	active	
+reannotate_board	pcb	pcb_footprints	active	
+edit_zone	routing	routing	active	
+set_teardrops	routing	routing	active	
+cleanup_tracks	routing	routing	active	
+edit_track_geometry	routing	routing	active	
+get_board_connected_items	routing	routing	active	
+edit_board_net	routing	routing	active	
+set_tuning_pattern	routing	routing	active	
+set_tuning_profile	routing	routing	active	
+get_net_lengths	routing	routing	active	
+set_component_classes	routing	routing	active	
+add_copper_thieving	routing	routing	active	
+generate_placement_rule_areas	placement	placement	active	
+replicate_layout	placement	placement	active	
+edit_library_symbol_pins	libraries	library_authoring	active	
+edit_library_symbol_graphics	libraries	library_authoring	active	
+set_library_symbol_metadata	libraries	library_authoring	active	
+derive_library_symbol	libraries	library_authoring	active	
+manage_library_footprint	libraries	library_authoring	active	
+export_footprints_to_library	libraries	library_authoring	active	
+generate_footprint	libraries	library_authoring	active	
+convert_image	libraries	library_authoring	active	
+register_design_block_library	libraries	library_authoring	active	
+initialize_library_tables	libraries	library_authoring	active	
+set_external_library	libraries	library_authoring	active	
+compare_with_library	libraries	libraries	active	
+check_library_item	libraries	libraries	active	
+search_pcm_packages	libraries	pcm	active	
+manage_pcm_package	libraries	pcm	active	
+get_check_settings	verification	verification	active	
+set_check_settings	verification	verification	active	
+manage_exclusions	verification	verification	active	
+get_custom_rules	verification	verification	active	
+set_custom_rules	verification	verification	active	
+inject_drc_marker	verification	verification	active	
+validate_pcb_file	verification	verification	active	
+export_library_svg	export-manufacturing	export	active	
+export_pcb_ps	export-manufacturing	export	active	
+export_board_report	export-manufacturing	export	active	
+run_netlist_generator	export-manufacturing	export	active	
+manage_jobset	export-manufacturing	jobsets	active	
+run_jobset	export-manufacturing	jobsets	active	
+inspect_gerbers	export-manufacturing	gerber	active	
+compare_gerbers	export-manufacturing	gerber	active	
+render_gerbers	export-manufacturing	gerber	active	
+import_gerbers_to_board	export-manufacturing	gerber	active	
+calc_track_current	calculators	calculators	active	
+calc_via	calculators	calculators	active	
+calc_transmission_line	calculators	calculators	active	
+calc_resistor	calculators	calculators	active	
+calc_regulator	calculators	calculators	active	
+calc_attenuator	calculators	calculators	active	
+calc_fusing_current	calculators	calculators	active	
+calc_propagation	calculators	calculators	active	
+lookup_reference_table	calculators	calculators	active	
+undo_last_edit	project	project	active	

@@ -176,11 +176,11 @@ Tools that judge or propose footprint placement. They read the board (live snaps
 
 ## Inventory-derived additions
 
-Two tools from the KiCad feature inventory (multichannel layout support). `generate_placement_rule_areas` is phase **M12**; `replicate_layout` is phase **M13**. The domain conventions above (planner contract, locked footprints, determinism, rounding) apply, and so does the owner ruling on open files: no write to a board file KiCad holds; changes go through IPC when KiCad holds this exact board, otherwise `not_permitted` (`reason: file_open_in_kicad`, hint to close the board in KiCad).
+Two tools from the KiCad feature inventory (multichannel layout support). The domain conventions above (planner contract, locked footprints, determinism, rounding) apply, and so does the owner ruling on open files: no write to a board file KiCad holds; changes go through IPC when KiCad holds this exact board, otherwise `not_permitted` (`reason: file_open_in_kicad`, hint to close the board in KiCad).
 
-| Toolset | New tools | Phase |
-|---|---|---|
-| `placement` | 2 | M12 (1), M13 (1) |
+| Toolset | New tools |
+|---|---|
+| `placement` | 2 |
 
 ### `generate_placement_rule_areas`
 - **Toolset:** `placement` · **Mode class:** write · **Access:** write-live · **Board access class:** `live_preferred`
@@ -207,7 +207,7 @@ Two tools from the KiCad feature inventory (multichannel layout support). `gener
 - **Side effects:** (A-INV-PLC-02) Creates rule areas whose placement source is set (KiCad's "placement" rule area mode) and which keep out nothing else. One commit or atomic write. Overlapping areas are allowed and reported.
 - **Errors:** `invalid_argument` (unknown source names listed; `component_class` source on a board with no component classes); `plan_blocked` (`footprints_unlinked`: sheet source but footprints lack symbol paths — run `update_pcb_from_schematic`); `unsupported_capability` (`source: component_class` on a KiCad 9 board: `fmt_component_classes_pcb`, `required_version: "10"`; live placement rule areas need `ipc_rule_area_placement`); `stale_target`; write-gate errors.
 - **KiCad versions:** placement rule areas by sheet and group exist in 9 and 10 files; component-class sources need KiCad 10. Live via `RuleAreaSettings` with `PlacementRuleSourceType` (probed).
-- **Phase:** M12 · **Covers:** F-PCB-MC-001, F-PCB-KEEP-003
+- **Covers:** F-PCB-MC-001, F-PCB-KEEP-003
 - **Scenarios:** SC-INV-PLC-001, SC-INV-PLC-002
 
 ### `replicate_layout`
@@ -235,6 +235,6 @@ Two tools from the KiCad feature inventory (multichannel layout support). `gener
 - **Side effects:** One commit or atomic write for all targets. Copied copper gets the target channel's net names through the net map; a source net with no unique counterpart is not copied (`conflicts: unmapped_net`). New UUIDs for every copy. Routing in the target area that belongs to the target channel is replaced when `routing` is copied (pre-image in the plan).
 - **Errors:** `invalid_argument` (source sheet not reused; target equals source; `references` source without targets); `plan_blocked` (`unmatched_footprints` when any source footprint has no counterpart and `copy` includes `routing`; `net_mismatch` with `net_check`; `locked_item`); `stale_target`; `outcome_uncertain`; write-gate errors.
 - **KiCad versions:** 9 and 10 (pure OKM planning on the board snapshot, then item create/update/delete). Sheet paths come from footprint symbol paths, present in 9 and 10 files. 11: KiCad's own repeat-layout API, if exposed, is not required.
-- **Phase:** M13 · **Covers:** F-PCB-MC-002
+- **Covers:** F-PCB-MC-002
 - **Notes:** `copy_routing_pattern` (routing domain) stays as the routing-only, region-offset tool; both share the net-mapping rule of A-RTE-11.
 - **Scenarios:** SC-INV-PLC-003, SC-INV-PLC-004, SC-INV-PLC-005

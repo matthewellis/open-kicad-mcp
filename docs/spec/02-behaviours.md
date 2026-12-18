@@ -133,7 +133,7 @@ User and project **design preferences** (config domain) are separate: `<user dat
 | `OKM_DIGIKEY_CLIENT_ID`, `OKM_DIGIKEY_CLIENT_SECRET` | – (env only) | – | Digi-Key credentials. |
 | `OKM_DIGIKEY_API_URL` | `digikey.api_url` | `https://api.digikey.com` | Digi-Key API host (token and Product Information v4). |
 | `OKM_DIGIKEY_LOCALE_SITE`, `_LANGUAGE`, `_CURRENCY` | `digikey.locale.*` | `US`, `en`, `USD` | Digi-Key locale. |
-| `OKM_BACKUP_DIR` | `backup_dir` | – | Proposed opt-in backups (owner question). |
+| `OKM_BACKUPS`, `OKM_BACKUP_DIR`, `OKM_BACKUP_MAX_AGE_DAYS`, `OKM_BACKUP_MAX_COUNT` | `backups`, `backup_dir`, `backup_max_age_days`, `backup_max_count` | on, `<data_dir>/backups`, 30, 20 | Timestamped copies before destructive writes, outside the project (DECISIONS.md, "File safety"). |
 | `OKM_ENABLE_JLCPCB`, `OKM_ENABLE_LCSC`, `OKM_ENABLE_PARTS_REGISTRY`, `OKM_ENABLE_DIGIKEY` | `providers.<name>.enabled` | off | Opt-in network providers (owner ruling: no network calls by default). A provider tool or option that is not enabled fails with `not_permitted` (`reason: provider_disabled`, `config_key`). Credentials and URLs above are still required where listed. |
 | `OKM_ENABLE_PCM`, `OKM_ENABLE_GIT_REMOTE`, `OKM_ENABLE_HTTP_LIBRARIES` | `providers.pcm.enabled`, `providers.git_remote.enabled`, `providers.http_libraries.enabled` | off | Opt-in network access for KiCad's Plugin and Content Manager, git clone/pull/push, and HTTP symbol libraries (inventory-derived tools). |
 | – | `netlist_generators`, `jobset_commands` | empty | Allowlists of external generator and jobset Execute Command programs that `run_netlist_generator` and `run_jobset` may run (export-manufacturing.md E12). Never taken from tool arguments. |

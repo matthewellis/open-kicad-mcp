@@ -3,7 +3,7 @@
 Maps every feature ID in `kicad-feature-inventory.md` to the open-kicad-mcp tool(s) that implement it, or to a recorded exclusion.
 `scripts/check_coverage.py` enforces this table in CI. A machine-readable copy with the same columns is `coverage.tsv`.
 
-Tool names are those of the tool catalogue in `spec/01-tools/`. `[new]` marks a tool added from this inventory (roadmap phases M11–M13); `(+name)` marks a new parameter on that tool. A row is counted as *covered by new tools* when it needs any `[new]` tool or `(+…)` parameter. Domain is the 01-tools file of the tool(s); for excluded rows it is the domain the feature would belong to.
+Tool names are those of the tool catalogue in `spec/01-tools/`. `[new]` marks a tool added from this inventory; `(+name)` marks a new parameter on that tool. A row is counted as *covered by new tools* when it needs any `[new]` tool or `(+…)` parameter. Domain is the 01-tools file of the tool(s); for excluded rows it is the domain the feature would belong to.
 
 | Feature ID | Feature | Tool(s) | Domain | Status | Exclusion reason |
 |---|---|---|---|---|---|
@@ -626,13 +626,13 @@ These are not KiCad features but proposed tools that the catalogue considered an
 | Covered with new tools or new parameters | 391 |
 | Excluded | 38 |
 | – of which interactive or GUI-presentation only | 18 |
-| – of which KiCad 11 watchlist (unconfirmed; see 06-roadmap.md) | 15 |
+| – of which KiCad 11 watchlist (unconfirmed; see spec/05-open-questions.md) | 15 |
 | – of which not a capability or a retired route | 5 |
 | Proposed tools excluded by owner ruling (extra rows) | 11 |
 
 Planned features: 553 of 591 (93.6 %). Every automatable (`yes` or `partial`) feature maps to a tool except three whose route is not one OKM uses (F-API-IPC-010, KiCad's own status-bar display of plugin output; F-API-SWIG-001 and F-API-SWIG-003, the deprecated SWIG and in-GUI plugin routes, whose capabilities other tools cover). Every reimplementable GUI-only feature (calculators, image converter, Gerber viewer, graphics import, reports) maps to a tool. The remaining exclusions are interactive canvas or editor behaviour, presentation-only items, and unconfirmed KiCad 11 items.
 
-New tools by domain (111 in total): schematic 23, pcb 21, libraries 15, project 11, routing 11, export-manufacturing 10, calculators 9, verification 7, config 2, placement 2. By phase: M11 68, M12 32, M13 11.
+New tools by domain (111 in total): schematic 23, pcb 21, libraries 15, project 11, routing 11, export-manufacturing 10, calculators 9, verification 7, config 2, placement 2.
 
 Catalogue size: 302 core tools + 111 inventory-derived = 413 active tools.
 

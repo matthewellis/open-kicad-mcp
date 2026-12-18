@@ -892,12 +892,12 @@ OKM keeps no in-memory board between calls and never pins a session to one trans
 
 ## Inventory-derived additions
 
-These entries close the gaps found by mapping the KiCad feature inventory (`docs/kicad-feature-inventory.md`) onto this catalogue. They add **21 tools** (19 in `pcb_board`, 2 in `pcb_footprints`) and new parameters on seven existing tools. Their scenarios are verified against kicad-cli and KiCad oracles. Phases: **M11** (inventory core gaps) and **M12** (inventory advanced); see 06-roadmap.
+These entries close the gaps found by mapping the KiCad feature inventory (`docs/kicad-feature-inventory.md`) onto this catalogue. They add **21 tools** (19 in `pcb_board`, 2 in `pcb_footprints`) and new parameters on seven existing tools. Their scenarios are verified against kicad-cli and KiCad oracles.
 
-| Toolset | New tools | M11 | M12 |
-|---|---|---|---|
-| `pcb_board` | 19 | 12 | 7 |
-| `pcb_footprints` | 2 | 1 | 1 |
+| Toolset | New tools |
+|---|---|
+| `pcb_board` | 19 |
+| `pcb_footprints` | 2 |
 
 **Rules that apply to every entry below, in addition to §P:**
 
@@ -924,7 +924,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** none.
 - **Errors:** `not_found` (board); `invalid_argument` (`reason: parse_failed`; unknown section); P6 refusals.
 - **KiCad versions:** 9 and 10 by file (`setup` block of `.kicad_pcb`, board section of `.kicad_pro`). `zone_hatch_offsets` and `arc_approximation.stackup_height_in_lengths` are KiCad 10 (`fmt_zone_hatch_offsets`, `fmt_stackup_height_in_lengths`); on 9 files they are listed in `unavailable`. Live: title block via `ipc_title_block` and graphics defaults via `ipc_graphics_defaults` when probed; the rest from the saved file, listed in `sources`. 11: unknown setup tokens reported under `unrecognised[]`.
-- **Phase:** M11 · **Covers:** F-PCB-SETUP-001, F-PCB-SETUP-004
+- **Covers:** F-PCB-SETUP-001, F-PCB-SETUP-004
 - **Scenarios:** SC-INV-PCB-001
 
 ### `set_board_setup`
@@ -957,7 +957,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One atomic board write (or one `.kicad_pro` write for the parts KiCad stores there; never both in one call; A-INV-PCB-04 assigns each key to one file). `title_block` on a live board is one commit.
 - **Errors:** `invalid_argument` (unknown key, out-of-range value, `paper: User` without size); `unsupported_capability` (KiCad 10-only key on a KiCad 9 board, `capability: fmt_zone_hatch_offsets` / `fmt_stackup_height_in_lengths`, `required_version: "10"`); `not_permitted` (`file_open_in_kicad`; title block with no `ipc_title_block` while KiCad holds the board); write-gate errors.
 - **KiCad versions:** file route on 9 and 10. Live: `title_block` via `ipc_title_block` (set needs KiCad 10; KiCad 9 live → `not_permitted`, close the board). 11: if the probe finds `ipc_board_design_settings`/`ipc_plot_settings`, those sections may become `live_preferred`; until then file only.
-- **Phase:** M11 · **Covers:** F-PCB-STACK-002, F-PCB-SETUP-001, F-PCB-SETUP-002, F-PCB-SETUP-003, F-PCB-SETUP-004, F-PCB-SETUP-008, F-PCB-RULE-003, F-PCB-TEAR-001, F-FAB-GBR-004 (stored plot settings)
+- **Covers:** F-PCB-STACK-002, F-PCB-SETUP-001, F-PCB-SETUP-002, F-PCB-SETUP-003, F-PCB-SETUP-004, F-PCB-SETUP-008, F-PCB-RULE-003, F-PCB-TEAR-001, F-FAB-GBR-004 (stored plot settings)
 - **Scenarios:** SC-INV-PCB-001, SC-INV-PCB-002, SC-INV-PCB-003
 
 ### `set_board_layers`
@@ -986,7 +986,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One atomic board write. Copper count changes renumber nothing (layer identity is by canonical name) but add or remove inner copper layers and the matching stackup rows (default dielectric 0.1 mm FR4, εr 4.5, copper 0.035 mm; OQ-41, A-INV-PCB-05). Disabling a layer with items is refused unless `delete_items`.
 - **Errors:** `invalid_argument` (odd or out-of-range `copper_count`, unknown layer, `type` on a non-copper layer, `jumper` type on an outer layer); `plan_blocked` (`layer_has_items` with counts per layer; `locked_item` among items to delete); `unsupported_capability` (`jumper` type, paired or off-board user layers on a KiCad 9 board, `capability: fmt_layer_type_jumper` / `fmt_paired_user_layers` / `fmt_off_board_layers`, `required_version: "10"`); `stale_target`; `not_permitted` (`file_open_in_kicad`); write-gate errors.
 - **KiCad versions:** file route on 9 and 10 (layer table and stackup in the `.kicad_pcb`). Live layer enabling exists over IPC (`ipc_board_enabled_layers`, 9+) but stackup rows cannot be written over IPC in 9/10, so the tool stays `file_only`; 11: may become `live_preferred` if the probe finds a stackup writer.
-- **Phase:** M11 · **Covers:** F-PCB-LAYER-001, F-PCB-LAYER-002, F-PCB-LAYER-003, F-PCB-LAYER-004
+- **Covers:** F-PCB-LAYER-001, F-PCB-LAYER-002, F-PCB-LAYER-003, F-PCB-LAYER-004
 - **Notes:** `add_layer` stays as the one-layer convenience; both share A-INV-PCB-05.
 - **Scenarios:** SC-INV-PCB-004, SC-INV-PCB-005
 
@@ -1010,7 +1010,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or one atomic write. Blind/buried via spans are remapped by their end layers; a via whose new span would be invalid is reported and blocks apply.
 - **Errors:** `invalid_argument` (unknown or disabled layer, class mismatch, a target used twice); `plan_blocked` (`invalid_via_span`; `locked_item` when `include_locked` is true and a footprint is locked); `stale_target`; write-gate errors.
 - **KiCad versions:** 9 and 10 alike (file: layer tokens; live: update items in one commit). Live zone layer change needs the probed zone update capability, else `not_permitted` (close the board).
-- **Phase:** M11 · **Covers:** F-PCB-LAYER-005
+- **Covers:** F-PCB-LAYER-005
 - **Scenarios:** SC-INV-PCB-006
 
 ### `add_board_graphic`
@@ -1044,7 +1044,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or file write.
 - **Errors:** `invalid_argument` (missing geometry for the kind, degenerate shape, collinear arc points, `net` on a non-copper layer, `width` 0 with `fill: none`, layer errors per P10, `Edge.Cuts` without `allow_edge_cuts`); `unsupported_capability` (`point`, `hatch` or `corner_radius` > 0 on a KiCad 9 board or live KiCad 9: `capability: fmt_point` / `fmt_hatched_shape` / `fmt_rounded_rect`, `required_version: "10"`); write-gate errors.
 - **KiCad versions:** file route 9 and 10. Live: `BoardGraphicShape` create (9+); points via the KiCad 10 point object type (`ipc_point`); rounded rectangles via the 10 shape field. Béziers are drawable on 9 and 10 (the inventory marks the bezier tool GUI as 9; the file object remains valid in 10). 11: ellipses and line endings are watchlist items, not offered.
-- **Phase:** M11 · **Covers:** F-PCB-GFX-001, F-PCB-GFX-002, F-PCB-GFX-003, F-PCB-GFX-004, F-PCB-UI-010
+- **Covers:** F-PCB-GFX-001, F-PCB-GFX-002, F-PCB-GFX-003, F-PCB-GFX-004, F-PCB-UI-010
 - **Scenarios:** SC-INV-PCB-007, SC-INV-PCB-008
 
 ### `transform_board_shapes`
@@ -1074,7 +1074,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or atomic write. Geometry per A-INV-PCB-01 (polygon clipping with pyclipper, MIT; arcs flattened to `arc_approximation.max_error` only where a boolean requires polygons, otherwise arcs are kept as arcs). Edge.Cuts heals keep the outline closed and report the gaps closed.
 - **Errors:** `invalid_argument` (operation not valid for the item kinds, e.g. `merge_zones` on graphics or zones on different nets/layers; missing parameter; empty result); `not_found` (UUIDs); `plan_blocked` (`locked_item`; `result_self_intersecting`); `stale_target`; write-gate errors.
 - **KiCad versions:** 9 and 10 (pure geometry, then ordinary item create/update/delete). Dogbone and simplify are GUI actions in 9 and absent from 10's menus, but the resulting shapes are ordinary graphics on both. Live: item CRUD in one commit; zone outlines need the probed zone update capability.
-- **Phase:** M12 · **Covers:** F-PCB-GFX-005, F-PCB-GFX-006, F-PCB-GFX-009, F-PCB-EDGE-002, F-PCB-ZONE-009
+- **Covers:** F-PCB-GFX-005, F-PCB-GFX-006, F-PCB-GFX-009, F-PCB-EDGE-002, F-PCB-ZONE-009
 - **Scenarios:** SC-INV-PCB-009, SC-INV-PCB-010, SC-INV-PCB-011
 
 ### `import_graphics`
@@ -1102,7 +1102,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One write (or commit). DXF via ezdxf (MIT); SVG through the same parser as `import_svg_logo`. Algorithm A-INV-PCB-02.
 - **Errors:** `not_found` (source, target); `invalid_argument` (`reason: dxf_parse_error` / `svg_parse_error`, `no_drawable_entities`, layer errors, `layer` missing for board/footprint); `unsupported_capability` (`group: true` on a KiCad 9 schematic: `fmt_groups_sch`, `required_version: "10"`; the caller can retry with `group: false`); `not_permitted` (`file_open_in_kicad`: schematic or footprint file held by KiCad, or board held without IPC capability); write-gate errors.
 - **KiCad versions:** file route 9 and 10 for all targets; live board via shape creation (9+). No kicad-cli involvement (KiCad's importer is GUI-only).
-- **Phase:** M12 · **Covers:** F-PCB-GFX-008, F-SCH-GFX-007
+- **Covers:** F-PCB-GFX-008, F-SCH-GFX-007
 - **Scenarios:** SC-INV-PCB-012, SC-INV-PCB-013
 
 ### `add_board_dimension`
@@ -1131,7 +1131,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or file write. Edits later go through `update_board_graphic` (dimensions are listed by `list_board_graphics`).
 - **Errors:** `invalid_argument` (coincident points, missing `text_at`, layer errors); write-gate errors.
 - **KiCad versions:** 9 and 10 (file dimension objects; live `Dimension` type, 9+). `arrow_direction` written only where the file version has it (9+).
-- **Phase:** M11 · **Covers:** F-PCB-DIM-001, F-PCB-DIM-002
+- **Covers:** F-PCB-DIM-001, F-PCB-DIM-002
 - **Scenarios:** SC-INV-PCB-014
 
 ### `add_board_barcode`
@@ -1159,7 +1159,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or file write. KiCad renders the symbol from the text; OKM validates encodability only (Code 39 character set, Micro QR capacity; A-INV-LIB-02 shares the encoder used for capacity checks).
 - **Errors:** `invalid_argument` (`reason: text_not_encodable`, capacity exceeded, layer errors); `unsupported_capability` (KiCad 9 board or live KiCad 9: `capability: fmt_barcode`, `required_version: "10"`; the caller may use `generate_footprint kind: qr_code` for a polygon QR on 9); write-gate errors.
 - **KiCad versions:** 10 only (file barcode object; live `Barcode` IPC type, `ipc_barcode`). 9: `unsupported_capability` as above. 11: same object, unknown attributes preserved.
-- **Phase:** M11 · **Covers:** F-PCB-TXT-005
+- **Covers:** F-PCB-TXT-005
 - **Scenarios:** SC-INV-PCB-015, SC-INV-PCB-016
 
 ### `set_board_table`
@@ -1191,7 +1191,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** create/edit/delete: one commit or file write. `export_csv` writes only `output` (no board change; `changed: false`).
 - **Errors:** `invalid_argument` (ragged `cells`, overlapping merges, `cells` with a generated `content`, missing `output`); `not_found` (`uuid`); `unsupported_capability` (KiCad 9 board for any table: `capability: fmt_pcb_table`, `required_version: "10"`; live KiCad 9 lacks the Table type); write-gate errors.
 - **KiCad versions:** board tables are written as KiCad 10 table objects (`fmt_pcb_table`; the inventory lists tables as 9+ in the GUI, but OKM's version table records the first board version that serialises them; if the 9 format proves to hold them the gate relaxes; OQ in notes). Live via the `Table` type (10). Generated drill table replaces the KiCad 11 drill-chart object (watchlist) with a plain table on 9/10.
-- **Phase:** M12 · **Covers:** F-PCB-TXT-004, F-PCB-STACK-003, F-FAB-DRL-006
+- **Covers:** F-PCB-TXT-004, F-PCB-STACK-003, F-FAB-DRL-006
 - **Notes:** Open question: confirm whether KiCad 9's board format already serialises tables (inventory says 9+); adjust `fmt_pcb_table` accordingly.
 - **Scenarios:** SC-INV-PCB-017, SC-INV-PCB-018
 
@@ -1219,7 +1219,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or file write. Images larger than 16 MiB decoded are refused.
 - **Errors:** `not_found` (image, `uuid`); `invalid_argument` (`reason: image_decode_failed`, `image_too_large`, layer errors); write-gate errors.
 - **KiCad versions:** 9 and 10 (file reference-image object; live `ReferenceImage` type where probed, `ipc_reference_image`). Pasting from the clipboard (GUI) is replaced by the file input.
-- **Phase:** M12 · **Covers:** F-PCB-IMG-001, F-PCB-IMG-002
+- **Covers:** F-PCB-IMG-001, F-PCB-IMG-002
 - **Scenarios:** SC-INV-PCB-019
 
 ### `measure_text`
@@ -1244,7 +1244,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** none.
 - **Errors:** `kicad_unavailable` (no KiCad and `allow_approximate: false`, or `include_shapes` without live); `unsupported_capability` (TTF font with approximation only: `capability: ipc_text_extents`).
 - **KiCad versions:** live `ipc_text_extents` and `ipc_text_as_shapes` (9+). Without KiCad: stroke-font metrics only (A-INV-PCB-11), flagged approximate; TTF fonts need live KiCad.
-- **Phase:** M12 · **Covers:** F-PCB-TXT-003, F-API-IPC-003 (text commands)
+- **Covers:** F-PCB-TXT-003, F-API-IPC-003 (text commands)
 - **Scenarios:** SC-INV-PCB-020
 
 ### `set_board_view`
@@ -1273,7 +1273,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** Live: IPC view commands (no commit, no undo step, no design change). Closed board: atomic write of `.kicad_prl` for presets only; editor-only fields then give `kicad_unavailable`.
 - **Errors:** `kicad_unavailable` / `wrong_document` (editor-state fields without a live board, per P5 `live_only` mapping); `invalid_argument` (layer errors, empty request); `not_permitted` (`file_open_in_kicad`: presets while KiCad holds the project but cannot set them live); `unsupported_capability` when every requested field is unsupported.
 - **KiCad versions:** `visible_layers`, `active_layer`, appearance via `ipc_visible_layers`/`ipc_active_layer`/`ipc_board_editor_appearance` (9+, probed); `focus_items` via `ipc_focus_items` (11, capability-gated) else `ipc_run_action` zoom-to-selection after selecting (best effort, `warnings: run_action_unverified`); `highlight_nets` via `ipc_run_action` highlight (best effort); `refresh` via `ipc_refresh_editor` (9+). Presets in `.kicad_prl` (9 and 10 JSON).
-- **Phase:** M12 · **Covers:** F-PCB-UI-001, F-PCB-UI-002, F-PCB-UI-003, F-PCB-UI-005, F-PCB-UI-008, F-PCB-UI-012, F-PCB-RTR-006
+- **Covers:** F-PCB-UI-001, F-PCB-UI-002, F-PCB-UI-003, F-PCB-UI-005, F-PCB-UI-008, F-PCB-UI-012, F-PCB-RTR-006
 - **Scenarios:** SC-INV-PCB-021
 
 ### `search_board`
@@ -1298,7 +1298,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** none.
 - **Errors:** `invalid_argument` (neither or both of `query`/`at`; bad regex); P6 refusals.
 - **KiCad versions:** 9 and 10. Live hit test via `ipc_hit_test` (9+) on the candidates found from the snapshot; saved file via OKM geometry (A-INV-PCB-10).
-- **Phase:** M11 · **Covers:** F-PCB-INSP-003, F-PCB-INSP-006
+- **Covers:** F-PCB-INSP-003, F-PCB-INSP-006
 - **Scenarios:** SC-INV-PCB-022
 
 ### `get_board_statistics`
@@ -1320,7 +1320,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** runs `kicad-cli pcb export stats --format json` on the saved board or a private snapshot when that engine is used.
 - **Errors:** `external_tool_failed` (`engine: kicad_cli` and the run fails); `unsupported_capability` (`engine: kicad_cli` on a kicad-cli without the command: `capability: cli_pcb_export_stats`, `required_version: "10"`); P6 refusals.
 - **KiCad versions:** 10: `kicad-cli pcb export stats` (`cli_pcb_export_stats`). 9: OKM engine (A-INV-PCB-03), `engine: okm`; copper areas are computed from the saved fills (stale fills give warning `zone_fills_may_be_stale` when the board revision is newer than the fill markers). Both engines agree within 0.01 mm² on fixtures (scenario).
-- **Phase:** M11 · **Covers:** F-PCB-INSP-001
+- **Covers:** F-PCB-INSP-001
 - **Scenarios:** SC-INV-PCB-023
 
 ### `delete_board_items`
@@ -1347,7 +1347,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or atomic write (A-INV-PCB-09). Deleting footprints removes their pads; tracks left dangling are not removed (use `cleanup_tracks`).
 - **Errors:** `invalid_argument` (empty `kinds`, `nets` with non-copper kinds only); `plan_blocked` (`locked_item` only when `include_locked` is true and P9 forbids, i.e. never silently); `stale_target`; write-gate errors.
 - **KiCad versions:** 9 and 10. Live: get items + delete items in one commit (9+); `drc_markers` live via RunAction "clear markers" is not used — markers are file-only items, so live `drc_markers` is reported in `unsupported[]`. KiCad 10-only kinds (`barcodes`, `points`, `tables`) match nothing on 9 boards.
-- **Phase:** M11 · **Covers:** F-PCB-PLACE-002
+- **Covers:** F-PCB-PLACE-002
 - **Scenarios:** SC-INV-PCB-024
 
 ### `copy_board_items`
@@ -1376,7 +1376,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** New UUIDs for every copy; footprints copied from another board lose their schematic link (`board_only` is not set; `update_pcb_from_schematic` may later re-link or delete them; warning `unlinked_copies`). One commit or atomic write. Live path uses KiCad's selection-to-string and parse-and-create commands where probed (`ipc_selection_string`, `ipc_parse_and_create`), else item CRUD.
 - **Errors:** `not_found` (source board, UUIDs, references); `invalid_argument` (empty selection; `net_map` target equal for two different sources merging copper → `plan_blocked` instead); `plan_blocked` (`net_merge` when the mapping would join two nets on copper that touches; `duplicate_reference` with `references: keep`; `layer_missing_in_target` when the source uses layers the target lacks); `unsupported_capability` (source items newer than the target's file version, e.g. barcodes into a 9 board: `fmt_barcode`); `stale_target`; write-gate errors.
 - **KiCad versions:** 9 and 10. File route rewrites S-expressions with remapped UUIDs and nets (A-INV-PCB-09). KiCad 9 target boards get new nets in their net table.
-- **Phase:** M12 · **Covers:** F-PCB-GRP-006, F-PCB-IMP-005, F-API-IPC-004 (selection to string / parse and create)
+- **Covers:** F-PCB-GRP-006, F-PCB-IMP-005, F-API-IPC-004 (selection to string / parse and create)
 - **Scenarios:** SC-INV-PCB-025, SC-INV-PCB-026
 
 ### `edit_board_group`
@@ -1399,7 +1399,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or file write. Nested groups are allowed (a member may be a group). An item belongs to at most one group; `create`/`add` with an already-grouped item is refused.
 - **Errors:** `not_found`; `ambiguous_target` (group name used twice); `conflict` (`reason: already_grouped`); `invalid_argument` (empty members, cycle); `unsupported_capability` (`set_design_block_link` on a KiCad 9 board: `fmt_design_block_pcb`, `required_version: "10"`; live group creation without `ipc_groups`); `plan_blocked` (`api_unrepresentable_footprint` per P12 when a nested group must be sent live on a KiCad version that cannot); write-gate errors.
 - **KiCad versions:** groups 9 and 10 by file; live via the `Group` type (`ipc_groups`, probed). Design-block links KiCad 10.
-- **Phase:** M11 · **Covers:** F-PCB-GRP-001
+- **Covers:** F-PCB-GRP-001
 - **Notes:** `group_footprints` remains the footprint-only shortcut (`action: create`).
 - **Scenarios:** SC-INV-PCB-027
 
@@ -1422,7 +1422,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or atomic write. Changing a track's layer does not add vias; endpoints that lose their connection are reported as `skipped` with `reason: would_disconnect` unless `set.layer` is absent.
 - **Errors:** `invalid_argument` (empty `set`, a `set` key not applicable to any matched kind, layer errors); `plan_blocked` (`locked_item` for geometric changes to locked items; unlocking is always allowed); `stale_target`; write-gate errors.
 - **KiCad versions:** 9 and 10 (file; live update items in one commit).
-- **Phase:** M11 · **Covers:** F-PCB-TRK-008, F-PCB-GRP-002
+- **Covers:** F-PCB-TRK-008, F-PCB-GRP-002
 - **Scenarios:** SC-INV-PCB-028
 
 ### `edit_placed_pad`
@@ -1467,7 +1467,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** One commit or file write. A placed pad that differs from the library becomes a local modification (`update_footprints_from_library` would revert it; warning `pad_differs_from_library`).
 - **Errors:** `not_found` (footprint, pad); `ambiguous_target` (pad number shared; candidates with `pad_uuid`); `invalid_argument` (shape parameters missing for the shape, hole on `smd`, hole larger than pad on `pth`, `swap_net_with` equal to `pad`); `plan_blocked` (`routed_pad_net_change` without `allow_routed_change`; `locked_item` for geometric edits on locked footprints; `api_unrepresentable_footprint` per P12); `unsupported_capability` (`post_machining`, `backdrill`, `die_delay`, `pressfit`/`mechanical` on a KiCad 9 board or live 9: `fmt_via_post_machining`, `fmt_backdrill`, `fmt_pad_die_delay`, `fmt_pad_fab_property_10`; `required_version: "10"`); write-gate errors.
 - **KiCad versions:** 9 and 10 by file; live by whole-footprint update (P12) with `PadStack` (9+), `PadFabricationProperty` and `PadTeardropSettings` (10, probed). Swapping nets is a plain net edit on both pads in one commit.
-- **Phase:** M11 · **Covers:** F-PCB-PAD-001…F-PCB-PAD-007, F-PCB-PAD-009, F-PCB-PAD-010, F-PCB-TEAR-002, F-PCB-VIA-006 (pads)
+- **Covers:** F-PCB-PAD-001…F-PCB-PAD-007, F-PCB-PAD-009, F-PCB-PAD-010, F-PCB-TEAR-002, F-PCB-VIA-006 (pads)
 - **Scenarios:** SC-INV-PCB-029, SC-INV-PCB-030, SC-INV-PCB-031
 
 ### `reannotate_board`
@@ -1499,14 +1499,14 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Side effects:** (A-INV-PCB-07) Plans board and every schematic sheet before writing. Applies as one multi-file journal transaction: schematic sheets on disk (instance references per sheet path) and the board (live commit when KiCad holds it, otherwise file). If the live commit fails after the schematic write, the journal rolls the schematic back. Multi-unit symbols keep one reference across units.
 - **Errors:** `not_found` (board, schematic, references); `plan_blocked` (`unlinked_footprint` (footprint with no symbol path, unless `board_only`), `board_schematic_out_of_sync` (references already differ between board and schematic: run `update_pcb_from_schematic` first), `reference_collision` with an excluded reference); `not_permitted` (`file_open_in_kicad`: a schematic sheet is open in KiCad — schematic has no IPC write on 9/10); `stale_target`; `outcome_uncertain`; write-gate errors.
 - **KiCad versions:** 9 and 10 (file for schematic; board live or file). 11: if the probe finds `ipc_update_schematic_from_board`, the schematic half may go through IPC instead of being refused while open.
-- **Phase:** M12 · **Covers:** F-PCB-XANN-003, F-SCH-ANN-006
+- **Covers:** F-PCB-XANN-003, F-SCH-ANN-006
 - **Scenarios:** SC-INV-PCB-032, SC-INV-PCB-033
 
 ---
 
 ### Parameter extensions to existing tools
 
-Each extension keeps the existing entry's contract and adds the rows below. Phase M11 unless stated.
+Each extension keeps the existing entry's contract and adds the rows below.
 
 #### `add_board_text` (+kind, +textbox geometry, +font, +knockout)
 
@@ -1591,7 +1591,7 @@ Each extension keeps the existing entry's contract and adds the rows below. Phas
 
 - **Output additions:** `coverage` counters `groups_created`, `groups_updated`, `variant_states_updated`; `netlist_source: kicad_cli | netlist_file`.
 - **Errors added:** `invalid_argument` (`netlist` not kicadsexpr, `reason: netlist_format`); `unsupported_capability` (`apply_groups`/`variants` explicitly true with a KiCad 9 schematic or board: `fmt_groups_sch` / `fmt_variants`, `required_version: "10"`; default `variants` is silently false on 9).
-- **Covers:** F-SCH-XANN-001 (groups), F-SCH-XANN-003, F-PCB-XANN-002 · **Phase:** M11 (`netlist`, `variants`), M12 (`apply_groups`) · **Scenarios:** SC-INV-PCB-041, SC-INV-PCB-042
+- **Covers:** F-SCH-XANN-001 (groups), F-SCH-XANN-003, F-PCB-XANN-002 (`netlist`, `variants`) · **Scenarios:** SC-INV-PCB-041, SC-INV-PCB-042
 
 #### `backannotate_footprints` (+scope all)
 
@@ -1605,4 +1605,4 @@ Each extension keeps the existing entry's contract and adds the rows below. Phas
 - **Output additions:** `changes[].action` adds `renamed`, `value_changed`, `field_changed`, `attribute_changed`, `net_renamed`, `pins_swapped`.
 - **Errors added:** `not_permitted` replaces `conflict` for a schematic open in KiCad (`file_open_in_kicad`, owner ruling); `plan_blocked` (`unlinked_footprint` with `match_by: symbol_path`).
 - **KiCad versions:** 9 and 10 by file. Pin-swap back-annotation mirrors KiCad 10 behaviour; on 9 projects the same file edits apply.
-- **Covers:** F-SCH-XANN-002, F-SCH-ANN-006, F-PCB-XANN-004 · **Phase:** M12 · **Scenarios:** SC-INV-PCB-043, SC-INV-PCB-044
+- **Covers:** F-SCH-XANN-002, F-SCH-ANN-006, F-PCB-XANN-004 · **Scenarios:** SC-INV-PCB-043, SC-INV-PCB-044

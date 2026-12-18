@@ -9,14 +9,7 @@ Thanks for helping. [docs/development.md](docs/development.md) explains how the 
 - By contributing, you agree your contribution is licensed under Apache-2.0 (section 5 of the licence).
 
 ## Development
-```sh
-uv sync --all-extras
-uv run pytest                 # unit tests
-uv run pytest -m kicad        # needs a KiCad install; the tests launch their own sandboxed instance
-uv run ruff check . && uv run ruff format --check . && uv run pyright
-```
-
-Tests never connect to a KiCad they did not start. Don't change that.
+Setup, the test commands and the KiCad sandbox are in [docs/development.md](docs/development.md#setup). Tests never connect to a KiCad they did not start. Don't change that.
 
 ## Continuous integration
 `.github/workflows/tests.yml` runs `lint` and `unit` on every push and pull request. The two KiCad jobs take over an hour, so they run only when the workflow is started by hand (Actions, tests, Run workflow, or `gh workflow run tests --ref <branch>`); start them before merging a change that touches the KiCad layer or the tools. The workflow has read-only access to the repository, cancels runs that a newer push replaces, and caches uv's downloads by `uv.lock`.
@@ -41,5 +34,3 @@ Notes:
   - `kicad-cli pcb upgrade`.
 
 To run a `kicad`-job step locally on Linux, use `xvfb-run -a uv run pytest -m kicad`.
-
-See [docs/development.md](docs/development.md) for the architecture and the per-domain layout.
