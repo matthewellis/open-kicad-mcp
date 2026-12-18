@@ -17,6 +17,17 @@ uv run python -m harness.prompt_eval --review harness/runs/prompt-eval/<run>   #
 Each brief costs one full Claude Code session (often 50 to 200 tool calls), plus a shorter one
 for the review. Start with one brief.
 
+## Watching the agent work
+
+While a brief runs, the terminal shows the agent's narration, each tool call and each error as
+they happen. The building agent is asked to narrate: a sentence or two before each step on what
+it is doing and why (`--no-narrate` turns this off; `--quiet` prints one progress line a minute
+instead). Afterwards `<run>/<brief>/trace.md` holds the whole timeline (narration, each call
+with its arguments, each result, errors marked), and the report shows it too.
+
+Claude Code does not pass the model's thinking text on in `--print` mode: the thinking blocks
+arrive empty. The trace marks where thinking happened, and the narration gives the reasons.
+
 ## What a run does
 
 1. **Build.** A headless `claude -p` session gets the brief as its message and fixed
@@ -74,7 +85,7 @@ from 1 to 10.
 - **Router.** Freerouting, if found in `~/.local/share/freerouting`, is copied into the case
   folder for the server. `--no-router` leaves it out.
 
-Options: `--model`, `--review-model`, `--timeout-min` (default 45), `--no-skills`,
+Options: `--model`, `--review-model`, `--timeout-min` (default 45), `--no-skills`, `--no-narrate`, `--quiet`,
 `--starter-kit` (list only the starter kit and let Claude load toolsets; see the decision log), `--no-review`, `--claude`,
 `--output`, `--library`.
 

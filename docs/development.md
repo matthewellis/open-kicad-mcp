@@ -101,7 +101,7 @@ The tests and the harness check that each tool does what the spec says. The prom
 ```
 uv run python -m harness.prompt_eval --list
 uv run python -m harness.prompt_eval --show ldo-breakout   # read the exact prompt first
-uv run python -m harness.prompt_eval ldo-breakout
+uv run python -m harness.prompt_eval ldo-breakout   # or: make prompt-eval BRIEF=ldo-breakout
 ```
 
 For each brief, a run:
@@ -109,7 +109,7 @@ For each brief, a run:
 2. scores what the session left behind with kicad-cli;
 3. draws the schematic and board;
 4. has a second Claude session review and rate the result and propose improvements, each tagged `server`, `skills`, `brief` or `harness`;
-5. writes `harness/runs/prompt-eval/<run>/report.html` and `feedback.md`, and appends to `history.jsonl`.
+5. writes `harness/runs/prompt-eval/<run>/report.html`, `feedback.md` and a `trace.md` per brief (the agent's narration, calls and results, which the terminal also shows live), and appends to `history.jsonl`.
 
 Briefs live in `harness/prompt_eval/briefs/`. Reference briefs are written by an agent (`--write-briefs <design>`) from a design in the reference library, outside this repository, and are stored beside that design; their runs are also compared with the original. Review a brief with `--show` before running it.
 

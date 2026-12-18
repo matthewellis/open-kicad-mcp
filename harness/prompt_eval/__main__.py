@@ -27,16 +27,15 @@ from typing import Any
 from harness.rebuild.compare import Cli
 from harness.runner.isolation import IsolationError, new_root, prove, remove_root
 
-from . import reference, report, review, score
+from . import reference, report, review, score, trace
 from .session import (
-    INSTRUCTIONS,
     IsolationBroken,
     SessionOptions,
     find_claude,
     find_freerouting,
     find_java,
+    instructions,
     run_session,
-    skills_text,
 )
 
 BRIEFS = Path(__file__).resolve().parent / "briefs"
@@ -58,13 +57,21 @@ def load_briefs(folder: Path = BRIEFS) -> dict[str, dict[str, Any]]:
     return briefs
 
 
-def instructions_for(work: Path, skills: bool) -> str:
-    text = INSTRUCTIONS.format(work=work)
-    return text + ("\n\nGuidance for this server:\n\n" + skills_text() if skills else "")
+def instructions_for(work: Path, skills: bool, narrate: bool = True) -> str:
+    return instructions(work, skills=skills, narrate=narrate)
 
 
 def _say(text: str) -> None:
     print(text, file=sys.stderr, flush=True)  # noqa: T201
+
+
+def write_trace(case: Path, title: str) -> Path | None:
+    log = case / "transcript.jsonl"
+    if not log.exists():
+        return None
+    path = case / "trace.md"
+    path.write_text(trace.markdown(trace.read_events(log), title), "utf-8")
+    return path
 
 
 def compare_with_original(
@@ -96,7 +103,7 @@ def run_case(
     result: dict[str, Any] = {
         "brief": brief,
         "folder": str(case),
-        "instructions": instructions_for(work, options.skills),
+        "instructions": instructions_for(work, options.skills, options.narrate),
     }
     try:
         try:
@@ -107,6 +114,7 @@ def run_case(
             result["isolation"] = str(exc)
             _say(f"    stopped: the session was not isolated ({exc})")
             return result
+        write_trace(case, brief["id"])
         result["session"] = transcript.summary()
         result["calls_in_order"] = transcript.calls_in_order
         shutil.copytree(work, case / "design", ignore=shutil.ignore_patterns(".okm"))
@@ -180,6 +188,7 @@ def review_run(run: Path, claude: str, model: str | None) -> int:
     cases = []
     for path in sorted(run.glob("*/case.json")):
         case = json.loads(path.read_text("utf-8"))
+        write_trace(path.parent, case["brief"]["id"])
         if "score" in case:
             _say(f"{case['brief']['id']}: reviewing")
             case["review"] = review.review_case(case, path.parent, run, claude, model)
@@ -209,6 +218,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--no-router", action="store_true", help="do not offer Freerouting")
     parser.add_argument("--no-review", action="store_true", help="skip the reviewer agent")
+    parser.add_argument(
+        "--no-narrate", action="store_true", help="do not ask the agent to narrate its steps"
+    )
+    parser.add_argument(
+        "--quiet", action="store_true", help="one progress line a minute instead of the live trace"
+    )
     parser.add_argument("--review-model", help="model for the reviewer (default: Claude Code's)")
     parser.add_argument(
         "--review", type=Path, metavar="RUN", help="review an earlier run's folder again and stop"
@@ -236,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         example = Path("<case folder>") / args.show
         print("=== system instructions (appended to Claude Code's own) ===")  # noqa: T201
-        print(instructions_for(example, not args.no_skills))  # noqa: T201
+        print(instructions_for(example, not args.no_skills, not args.no_narrate))  # noqa: T201
         print("\n=== user message ===")  # noqa: T201
         print(briefs[args.show]["prompt"])  # noqa: T201
         return 0
@@ -279,6 +294,8 @@ def main(argv: list[str] | None = None) -> int:
         eager_toolsets=False if args.starter_kit else None,
         freerouting_jar=None if args.no_router else find_freerouting(),
         java=None if args.no_router else find_java(),
+        narrate=not args.no_narrate,
+        live=not args.quiet,
     )
     run = args.output / dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
     run.mkdir(parents=True)
