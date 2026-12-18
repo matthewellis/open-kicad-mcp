@@ -2,7 +2,8 @@
 #
 # Tests for every push and pull request. See CONTRIBUTING.md, "Continuous integration".
 # - lint:    ruff, pyright and the spec coverage check.
-# - unit:    pytest without KiCad, on Linux and macOS, for each supported Python.
+# - unit:    pytest without KiCad, on Linux, for each supported Python. macOS is covered by
+#            local runs: the repository is private, and macOS runner minutes cost ten times more.
 # - kicad:   KiCad 10 from the official PPA, as two parallel jobs. "tests" runs the KiCad tests
 #            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
 #            against every scenario, with kicad-cli and a private KiCad as oracles.
@@ -52,13 +53,12 @@ jobs:
         run: uv run python scripts/check_coverage.py
 
   unit:
-    name: unit (${{ matrix.os }}, Python ${{ matrix.python }})
-    runs-on: ${{ matrix.os }}
+    name: unit (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
         # requires-python = ">=3.11" in pyproject.toml
         python: ["3.11", "3.12", "3.13", "3.14"]
     env:

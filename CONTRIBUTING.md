@@ -24,14 +24,17 @@ Tests never connect to a KiCad they did not start. Don't change that.
 | Job | Runs on | What it does |
 |---|---|---|
 | `lint` | ubuntu-latest | `uv sync --all-extras --locked`, `ruff check`, `ruff format --check`, `pyright`, `scripts/check_coverage.py` |
-| `unit` | ubuntu-latest and macos-latest, Python 3.11 to 3.14 | `pytest -m "not kicad"` |
-| `kicad` | ubuntu-24.04 | installs KiCad 10 from `ppa:kicad/kicad-10.0-releases`, then runs `pytest -m kicad` under `xvfb-run` and the harness for every domain |
+| `unit` | ubuntu-latest, Python 3.11 to 3.14 | `pytest -m "not kicad"` |
+| `kicad 10 (tests)` | ubuntu-24.04 | installs KiCad 10 and its stock libraries from `ppa:kicad/kicad-10.0-releases`, then runs `pytest -m kicad` under `xvfb-run` |
+| `kicad 10 (harness)` | ubuntu-24.04 | the same install, then the harness for every domain |
 
-The `kicad` job uploads the harness's JSON and Markdown reports as the `harness-reports` artifact.
+CI runs on Linux only. macOS is covered by local runs (the full suite and the harness, as in [docs/development.md](docs/development.md)): the repository is private, and macOS runner minutes cost ten times more. The PPA carries the latest KiCad 10 release, which can be newer than a local install, so tests that depend on a KiCad release check the installed version.
+
+The harness job uploads the harness's JSON and Markdown reports as the `harness-reports` artifact.
 
 Notes:
 - **Private KiCads only.** Each KiCad test starts its own private KiCad, with its own home, config folder and `TMPDIR`. On Linux, KiCad's API socket is in its temporary folder, so it stays in the sandbox's folder. Xvfb gives KiCad a display.
-- **No silent skips.** The `kicad` job sets `OKM_REQUIRE_KICAD=1`. A KiCad test that would skip because a KiCad major in `OKM_TEST_KICADS` is missing or would not start fails instead. Every other skip reason is listed with `-rs`.
+- **No silent skips.** The `kicad 10` jobs set `OKM_REQUIRE_KICAD=1`. A KiCad test that would skip because a KiCad major in `OKM_TEST_KICADS` is missing or would not start fails instead. Every other skip reason is listed with `-rs`.
 - **Harness isolation on Linux.** The harness runs each server under bubblewrap (`bwrap`): a read-only file system, an empty home, `/tmp` and `/run`, and no network. The job allows the user namespaces that bubblewrap needs, which Ubuntu 24.04 limits by default. The harness proves the isolation before it starts any server, as it does with `sandbox-exec` on macOS.
 - **Never in CI:**
   - the `real_world` suite, which reads designs fetched by hand (`tests/real_world` is ignored; see [docs/real-world-testing.md](docs/real-world-testing.md));
