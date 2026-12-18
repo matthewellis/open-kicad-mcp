@@ -3,9 +3,9 @@
 # Tests for every push and pull request. See CONTRIBUTING.md, "Continuous integration".
 # - lint:    ruff, pyright and the spec coverage check.
 # - unit:    pytest without KiCad, on Linux and macOS, for each supported Python.
-# - kicad:   KiCad 10 from the official PPA. The KiCad tests run against private sandboxed
-#            instances under Xvfb, then the harness checks open-kicad-mcp against every
-#            scenario, with kicad-cli and a private KiCad as oracles.
+# - kicad:   KiCad 10 from the official PPA, as two parallel jobs. "tests" runs the KiCad tests
+#            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
+#            against every scenario, with kicad-cli and a private KiCad as oracles.
 # The real_world suite reads designs fetched by hand, so it is left out (tests/real_world).
 
 name: tests
@@ -78,9 +78,14 @@ jobs:
         run: uv run pytest -m "not kicad" --ignore=tests/real_world -rs -q
 
   kicad:
-    name: kicad 10 + harness
+    # The KiCad tests and the harness need the same install, and run as two parallel jobs.
+    name: kicad 10 (${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, harness]
     env:
       OKM_TEST_KICADS: "10"
       # A KiCad test that skips because KiCad could not start fails instead (tests/conftest.py).
@@ -121,16 +126,22 @@ jobs:
           assert any(i.version.startswith("10.") for i in installs), "no KiCad 10 for the sandbox"
           EOF
       - name: pytest -m kicad
+        if: ${{ matrix.part == 'tests' }}
+        # -v names each test as it starts, so a hang shows which one; faulthandler dumps every
+        # thread's stack when a test runs over 15 minutes.
+        timeout-minutes: 140
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
-          uv run pytest -m kicad --ignore=tests/real_world -rs -q
+          uv run pytest -m kicad --ignore=tests/real_world -rs -v --durations=25
+          -o faulthandler_timeout=900
       - name: Harness (every domain)
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.part == 'harness' }}
+        timeout-minutes: 140
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
           uv run python -m harness.runner --output harness/runs
       - name: Upload the harness reports
-        if: ${{ !cancelled() }}
+        if: ${{ matrix.part == 'harness' && !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: harness-reports
