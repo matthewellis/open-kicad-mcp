@@ -688,3 +688,7 @@ The owner approved working through M1 to M14 without stopping after each one, wi
 - Refusals carry `field` naming the route and point (`routes[i].points[j]`), so an assistant can fix one point of a large batch.
 - `dry_run` runs the whole plan against a copy in memory, like the other `carry_out` tools, without a plan revision: nothing is applied from it.
 - Skills: kicad-pcb steers routing to `route_path` (and to `autoroute` for the bulk of simple boards), and away from one `route_trace` per segment. kicad-basics no longer says only the starter kit is visible, says what to do when a loaded toolset never appears, and asks for searches over whole-library listings.
+
+### 2026-12-19: parallel unit tests and a test log (owner's request)
+- pytest-xdist runs the unit tests on every core: 2877 tests in about 1 min 50 s instead of 10.5 min on the development Mac, with the same tests collected and no failures, so the tests share no state that matters. `make test` and the CI unit job use `-n auto`. The KiCad tests stay in one process: each worker would start its own KiCad.
+- `OKM_TEST_LOG=<file>` makes `tests/conftest.py` append a line per test start and per result (time, worker, outcome, duration, `SLOW` from 5 s) from each worker; the xdist controller logs only the run's start and end. A start without a result is a running or hung test, which `make test-running` lists.

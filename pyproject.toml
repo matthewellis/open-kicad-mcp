@@ -39,7 +39,13 @@ open-kicad-mcp = "open_kicad_mcp.__main__:main"
 okm = "open_kicad_mcp.__main__:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8", "pyright>=1.1.390"]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "pytest-xdist>=3.6",
+  "ruff>=0.8",
+  "pyright>=1.1.390",
+]
 
 [build-system]
 requires = ["hatchling>=1.26"]
