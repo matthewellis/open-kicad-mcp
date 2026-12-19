@@ -16,9 +16,14 @@ from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.handles import file_revision
 from open_kicad_mcp.kicad.formats import inspect, inspect_file
 from open_kicad_mcp.kicad.json_file import dump_json, parse_json, read_json
-from open_kicad_mcp.kicad.safety import check_not_open_in_kicad
 from open_kicad_mcp.kicad.schematic import variants
-from open_kicad_mcp.kicad.schematic.edit import DesignEdit, SheetEdit, edit_design, sheet_path
+from open_kicad_mcp.kicad.schematic.edit import (
+    DesignEdit,
+    SheetEdit,
+    check_schematic_not_locked,
+    edit_design,
+    sheet_path,
+)
 from open_kicad_mcp.kicad.schematic.embedding import find_property
 from open_kicad_mcp.kicad.schematic.hierarchy import Hierarchy, walk_hierarchy
 from open_kicad_mcp.kicad.schematic.instances import instance_entries
@@ -195,7 +200,7 @@ async def create_variant(args: CreateVariantInput, ctx: ToolContext) -> CreateVa
     def plan(design: DesignEdit) -> None:
         root = files.roles["root_schematic"]
         for path in (root, files.roles["board"]):
-            check_not_open_in_kicad(path)
+            check_schematic_not_locked(path)
         if not root.is_file():
             raise OkmError(
                 ErrorKind.NOT_FOUND,
