@@ -27,11 +27,16 @@ def eeschema(
     kicad_install: SandboxInstall, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[KiCadSandbox]:
     """A private schematic editor with the divider schematic open, as the only KiCad."""
-    app = kicad_install.editor.parents[3] / "eeschema.app/Contents/MacOS/eeschema"
-    if not app.is_file():
+    editor = kicad_install.editor
+    # macOS: KiCad.app/Contents/Applications/pcbnew.app/...; Linux: beside pcbnew in bin/.
+    places = [editor.with_name("eeschema")]
+    if len(editor.parents) > 3:
+        places.insert(0, editor.parents[3] / "eeschema.app/Contents/MacOS/eeschema")
+    app = next((place for place in places if place.is_file()), None)
+    if app is None:
         pytest.skip("this platform's install has no separate schematic editor here")
     install = dataclasses.replace(kicad_install, editor=app)
-    schematic = write_divider_project(tmp_path / "divider").schematic
+    schematic = write_divider_project(tmp_path / "divider", major=kicad_install.major).schematic
     sandbox = KiCadSandbox(install, schematic, start_timeout_s=90)
     try:
         sandbox.start()
