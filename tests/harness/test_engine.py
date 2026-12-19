@@ -12,7 +12,7 @@ from harness.runner.drivers import okm_config
 from harness.runner.engine import Engine
 from harness.runner.isolation import base_env
 from harness.runner.live import relay
-from harness.runner.scenarios import Step, act, load_scenario
+from harness.runner.scenarios import Step, act, load_scenario, on_release
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 
 
@@ -76,3 +76,14 @@ def test_a_scenario_for_a_missing_kicad_is_skipped() -> None:
     asyncio.run(engine.run(load_scenario(raw, "x")))
     found = [(step.verdict, step.problems) for step in engine.results.okm]
     assert found == [("skipped", ["KiCad 9 is not installed"])] * 2
+
+
+def test_a_scenario_for_a_newer_kicad_is_skipped() -> None:
+    raw = {"id": "S", "title": "t", "fixture": "F-EMPTY", "min_kicad": "10"}
+    scenario = on_release(
+        [load_scenario({**raw, "step": [{"tool": "get_kicad_status"}]}, "x")], "9"
+    )
+    engine = Engine(okm_config(), None, [])
+    asyncio.run(engine.run(scenario[0]))
+    found = [(step.verdict, step.problems) for step in engine.results.okm]
+    assert found == [("skipped", ["needs KiCad 10 or newer"])]

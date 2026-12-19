@@ -146,6 +146,7 @@ expect.unchanged = true
 id = "SC-INV-PLC-H01"
 title = "Placement rule areas per sheet"
 fixture = "F-DIVIDER"
+min_kicad = "10"  # zone placement groups
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '\(at 120 100\)', replace = '(at 120 100) (path "/aaaaaaaa-0000-0000-0000-000000000001/aaaaaaaa-0000-0000-0000-000000000011") (sheetname "/a/") (sheetfile "ch.kicad_sch")' }

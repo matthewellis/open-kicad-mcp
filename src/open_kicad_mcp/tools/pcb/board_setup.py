@@ -21,7 +21,15 @@ from open_kicad_mcp.kicad.board import (
     open_live_board,
 )
 from open_kicad_mcp.kicad.board.geometry import Point, snap_point, to_nm
-from open_kicad_mcp.kicad.board.layers import layer_from_ipc, layer_to_ipc
+from open_kicad_mcp.kicad.board.layers import (
+    LIVE_LAYERS,
+    NOT_UNDOABLE,
+    layer_from_ipc,
+    layer_names,
+    layer_to_ipc,
+    live_layers_refused,
+    send_layers,
+)
 from open_kicad_mcp.kicad.board.schemas import (
     BoardEditInput,
     BoardEditOutput,
@@ -91,10 +99,26 @@ async def add_layer(args: AddLayerInput, ctx: ToolContext) -> AddLayerOutput:
             raise _bad(
                 "user_name", "duplicate_name", f"The board has a layer {args.user_name!r} already."
             )
+        if edit.live and (args.user_name is not None or args.type not in (None, "signal")):
+            raise live_layers_refused(
+                "KiCad's API cannot name a layer or give it a type while the board is open."
+            )
         outcome: list[tuple[list[str], list[str]]] = []
+
+        def change(board: BoardDoc) -> None:
+            outcome.append(enable_layer(board.root, name, args.type, args.user_name))
+            if edit.live and outcome[0][1]:
+                raise live_layers_refused(
+                    "The board has a stackup, and KiCad's API adds layers without stackup rows."
+                )
+
         edit.set(
-            lambda board: outcome.append(enable_layer(board.root, name, args.type, args.user_name)),
-            read=lambda board: list(board.layers),
+            change,
+            read=(lambda board: layer_names(board.layers))
+            if edit.live
+            else lambda b: list(b.layers),
+            send=send_layers(lambda: edit.board.layers),
+            capability=LIVE_LAYERS,
         )
         return *outcome[0], name in layers
 
@@ -104,9 +128,10 @@ async def add_layer(args: AddLayerInput, ctx: ToolContext) -> AddLayerOutput:
         plan,
         operation="add_layer",
         expected_revision=args.expected_revision,
-        file_only=True,
     )
     added, rows, already = result.value
+    if result.source == "live" and result.changed:
+        ctx.warn(*NOT_UNDOABLE)
     if rows:
         ctx.warn(
             "stackup_defaults_inserted",

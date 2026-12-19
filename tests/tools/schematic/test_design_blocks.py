@@ -556,7 +556,11 @@ async def test_kicad_loads_blocks_and_placements(kicad_tools: KiCadTools, tmp_pa
     assert out.name in result.contents
 
 
-async def _board_world(tools: Tools, tmp_path: Path) -> tuple[Source, Path, Path]:
+async def _board_world(tools: KiCadTools, tmp_path: Path) -> tuple[Source, Path, Path]:
+    """KiCad 10 files: a design block with a layout needs KiCad 10.
+
+    Its refusal on KiCad 9 is in test_save_refusals.
+    """
     src = Source(tmp_path / "src")
     src.with_footprints()
     await save(tools, src, board={"board": str(source_board(src))})
@@ -564,6 +568,14 @@ async def _board_world(tools: Tools, tmp_path: Path) -> tuple[Source, Path, Path
     copy_block(src, tmp_path / "dst")
     pcb = tmp_path / "dst" / "dst.kicad_pcb"
     pcb.write_bytes(blank_board(major=10).to_bytes())
+    if tools.major < 10:
+        # The older kicad-cli cannot read the KiCad 10 schematic, and says so.
+        error = await tools.fail(
+            "place_design_block", block="blocks:pair", schematic=str(root), x=100, y=100,
+            board=str(pcb), board_mode="place", board_x=50, board_y=60, dry_run=False,
+        )  # fmt: skip
+        assert (error["kind"], error["capability"]) == ("unsupported_capability", "file_format")
+        pytest.skip("design blocks with a layout need KiCad 10")
     return src, root, pcb
 
 

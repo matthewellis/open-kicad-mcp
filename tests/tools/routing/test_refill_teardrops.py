@@ -86,6 +86,14 @@ async def test_kicad_cli_refills_teardrops(
     pour(made)
     board = made.write(tmp_path / "p")
     await apply(tools, board, action="add", params={"curve_points": 3})
+    if tools.major < 10:
+        # kicad-cli 9's DRC has no --refill-zones or --save-board.
+        error = await tools.fail("refill_zones", board=str(board))
+        assert (error["kind"], error["capability"]) == (
+            "unsupported_capability",
+            "cli_zone_fill_save",
+        )
+        return
     seen: list[set[str | None]] = []
     for _ in range(2):
         body = await tools.ok("refill_zones", board=str(board))
@@ -107,7 +115,8 @@ async def test_live_refill_with_teardrops(
     pour(made)
     board = made.write(tmp_path / "cli" / "p")
     await apply(closed, board, action="add", params={"curve_points": 3})
-    await closed.ok("refill_zones", board=str(board))
+    if closed.major >= 10:
+        await closed.ok("refill_zones", board=str(board))
     sandbox = KiCadSandbox(kicad_install, board, start_timeout_s=120)
     try:
         try:
@@ -129,8 +138,14 @@ async def test_live_refill_with_teardrops(
             assert (body["method"], body["source"]) == ("ipc", "live")
         zones = (await tools.ok("list_zones", board=str(sandbox.board)))["zones"]
         # KiCad 10 gives the teardrops it made no uuid in the board it hands over, as in the
-        # files it saves, so only the pour has one. They are listed, not hidden.
-        assert [z["net"] for z in zones if z["uuid"]] == ["GND"]
+        # files it saves, so only the pour has one; KiCad 9 gives every one a uuid. Either way
+        # they are listed, not hidden.
+        with_uuid = [z["net"] for z in zones if z["uuid"]]
+        if closed.major >= 10:
+            assert with_uuid == ["GND"]
+        else:
+            assert len(with_uuid) == len(zones)
+            assert "GND" in with_uuid
         assert len(zones) > 1
         assert sandbox.board.read_bytes() == before
     finally:

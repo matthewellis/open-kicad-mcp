@@ -1428,7 +1428,7 @@ All fixtures are generated fresh by the harness (KiCad 10 format unless stated).
 
 **SC-PCB-020 Layer list.** Tools: `get_layer_list`. F-rect saved: F.Cu id 0 and B.Cu id 2 with `copper: true`, `copper_layer_count` 2; Edge.Cuts and silkscreens present.
 
-**SC-PCB-021 Add layer.** Tools: `add_layer`, `get_layer_list`. F-rect closed. `In1.Cu` with `user_name: "PWR"`, `type: power` → `added_layers` In1.Cu (PWR, power) and In2.Cu; copper count 4. `layer: "MyLayer"` → `invalid_argument` `non_canonical_layer`. `In31.Cu` → `invalid_argument`. Board open live → `not_permitted` `file_open_in_kicad`. On F-4L adding In3.Cu → `stackup_rows_added` > 0 and warning `stackup_defaults_inserted`. Result opens in kicad-cli (DRC runs without parse error).
+**SC-PCB-021 Add layer.** Tools: `add_layer`, `get_layer_list`. F-rect closed. `In1.Cu` with `user_name: "PWR"`, `type: power` → `added_layers` In1.Cu (PWR, power) and In2.Cu; copper count 4. `layer: "MyLayer"` → `invalid_argument` `non_canonical_layer`. `In31.Cu` → `invalid_argument`. Board open live: `User.1` is added live (`source: live`, warning `layer_change_not_undoable`, file unchanged); `user_name` or a non-signal `type` → `unsupported_capability` `ipc_board_layers`; on a board with a stackup, inner copper → the same. On F-4L adding In3.Cu → `stackup_rows_added` > 0 and warning `stackup_defaults_inserted`. Result opens in kicad-cli (DRC runs without parse error).
 
 **SC-PCB-022 Active layer.** Tools: `set_active_layer`. Live with capability → `layer: B.Cu` reported; without capability (mock) → `unsupported_capability`; never writes the file. Unknown layer → `invalid_argument`.
 

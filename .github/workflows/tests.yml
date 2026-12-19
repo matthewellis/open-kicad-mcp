@@ -5,10 +5,14 @@
 # - lint:    ruff, pyright and the spec coverage check.
 # - unit:    pytest without KiCad, on Linux, for each supported Python. macOS is covered by
 #            local runs.
-# Only when started by hand (Actions > tests > Run workflow), as they take over an hour:
-# - kicad:   KiCad 10 from the official PPA, as two parallel jobs. "tests" runs the KiCad tests
+# - kicad 10, kicad 9: each KiCad from the official PPA, as six parallel jobs. "tests" runs the KiCad tests
 #            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
-#            against every scenario, with kicad-cli and a private KiCad as oracles.
+#            against every scenario, with kicad-cli and a private KiCad as oracles. Each is
+#            split three ways ("tests 2/3"), as one job took over an hour; a newer push cancels
+#            them.
+# Only when started by hand (Actions > tests > Run workflow), beside the others:
+# - kicad 11: the same two jobs on a KiCad 11 nightly build. These also run daily on their own,
+#            and their failures never fail the workflow (KiCad 11 is best effort).
 # The real_world suite reads designs fetched by hand, so it is left out (tests/real_world).
 
 name: tests
@@ -17,12 +21,19 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    # KiCad 11 nightly, daily (see the kicad job).
+    - cron: "17 4 * * *"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # By branch, so a push and its pull request's run share a group and only the newer runs on.
+  # Scheduled and hand-started runs get their own group, so they never cancel a push's run.
+  group: >-
+    ${{ github.workflow }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request')
+    && 'branch' || github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -81,17 +92,31 @@ jobs:
         run: uv run pytest -m "not kicad" --ignore=tests/real_world -rs -q -n auto --durations=15
 
   kicad:
-    # The KiCad tests and the harness need the same install, and run as two parallel jobs.
-    name: kicad 10 (${{ matrix.part }})
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    # The KiCad tests and the harness need the same install. Each is split over three jobs
+    # (OKM_TEST_SHARD by test file; the harness's --shard by scenario), so a KiCad version
+    # runs as six parallel jobs, each with one private KiCad.
+    name: kicad ${{ matrix.kicad }} (${{ matrix.part }} ${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 100
+    # KiCad 11 is under development and supported on a best-effort basis (docs/DECISIONS.md),
+    # so its failures are reported without failing the workflow.
+    continue-on-error: ${{ matrix.kicad == '11' }}
     strategy:
       fail-fast: false
       matrix:
+        # KiCad 10 and 9 on every push and pull request; 11 nightly too when started by hand;
+        # 11 nightly alone on the daily schedule.
+        kicad: >-
+          ${{ fromJSON(
+            github.event_name == 'workflow_dispatch' && '["10", "9", "11"]'
+            || github.event_name == 'schedule' && '["11"]'
+            || '["10", "9"]'
+          ) }}
         part: [tests, harness]
+        shard: [1, 2, 3]
     env:
-      OKM_TEST_KICADS: "10"
+      OKM_TEST_KICADS: ${{ matrix.kicad }}
+      OKM_TEST_SHARD: ${{ matrix.shard }}/3
       # A KiCad test that skips because KiCad could not start fails instead (tests/conftest.py).
       OKM_REQUIRE_KICAD: "1"
     steps:
@@ -102,11 +127,33 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - name: Install KiCad 10, its libraries, Xvfb and bubblewrap
+      - name: Install KiCad 11 nightly
+        if: ${{ matrix.kicad == '11' }}
+        # The nightly package's programs carry a -nightly suffix so that they can sit beside a
+        # stable KiCad. They are linked under their usual names, where the sandbox looks.
+        # Library package names are not settled, so each is tried on its own.
+        run: |
+          sudo add-apt-repository --yes ppa:kicad/kicad-dev-nightly
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            kicad-nightly xvfb xauth bubblewrap poppler-utils
+          for extra in kicad-nightly-symbols kicad-nightly-footprints kicad-nightly-templates; do
+            sudo apt-get install --yes --no-install-recommends "$extra" || echo "no $extra"
+          done
+          mkdir -p "$HOME/.local/kicad-nightly"
+          for name in kicad-cli pcbnew; do
+            found=$(command -v "$name-nightly" || dpkg -L kicad-nightly | grep -E "/bin/$name$" | head -1)
+            test -n "$found" || { echo "no $name in kicad-nightly"; dpkg -L kicad-nightly | grep bin/; exit 1; }
+            ln -s "$found" "$HOME/.local/kicad-nightly/$name"
+          done
+          echo "$HOME/.local/kicad-nightly" >> "$GITHUB_PATH"
+          "$HOME/.local/kicad-nightly/kicad-cli" version
+      - name: Install KiCad ${{ matrix.kicad }}, its libraries, Xvfb and bubblewrap
+        if: ${{ matrix.kicad != '11' }}
         # The stock symbol and footprint libraries and the project templates are separate
         # packages. The 3D models (kicad-packages3d, several GB) are left out.
         run: |
-          sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
+          sudo add-apt-repository --yes ppa:kicad/kicad-${{ matrix.kicad }}.0-releases
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             kicad kicad-symbols kicad-footprints kicad-templates \
@@ -121,34 +168,37 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install
         run: uv sync --all-extras --locked
-      - name: Check the sandbox finds KiCad 10
+      - name: Check the sandbox finds KiCad ${{ matrix.kicad }}
         run: |
           uv run python - <<'EOF'
           from open_kicad_mcp.kicad.sandbox import find_sandbox_installs
+          import os
+          major = os.environ["OKM_TEST_KICADS"]
           installs = find_sandbox_installs()
           print(installs)
-          assert any(i.version.startswith("10.") for i in installs), "no KiCad 10 for the sandbox"
+          assert any(str(i.series) == major for i in installs), f"no KiCad {major}"
           EOF
       - name: pytest -m kicad
         if: ${{ matrix.part == 'tests' }}
         # -vv names each test as it starts and shows whole assertion diffs, so a hang shows which one; faulthandler dumps every
         # thread's stack when a test runs over 15 minutes.
-        timeout-minutes: 140
+        timeout-minutes: 90
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
           uv run pytest -m kicad --ignore=tests/real_world -rs -vv --durations=25
           -o faulthandler_timeout=900
-      - name: Harness (every domain)
+      - name: Harness (one share of every domain)
         if: ${{ matrix.part == 'harness' }}
-        timeout-minutes: 140
+        timeout-minutes: 90
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
-          uv run python -m harness.runner --output harness/runs
+          uv run python -m harness.runner --kicad ${{ matrix.kicad }} --shard ${{ matrix.shard }}/3
+          --output harness/runs
       - name: Upload the harness reports
         if: ${{ matrix.part == 'harness' && !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: harness-reports
+          name: harness-reports-kicad-${{ matrix.kicad }}-${{ matrix.shard }}
           path: |
             harness/runs/*.json
             harness/runs/*.md

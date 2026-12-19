@@ -7,6 +7,8 @@ See `docs/development.md` for how the harness fits with the test suite.
 uv run python -m harness.runner                                  # every scenario
 uv run python -m harness.runner --scenario SC-PRJ-001
 uv run python -m harness.runner --domain libraries               # one scenario file
+uv run python -m harness.runner --kicad 9                        # on KiCad 9 (default: newest)
+uv run python -m harness.runner --shard 2/3                      # every third scenario, from the second
 ```
 
 It exits with 0 when every step passes, 1 when a step fails or a tool is missing, 2 for a bad request and 3 when isolation cannot be proven.
@@ -23,6 +25,8 @@ Rules:
   through a relay socket in its own folder, so it can never reach another instance.
 - `kicad_version = "9"` in a scenario builds its fixture in the KiCad 9 format, and gives OKM KiCad 9's
   `kicad-cli` and, with `kicad = ...`, a private KiCad 9. Without it the newest KiCad is used.
+- `min_kicad = "10"` marks a scenario that needs KiCad 10: a feature KiCad 9 lacks, KiCad 10's answer,
+  or KiCad 10 file text in its edits. `--kicad 9` reports its steps as skipped, with that reason.
 - A step with `name = "dry"` can be used by later steps of the same scenario:
   `expected_plan_revision = "{steps.dry.plan_revision}"` takes that value from the named step's
   result (any dotted path works). A missing value fails the step. `runner/scenarios.py` has the

@@ -12,7 +12,7 @@ import pytest
 
 from open_kicad_mcp.kicad.board.items import point_of
 from open_kicad_mcp.kicad.board.model import BoardDoc
-from open_kicad_mcp.kicad.formats import inspect
+from open_kicad_mcp.kicad.formats import inspect, inspect_file
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall, SandboxUnavailable
 from open_kicad_mcp.kicad.sexpr import Node, parse
 from tests.helpers import Tools
@@ -305,6 +305,15 @@ async def live_grouped(tools: Tools, board: Path) -> None:
         require_generator=True,
     )
     assert (error["kind"], error["reason"]) == ("not_permitted", "file_open_in_kicad")
+    if inspect_file(board).major == 9:
+        # KiCad 9's API cannot make groups, and a tuning pattern is one.
+        error = await tools.fail(
+            "set_tuning_pattern", board=str(board), action="create", track=track["uuid"],
+            target={"length": 30},
+        )  # fmt: skip
+        assert error["kind"] == "plan_blocked"
+        assert [r["code"] for r in error["reasons"]] == ["api_unrepresentable_item"]
+        return
     body = await tune(tools, board, action="create", track=track["uuid"], target={"length": 30})
     assert body["source"] == "live"
     assert body["pattern"]["status"] == "tuned"

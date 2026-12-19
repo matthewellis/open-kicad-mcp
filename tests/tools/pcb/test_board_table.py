@@ -153,3 +153,17 @@ async def test_unknown_table(tools: Tools, tmp_path: Path) -> None:
     path = write_inventory_board(tmp_path, 10)
     error = await tools.fail("set_board_table", board=str(path), action="delete", uuid="nope")
     assert error["kind"] == "not_found"
+
+
+async def test_table_refused_on_kicad_9(tools: Tools, tmp_path: Path) -> None:
+    path = write_inventory_board(tmp_path, 9)
+    before = path.read_bytes()
+    error = await tools.fail(
+        "set_board_table",
+        board=str(path),
+        action="create",
+        content="drill_table",
+        origin={"x": 60, "y": 0},
+    )
+    assert (error["kind"], error["capability"]) == ("unsupported_capability", "fmt_table_uuid")
+    assert path.read_bytes() == before

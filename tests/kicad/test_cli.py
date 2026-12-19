@@ -557,8 +557,10 @@ async def test_flags_added_after_kicad_9(kicad_install: SandboxInstall) -> None:
     }
     for capability, uses in expected.items():
         for command, flag in uses:
-            assert await probe.has_flag(command, flag) is present, (command, flag)
-            if not present:
+            has = await probe.has_flag(command, flag)
+            # A KiCad 9 point release may have back-ported one (9.0.9: drill reports).
+            assert has or not present, (command, flag)
+            if not has:
                 with pytest.raises(OkmError) as caught:
                     await probe.require(command, flag)
                 fields = caught.value.fields

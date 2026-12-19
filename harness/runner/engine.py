@@ -82,8 +82,7 @@ class Engine:
         """The KiCad of a scenario: the newest one, or the newest of the release it names."""
         if scenario.kicad_version is None:
             return self.installs[0] if self.installs else None
-        wanted = f"{scenario.kicad_version}."
-        return next((i for i in self.installs if i.version.startswith(wanted)), None)
+        return next((i for i in self.installs if str(i.series) == scenario.kicad_version), None)
 
     async def run(self, scenario: Scenario) -> None:
         root = new_root(self.okm.name.replace("_", "-"))
@@ -97,8 +96,10 @@ class Engine:
         self.results.okm.append(record)
 
     async def _run(self, scenario: Scenario, root: Path) -> None:
-        if scenario.kicad_version is not None and self.install(scenario) is None:
+        reason = scenario.skip_reason
+        if reason is None and scenario.kicad_version is not None and self.install(scenario) is None:
             reason = f"KiCad {scenario.kicad_version} is not installed"
+        if reason is not None:
             for number, step in enumerate(scenario.steps, 1):
                 self._record(StepResult(scenario.id, number, step.label, "skipped", [reason]), root)
             return

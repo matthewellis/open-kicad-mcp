@@ -369,8 +369,9 @@ async def change_selection(
 def kinds_unsafe_on(version: tuple[int, int, int] | None) -> Callable[[SavedObject], bool]:
     """Objects whose selection leaves KiCad 9's API busy.
 
-    In KiCad 9.0.6 a selected pad, zone, shape of a footprint or shape in a group made every
-    later request fail with "busy" for as long as it was watched, five seconds.
+    In KiCad 9.0.6 a selected pad, zone, shape (on the board, in a group or in a footprint)
+    or other item of a footprint makes every later request but a ping fail with "busy", for
+    as long as was watched (a minute). Selecting a whole footprint is fine.
     """
     if version is not None and version >= (10, 0, 0):
         return lambda _: False
@@ -378,18 +379,6 @@ def kinds_unsafe_on(version: tuple[int, int, int] | None) -> Callable[[SavedObje
     def unsafe(item: SavedObject) -> bool:
         parent = item.node.parent
         inside = parent is not None and parent.head == "footprint" and item.kind != "field"
-        grouped = item.kind == "shape" and _grouped(item)
-        return item.kind in {"pad", "zone"} or inside or grouped
+        return item.kind in {"pad", "zone", "shape"} or inside
 
     return unsafe
-
-
-def _grouped(item: SavedObject) -> bool:
-    root = item.node
-    while root.parent is not None:
-        root = root.parent
-    for group in root.find_all("group"):
-        members = group.find("members")
-        if members is not None and any(a.value == item.kiid for a in members.atoms()):
-            return True
-    return False

@@ -431,9 +431,10 @@ async def test_scn_sc_exp_012(tools: KiCadTools, tmp_path: Path) -> None:
     assert names([f["path"] for f in done["files"]]) == ["demo-Edge_Cuts.dxf", "demo-F_Cu.dxf"]
     outline = folder / "demo-Edge_Cuts.dxf"
     assert dxf_extent(outline) == pytest.approx((22, 15), abs=0.2)
-    if tools.major >= 10:
-        assert re.search(r"\$INSUNITS\s+70\s+4\s", outline.read_text())
-    assert ("dxf_units_not_stated" in codes(done)) is (tools.major < 10)
+    # KiCad 10 states the unit; later KiCad 9 releases may too.
+    stated = re.search(r"\$INSUNITS\s+70\s+4\s", outline.read_text()) is not None
+    assert stated or tools.major < 10
+    assert ("dxf_units_not_stated" in codes(done)) is not stated
     inches = tmp_path / "in"
     await tools.ok("export_pcb_dxf", **args, output=str(inches), output_units="in")
     extent = dxf_extent(inches / "demo-Edge_Cuts.dxf")

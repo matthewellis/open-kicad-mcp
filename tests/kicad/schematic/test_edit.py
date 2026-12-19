@@ -17,6 +17,7 @@ from open_kicad_mcp.kicad.documents import blank_schematic, new_uuid
 from open_kicad_mcp.kicad.edits import apply_undo, plan_undo
 from open_kicad_mcp.kicad.safety import edit_ids
 from open_kicad_mcp.kicad.schematic.edit import (
+    CLOSE_SCHEMATIC_EDITOR,
     DesignEdit,
     SheetEdit,
     edit_design,
@@ -162,6 +163,9 @@ async def test_refusals(sheet: Path) -> None:
     lock.write_text("")
     error = await refused(sheet)
     assert (error.kind, error.reason) == (ErrorKind.NOT_PERMITTED, "file_open_in_kicad")
+    assert "schematic editor" in error.message
+    assert error.hint == CLOSE_SCHEMATIC_EDITOR
+    assert error.fields["lock_file"] == str(lock)
     assert await read_schematic(context(sheet.parent), str(sheet))
     lock.unlink()
     missing = sheet.with_name("none.kicad_sch")
@@ -233,6 +237,8 @@ async def test_open_over_ipc_is_refused(
     fake.handlers["GetOpenDocuments"] = documents
     error = await refused(sheet)
     assert (error.kind, error.reason) == (ErrorKind.NOT_PERMITTED, "file_open_in_kicad")
+    assert error.message.startswith("KiCad's schematic editor has p open")
+    assert error.hint == CLOSE_SCHEMATIC_EDITOR
     folder = str(sheet.parent / "elsewhere")
     await edit_schematic(context(sheet.parent), str(sheet), add_wire)
 

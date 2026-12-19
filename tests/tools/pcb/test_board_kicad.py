@@ -16,7 +16,9 @@ from PIL import Image
 from open_kicad_mcp.kicad.board import BoardEdit, edit_board, facts_of, item_id, read_board
 from open_kicad_mcp.kicad.board import render as render_module
 from open_kicad_mcp.kicad.board.holes import STOCK_HOLES
+from open_kicad_mcp.kicad.board.layers import layer_names, send_layers
 from open_kicad_mcp.kicad.board.render import HIGHLIGHT
+from open_kicad_mcp.kicad.board.stackup import disable_layers
 from open_kicad_mcp.kicad.cli import run_drc
 from open_kicad_mcp.kicad.discovery import private_env
 from open_kicad_mcp.kicad.libraries import share_of
@@ -319,9 +321,11 @@ async def test_scn_pcb_065_kicad_9_board_round_trip(
     assert report.violations is not None
 
 
-async def test_narrow_glyphs_keep_text_inside_the_board(tools: Tools, tmp_path: Path) -> None:
+async def test_narrow_glyphs_keep_text_inside_the_board(
+    tools: Tools, tmp_path: Path, major: int
+) -> None:
     """kicad-cli reads the glyph width: narrow copper text stays clear of the board edge."""
-    board = empty_board(tmp_path, 10)
+    board = empty_board(tmp_path, major)
     await tools.ok("set_board_outline", board=str(board), width=20, height=10)
     text = {"board": str(board), "text": "WWWWWW", "x": 10, "y": 5, "layer": "F.Cu", "size": 3}
     narrow = await tools.ok("add_board_text", **text, glyph_width=1)
@@ -560,8 +564,10 @@ async def test_live_artwork_and_picture(live: Tools, live_board: Path, tmp_path:
     assert shown["source"] == "live"
     assert image.convert("RGB").getpixel((120, 120)) == (200, 52, 52)
     rgb = image.convert("RGB")
-    if rgb.getpixel((190, 190)) != (0, 16, 35):
-        row = [rgb.getpixel((x, 190)) for x in range(100, 280, 10)]
+    # (10.5, 10.5) mm: inside the artwork's hole, clear of the mounting hole an earlier test
+    # may have left at (9, 9) (KiCad 10.0.8 and later take it).
+    if rgb.getpixel((210, 210)) != (0, 16, 35):
+        row = [rgb.getpixel((x, 210)) for x in range(100, 280, 10)]
         _, svg = await picture(live, board=board, layers=["F.Cu"], format="svg")
         white = re.findall(r"<[^<>]*(?:#FFFFFF|white)[^<>]*>", str(svg), re.IGNORECASE)
         raise AssertionError(("the hole is not background", row, white[:10], str(svg)[:3000]))
@@ -598,9 +604,59 @@ async def test_live_reads_and_file_only_tools(live: Tools, live_board: Path) -> 
     assert (stackup["source"], stackup["copper_layer_count"]) == ("live", 2)
     copper = [r["thickness"] for r in stackup["layers"] if r["type"] == "copper"]
     assert copper == [0.035, 0.035]
-    for name, arguments in (
-        ("add_layer", {"layer": "In1.Cu"}),
-        ("set_stackup_layer", {"layer": "F.Cu", "thickness": 0.07}),
-    ):
-        error = await live.fail(name, board=board, **arguments)
-        assert (error["kind"], error["reason"]) == ("not_permitted", "file_open_in_kicad")
+    error = await live.fail("set_stackup_layer", board=board, layer="F.Cu", thickness=0.07)
+    assert (error["kind"], error["reason"]) == ("not_permitted", "file_open_in_kicad")
+
+
+async def test_live_layers(live: Tools, live_board: Path) -> None:
+    """Layers are added while the board is open; what KiCad's API cannot do is refused."""
+    board = str(live_board)
+    try:
+        body = await live.ok("add_layer", board=board, layer="User.1")
+        assert (body["source"], body["changed"], body["stackup_rows_added"]) == ("live", True, 0)
+        assert [row["name"] for row in body["added_layers"]] == ["User.1"]
+        assert "layer_change_not_undoable" in [w["code"] for w in body["warnings"]]
+        again = await live.ok("add_layer", board=board, layer="User.1")
+        assert (again["changed"], again["already_enabled"]) == (False, True)
+        plan = await live.ok("set_board_layers", board=board, user_layer_count=2)
+        assert (plan["source"], plan["plan"]["layers_added"]) == ("live", ["User.2"])
+        done = await live.ok(
+            "set_board_layers",
+            board=board,
+            user_layer_count=2,
+            dry_run=False,
+            expected_plan_revision=plan["plan_revision"],
+        )
+        assert "User.2" in [row["name"] for row in done["layers"]]
+        copper = await live.ok("add_layer", board=board, layer="In1.Cu")  # no stackup section
+        assert (copper["copper_layer_count"], copper["stackup_rows_added"]) == (4, 0)
+        listed = await live.ok("get_layer_list", board=board, board_source="live")
+        assert {"User.1", "User.2", "In2.Cu"} <= {row["name"] for row in listed["layers"]}
+        for name, arguments in (
+            ("add_layer", {"layer": "User.3", "user_name": "Glue"}),
+            ("add_layer", {"layer": "In3.Cu", "type": "power"}),
+            ("set_board_layers", {"user_layer_count": 1}),
+            ("set_board_layers", {"rename": {"F.Cu": "Top"}}),
+        ):
+            error = await live.fail(name, board=board, **arguments)
+            assert (error["kind"], error["capability"]) == (
+                "unsupported_capability",
+                "ipc_board_layers",
+            ), name
+    finally:
+        await edit_board(
+            context(live_board.parent),
+            board,
+            _drop_user_layers,
+            operation="clean_up",
+        )
+    listed = await live.ok("get_layer_list", board=board, board_source="live")
+    assert not {"User.1", "User.2", "In1.Cu"} & {row["name"] for row in listed["layers"]}
+
+
+def _drop_user_layers(edit: BoardEdit) -> None:
+    edit.set(
+        lambda b: disable_layers(b.root, ["In1.Cu", "In2.Cu", "User.1", "User.2"]),
+        read=lambda b: layer_names(b.layers),
+        send=send_layers(lambda: edit.board.layers),
+    )

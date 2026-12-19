@@ -9,6 +9,7 @@ from pydantic import Field
 
 from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.kicad.board import BoardEdit, Facts, edit_board, facts_of
+from open_kicad_mcp.kicad.board.annotations import require_live_10
 from open_kicad_mcp.kicad.board.images import (
     data_of,
     describe,
@@ -140,6 +141,8 @@ async def set_board_reference_image(
         png = encode(picture, dpi, 1.0 if args.opacity is None else args.opacity)
 
     def plan(edit: BoardEdit) -> tuple[Node, dict[str, Any] | None]:
+        # KiCad 9's API answers "could not unpack PCB_REFERENCE_IMAGE" for any of them.
+        require_live_10(edit, "ipc_reference_image", "or change reference images")
         if args.delete:
             assert args.uuid is not None
             node = _find(edit, args.uuid)

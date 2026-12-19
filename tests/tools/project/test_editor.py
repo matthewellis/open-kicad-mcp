@@ -247,6 +247,16 @@ async def test_kicad_9_never_selects_what_leaves_it_busy(editors: Editors, tools
     assert (error["kind"], error["capability"]) == ("unsupported_capability", "mutate_selection")
     assert (error["required_version"], error["kiids"]) == ("10", [pad])
     assert "AddToSelection" not in editors.kicad.log
+    # A plain board shape too: KiCad 9.0.6 stayed busy for over a minute after one.
+    saved = read_saved(editors.board, "pcb", "demo", None).objects
+    line = next(
+        k
+        for k, o in saved.items()
+        if o.kind == "shape" and o.node.parent is not None and o.node.parent.head == "kicad_pcb"
+    )
+    error = await tools.fail("set_editor_selection", **args, operation="add", object_kiids=[line])
+    assert (error["kind"], error["kiids"]) == ("unsupported_capability", [line])
+    assert "AddToSelection" not in editors.kicad.log
     await tools.ok("set_editor_selection", **args, operation="add", object_kiids=[track])
     # A field comes back without its KIID on any version, so the change cannot be checked.
     error = await tools.fail("set_editor_selection", **args, operation="add", object_kiids=[field])

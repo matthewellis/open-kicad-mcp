@@ -27,6 +27,7 @@ def fake_kicad(folder: Path, printed: str) -> Path:
     ("printed", "release"),
     [
         ("10.0.6", "10.0.6"),
+        ("10.99.0-2215-g3c1f5e2a8b~ubuntu24.04.1", "10.99.0"),
         ("10.0.6-1~ubuntu24.04.1", "10.0.6"),
         ("10.0.6+dfsg-1", "10.0.6"),
         ("Version: 10.0", "10.0"),
@@ -35,6 +36,15 @@ def fake_kicad(folder: Path, printed: str) -> Path:
 )
 def test_release_of(printed: str, release: str) -> None:
     assert sandbox.release_of(printed) == release
+
+
+@pytest.mark.parametrize(
+    ("version", "major", "series"),
+    [("9.0.6", 9, 9), ("10.0.9", 10, 10), ("10.99.0", 10, 11), ("11.0.0", 11, 11)],
+)
+def test_a_nightly_counts_as_the_next_release(version: str, major: int, series: int) -> None:
+    install = SandboxInstall(version, Path("pcbnew"), Path("kicad-cli"))
+    assert (install.major, install.series) == (major, series)
 
 
 def test_a_packaged_install_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

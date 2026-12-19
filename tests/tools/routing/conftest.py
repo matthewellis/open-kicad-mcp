@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
@@ -48,7 +49,12 @@ async def live_r2(
     for name, value in _open_board.client_env.items():
         monkeypatch.setenv(name, value)
     client = KiCadIpc(resolve_endpoint(), latch=SeenLiveLatch())
-    assert (await client.ping(60)).responsive
+    # A KiCad that has just started may refuse the handshake for a while on a busy machine;
+    # ping gives up on that at once, so keep asking until the minute is up.
+    deadline = time.monotonic() + 60
+    while not (ping := await client.ping(5)).responsive and time.monotonic() < deadline:
+        await asyncio.sleep(1)
+    assert ping.responsive, ping
     async with asyncio.timeout(60):
         while not (documents := await client.open_documents("pcb")):
             await asyncio.sleep(0.2)
