@@ -4,6 +4,16 @@ An open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) s
 
 > **Status: alpha.** All 416 tools in the spec are implemented and tested against KiCad 10. Tool interfaces may still change before 1.0, and the package is not yet on PyPI (install it from a clone, as shown below).
 
+## Example
+
+Claude built this board through open-kicad-mcp from [a one-paragraph brief](harness/prompt_eval/briefs/ldo-breakout.toml): a 30 × 20 mm USB-C to 3.3 V breakout with an AMS1117 regulator, a power LED and a 4-pin header. It drew the schematic, placed and routed the parts, and poured ground on both layers. The run took 41 tool calls in under 6 minutes. KiCad's checks found no ERC or DRC errors, no unrouted nets, and no mismatch between schematic and board.
+
+| 3D view | Copper and silkscreen, top |
+|---|---|
+| ![3D render of the LDO breakout board](docs/images/ldo-breakout-3d.png) | ![Top copper layer of the LDO breakout board, with the ground pour](docs/images/ldo-breakout-copper.png) |
+
+Both pictures come straight from `kicad-cli`. The run is one of the [prompt evaluations](harness/prompt_eval/README.md), which build designs from briefs and score them. The board is sound, but the schematic is still untidy (some labels overlap), and that's being worked on.
+
 ## Why use open-kicad-mcp
 
 Assistants are good at the reasoning parts of electronics design (choosing parts, checking a circuit) and at the tedious, error-prone edits. An MCP server lets them do that work in KiCad directly. There is more than one way to connect an assistant to KiCad, though, and a design file is not something to experiment on. Before you trust any KiCad MCP server with a real project, ask it the questions below. Each answer for this project points to where you can check it.
