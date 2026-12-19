@@ -49,9 +49,8 @@ def short_dir() -> Iterator[Path]:
     shutil.rmtree(path, ignore_errors=True)
 
 
-# The owner's ruling (2026-12-17): KiCad 10 first, KiCad 9 backported later. Set
-# OKM_TEST_KICADS=all (or a list of majors such as "9,10") to test other installs too.
-_MAJORS = os.environ.get("OKM_TEST_KICADS", "10").replace(" ", "")
+# Every installed KiCad by default. OKM_TEST_KICADS picks majors, such as "10" or "9,10".
+_MAJORS = os.environ.get("OKM_TEST_KICADS", "all").replace(" ", "")
 INSTALLS = [
     install
     for install in find_sandbox_installs()

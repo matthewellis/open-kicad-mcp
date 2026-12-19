@@ -6,9 +6,10 @@
 # - unit:    pytest without KiCad, on Linux, for each supported Python. macOS is covered by
 #            local runs.
 # Only when started by hand (Actions > tests > Run workflow), as they take over an hour:
-# - kicad:   KiCad 10 from the official PPA, as two parallel jobs. "tests" runs the KiCad tests
-#            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
-#            against every scenario, with kicad-cli and a private KiCad as oracles.
+# - kicad:   KiCad 10 and KiCad 9 from the official PPAs, each as two parallel jobs. "tests"
+#            runs the KiCad tests against private sandboxed instances under Xvfb; "harness"
+#            checks open-kicad-mcp against every scenario, with kicad-cli and a private KiCad
+#            as oracles.
 # The real_world suite reads designs fetched by hand, so it is left out (tests/real_world).
 
 name: tests
@@ -82,16 +83,17 @@ jobs:
 
   kicad:
     # The KiCad tests and the harness need the same install, and run as two parallel jobs.
-    name: kicad 10 (${{ matrix.part }})
+    name: kicad ${{ matrix.kicad }} (${{ matrix.part }})
     if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
+        kicad: ["10", "9"]
         part: [tests, harness]
     env:
-      OKM_TEST_KICADS: "10"
+      OKM_TEST_KICADS: ${{ matrix.kicad }}
       # A KiCad test that skips because KiCad could not start fails instead (tests/conftest.py).
       OKM_REQUIRE_KICAD: "1"
     steps:
@@ -102,11 +104,11 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
-      - name: Install KiCad 10, its libraries, Xvfb and bubblewrap
+      - name: Install KiCad ${{ matrix.kicad }}, its libraries, Xvfb and bubblewrap
         # The stock symbol and footprint libraries and the project templates are separate
         # packages. The 3D models (kicad-packages3d, several GB) are left out.
         run: |
-          sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
+          sudo add-apt-repository --yes ppa:kicad/kicad-${{ matrix.kicad }}.0-releases
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             kicad kicad-symbols kicad-footprints kicad-templates \
@@ -121,13 +123,15 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Install
         run: uv sync --all-extras --locked
-      - name: Check the sandbox finds KiCad 10
+      - name: Check the sandbox finds KiCad ${{ matrix.kicad }}
         run: |
           uv run python - <<'EOF'
           from open_kicad_mcp.kicad.sandbox import find_sandbox_installs
+          import os
+          major = os.environ["OKM_TEST_KICADS"]
           installs = find_sandbox_installs()
           print(installs)
-          assert any(i.version.startswith("10.") for i in installs), "no KiCad 10 for the sandbox"
+          assert any(i.version.startswith(f"{major}.") for i in installs), f"no KiCad {major}"
           EOF
       - name: pytest -m kicad
         if: ${{ matrix.part == 'tests' }}
@@ -143,12 +147,12 @@ jobs:
         timeout-minutes: 140
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
-          uv run python -m harness.runner --output harness/runs
+          uv run python -m harness.runner --kicad ${{ matrix.kicad }} --output harness/runs
       - name: Upload the harness reports
         if: ${{ matrix.part == 'harness' && !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: harness-reports
+          name: harness-reports-kicad-${{ matrix.kicad }}
           path: |
             harness/runs/*.json
             harness/runs/*.md

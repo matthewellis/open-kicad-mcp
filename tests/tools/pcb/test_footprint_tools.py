@@ -198,6 +198,37 @@ async def test_scn_pcb_065_kicad_9_round_trip(tools: Tools, tmp_path: Path) -> N
     assert Path(board).read_text() == before
 
 
+@pytest.mark.parametrize(
+    ("item", "capability"),
+    [
+        ('(point (at 0 0) (size 0.5) (layer "F.Fab"))', "fmt_fp_points"),
+        (
+            (
+                "(fp_rect (start -1 -1) (end 1 1) (stroke (width 0.1) (type solid)) (fill hatch)"
+                ' (layer "F.Fab"))'
+            ),
+            "fmt_hatched_fill",
+        ),
+    ],
+)
+async def test_kicad_10_library_footprint_on_a_kicad_9_board(
+    tools: Tools, tmp_path: Path, item: str, capability: str
+) -> None:
+    board = divider(tmp_path, 9)
+    library = Path(board).parent / "okm_fixture.pretty"
+    text = (library / "R_0805.kicad_mod").read_text()
+    end = text.rstrip().rindex(")")
+    (library / "R_New.kicad_mod").write_text(
+        text[:end].replace('"R_0805"', '"R_New"', 1) + f"  {item}\n)\n"
+    )
+    before = Path(board).read_bytes()
+    error = await refused(
+        tools, board, "place_footprint", footprint="okm_fixture:R_New", reference="R9", x=1, y=1
+    )
+    assert (error["kind"], error["capability"]) == ("unsupported_capability", capability)
+    assert Path(board).read_bytes() == before
+
+
 async def test_scn_pcb_044_arrays(tools: Tools, board: str) -> None:
     grid: dict[str, Any] = {
         "footprint": RESISTOR,
