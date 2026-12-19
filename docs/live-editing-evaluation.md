@@ -88,6 +88,8 @@ KiCad 11's API adds schematic reading and editing, document open and close, save
 
 ## Recommendation
 
+The work that follows from this evaluation, for every tool, is planned in [ipc-plan.md](ipc-plan.md).
+
 1. Option 1: layers are done; net classes wait for a KiCad release whose save survives `SetNetClasses`.
 2. Do option 3's message and stale-read warning now. They are small changes.
 3. Start option 4 against KiCad 11 nightlies. It is the only route to editing an open schematic.
