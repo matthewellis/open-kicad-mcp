@@ -78,7 +78,7 @@ jobs:
       - name: Install
         run: uv sync --all-extras --locked
       - name: pytest (no KiCad)
-        run: uv run pytest -m "not kicad" --ignore=tests/real_world -rs -q
+        run: uv run pytest -m "not kicad" --ignore=tests/real_world -rs -q -n auto --durations=15
 
   kicad:
     # The KiCad tests and the harness need the same install, and run as two parallel jobs.
