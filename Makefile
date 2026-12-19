@@ -6,18 +6,22 @@
 
 RUN := env -u VIRTUAL_ENV -u KICAD_API_SOCKET -u OKM_IPC_ENDPOINT OKM_TEST_SANDBOX=1 uv run
 
+LOGS := $(CURDIR)/test-logs
+# Parallel workers for the unit tests: auto = one per CPU core.
+WORKERS ?= auto
+
 BRIEF ?= ldo-breakout
 DESIGN ?= sonde_xilinx
 ARGS ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help sync lint test test-kicad harness prompt-eval prompt-eval-all prompt-eval-list \
+.PHONY: help sync lint test test-kicad test-running harness prompt-eval prompt-eval-all prompt-eval-list \
 	prompt-eval-show prompt-eval-review prompt-eval-briefs
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo ""
-	@echo "  Variables: BRIEF=$(BRIEF)  DESIGN=$(DESIGN)  ARGS='$(ARGS)'  RUN_DIR=<run folder>"
+	@echo "  Variables: BRIEF=$(BRIEF)  DESIGN=$(DESIGN)  WORKERS=$(WORKERS)  ARGS='$(ARGS)'  RUN_DIR=<run folder>"
 	@echo "  Example:   make prompt-eval BRIEF=led-blinker ARGS='--model sonnet'"
 
 sync: ## Install the dependencies
@@ -29,11 +33,23 @@ lint: ## ruff, formatting, pyright and the spec coverage check
 	$(RUN) pyright
 	$(RUN) python scripts/check_coverage.py
 
-test: ## Unit tests (no KiCad)
-	$(RUN) pytest -m "not kicad" --ignore=tests/real_world -q
+test: ## Unit tests (no KiCad), in parallel; logs every test to test-logs/unit.log
+	@mkdir -p $(LOGS); rm -f $(LOGS)/unit.log
+	@echo "Watch it: tail -f $(LOGS)/unit.log    (still running: make test-running)"
+	OKM_TEST_LOG=$(LOGS)/unit.log $(RUN) pytest -m "not kicad" --ignore=tests/real_world -q \
+		-n $(WORKERS) --durations=15 $(ARGS)
 
-test-kicad: ## Tests against sandboxed KiCad instances
-	$(RUN) pytest -m kicad --ignore=tests/real_world -q
+test-kicad: ## Tests against sandboxed KiCad instances; logs to test-logs/kicad.log
+	@mkdir -p $(LOGS); rm -f $(LOGS)/kicad.log
+	@echo "Watch it: tail -f $(LOGS)/kicad.log    (still running: make test-running LOG=kicad)"
+	OKM_TEST_LOG=$(LOGS)/kicad.log $(RUN) pytest -m kicad --ignore=tests/real_world -q \
+		--durations=15 $(ARGS)
+
+test-running: ## Tests started but not finished in the last run (LOG=unit or kicad)
+	@awk '$$3 == "START" {run[$$4] = $$1 " " $$2} \
+		$$3 ~ /^(PASSED|FAILED|SKIP|ERROR)$$/ {delete run[$$5]} \
+		END {n = 0; for (t in run) {print run[t] "  " t; n++}; if (!n) print "none running"}' \
+		$(LOGS)/$(or $(LOG),unit).log
 
 harness: ## Every harness scenario
 	$(RUN) python -m harness.runner $(ARGS)

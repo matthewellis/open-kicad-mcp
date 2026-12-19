@@ -1699,6 +1699,8 @@ All fixtures are generated fresh by the harness (or drawn by hand under Apache-2
 
 **SC-RTE-050 autoroute options** — tools: autoroute · 4-layer variant without planes; nets A, B pre-routed and locked · steps: `exclude_nets: [A, B]`; `signal_layers: [F.Cu, B.Cu]`; `signal_layers: ["In9.Cu"]`; `router_settings` `{max_passes: 5}`, `{"Bad Key": 1}`, `{x: []}`; `attempt_timeout_seconds` 300 / 1800 / 100 with no `job_timeout_seconds`; one attempt forced to time out with `attempts: 2`. · expect: A, B unchanged and in `nets_left_out`; no tracks on inner layers; In9 → `invalid_argument`; each bad setting rejected before Freerouting runs; budgets 240 / 1680 / none; the timed-out attempt is recorded and the other one used.
 
+**SC-RTE-051 route_path** — tools: route_path, query_traces, query_vias · F-R2 (file; repeat live) · steps: one call with two routes: N1 from (5,5) to (12,5), switching to B.Cu at (12,5), on to (12,9); GND on F.Cu (5,15)→(15,15). Then a call whose second route runs N1 into C1 pad 2 (GND). · expect: 3 tracks and 1 through via at (12,5) on N1's B.Cu leg; the file oracle exports the board; live: one undo step. The second call is `plan_blocked` (`other_net_contact`) and adds nothing, not even its first route.
+
 ---
 
 ## Verification

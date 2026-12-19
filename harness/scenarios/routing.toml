@@ -1181,3 +1181,37 @@ tool = "set_tuning_pattern"
 args = { board = "{work}/demo/demo.kicad_pcb", action = "rebuild_all" }
 expect.values = { changed = false }
 expect.count = { rebuilt = 0 }
+
+[[scenario]]
+id = "SC-RTE-051"
+title = "Whole routes in one edit"
+fixture = "F-RECT"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
+(footprint "okm:C1" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000001") (at 27 24) (property "Reference" "C1" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000002") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at -0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "+3V3") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000003")) (pad "2" smd rect (at 0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "GND") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000004")))
+(footprint "okm:C2" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000005") (at 45 35) (property "Reference" "C2" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000006") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at -0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "+3V3") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000007")) (pad "2" smd rect (at 0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "GND") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000008")))
+(footprint "okm:R1" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000009") (at 10 30) (property "Reference" "R1" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000010") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at -0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "N1") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000011")) (pad "2" smd rect (at 0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "GND") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000012")))
+(footprint "okm:R2" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000013") (at 14 30) (property "Reference" "R2" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000014") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at -0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "N1") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000015")) (pad "2" smd rect (at 0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "+3V3") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000016")))
+(footprint "okm:J1" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000017") (at 40 3) (property "Reference" "J1" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000018") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at -0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "D_P") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000019")) (pad "2" smd rect (at 0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "D_N") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000020")))
+)
+''' }
+
+[[scenario.step]]
+tool = "route_path"
+args = { board = "{work}/demo/demo.kicad_pcb", routes = [{ net = "N1", layer = "F.Cu", points = [{ x = 5, y = 5 }, { x = 12, y = 5, layer = "B.Cu" }, { x = 12, y = 9 }] }, { net = "GND", layer = "F.Cu", points = [{ x = 5, y = 15 }, { x = 15, y = 15 }] }] }
+expect.values = { tracks_added = 3, vias_added = 1 }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "query_vias"
+args = { board = "{work}/demo/demo.kicad_pcb", net = "N1" }
+expect.count = { vias = 1 }
+expect.values = { "vias.0.position.x" = 12, "vias.0.position.y" = 5 }
+
+[[scenario.step]]
+tool = "route_path"
+args = { board = "{work}/demo/demo.kicad_pcb", routes = [{ net = "N1", layer = "F.Cu", points = [{ x = 20, y = 5 }, { x = 25, y = 5 }] }, { net = "N1", layer = "F.Cu", points = [{ x = 29, y = 22 }, { x = 27.775, y = 26 }] }] }
+expect.error = "plan_blocked"
+expect.error_reason = "other_net_contact"
+expect.unchanged = true

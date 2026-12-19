@@ -319,7 +319,7 @@ F-PCB-PAD-007	Zone connection and thermal relief per pad	edit_placed_pad [new], 
 F-PCB-PAD-008	Pad as polygon / padstack presence per layer	get_footprint_pads (+include_polygons)	pcb	done	
 F-PCB-PAD-009	Swap pad nets / swap gate nets (pin and gate swap)	edit_placed_pad [new]	pcb	done	
 F-PCB-PAD-010	Remove unused pads / via layers (keep outer layers)	edit_placed_pad [new], modify_vias (+unconnected_layer_removal)	pcb, routing	in-progress	
-F-PCB-TRK-001	Create a straight track segment	route_trace	routing	done	
+F-PCB-TRK-001	Create a straight track segment	route_trace, route_path	routing	done	
 F-PCB-TRK-002	Arc tracks	route_arc_trace	routing	done	
 F-PCB-TRK-003	Track properties: width, layer, net, lock	modify_trace, route_trace	routing	done	
 F-PCB-TRK-004	Track solder mask opening with expansion	modify_trace (+solder_mask_margin)	routing	done	

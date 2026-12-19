@@ -2,7 +2,18 @@
 
 An open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for [KiCad](https://www.kicad.org). With it, an AI assistant such as Claude, ChatGPT/Codex, Gemini or Copilot can read and edit a KiCad project: schematics, PCB layout and routing, symbol and footprint libraries, ERC and DRC, and fabrication outputs.
 
-> **Status: alpha.** All 415 tools in the spec are implemented and tested against KiCad 10. Tool interfaces may still change before 1.0, and the package is not yet on PyPI (install it from a clone, as shown below).
+> **Status: alpha.** All 416 tools in the spec are implemented and tested against KiCad 10. Tool interfaces may still change before 1.0, and the package is not yet on PyPI (install it from a clone, as shown below).
+
+## Examples
+
+Claude built both boards through open-kicad-mcp, each from a one-paragraph brief. It drew the schematic, placed and routed the parts, poured ground and exported the fabrication files. For both boards, KiCad's checks found no ERC or DRC errors, no unrouted nets, and no mismatch between schematic and board.
+
+| Board | 3D view | Copper and silkscreen, top |
+|---|---|---|
+| **USB-C to 3.3 V breakout** ([brief](harness/prompt_eval/briefs/ldo-breakout.toml)): 30 × 20 mm, AMS1117 regulator, power LED, 4-pin header, ground pour on both layers. 41 tool calls, under 6 minutes. | ![3D render of the LDO breakout board](docs/images/ldo-breakout-3d.png) | ![Top copper of the LDO breakout board, with the ground pour](docs/images/ldo-breakout-copper.png) |
+| **555 LED blinker kit** ([brief](harness/prompt_eval/briefs/led-blinker.toml)): 50 × 40 mm, through-hole parts, about 1 Hz, 9 V screw terminal, four M3 holes, ground pour on the bottom. 52 tool calls, about 6 minutes. | ![3D render of the 555 LED blinker board](docs/images/led-blinker-3d.png) | ![Top copper of the 555 LED blinker board](docs/images/led-blinker-copper.png) |
+
+The pictures come straight from `kicad-cli`. The runs are [prompt evaluations](harness/prompt_eval/README.md), which build designs from briefs and score them. The reviewer rated both boards 7/10: the boards are sound, but the schematics are still untidy (some labels overlap), and that's being worked on.
 
 ## Why use open-kicad-mcp
 
@@ -10,7 +21,7 @@ Assistants are good at the reasoning parts of electronics design (choosing parts
 
 | Question | open-kicad-mcp | Where to check |
 |---|---|---|
-| Does it cover the whole design, or only the board? | Schematics, hierarchy, libraries, PCB, routing, ERC/DRC and fabrication outputs: 415 tools. It works through `kicad-cli` and KiCad's file formats, and through KiCad's IPC API when the PCB editor is open, so it doesn't need KiCad running. | [docs/spec/](docs/spec/) |
+| Does it cover the whole design, or only the board? | Schematics, hierarchy, libraries, PCB, routing, ERC/DRC and fabrication outputs: 416 tools. It works through `kicad-cli` and KiCad's file formats, and through KiCad's IPC API when the PCB editor is open, so it doesn't need KiCad running. | [docs/spec/](docs/spec/) |
 | Is coverage measured, or only claimed? | Each of the 591 automatable features in a KiCad feature inventory maps to a tool or to a recorded exclusion with its reason. CI fails if anything is unaccounted for. | [docs/coverage.md](docs/coverage.md), `scripts/check_coverage.py` |
 | Is its output checked against KiCad, or against itself? | Against KiCad: kicad-cli ERC, DRC and netlist export, plus a private, sandboxed KiCad. KiCad's demo designs were rebuilt from scratch through the tools: all 11 with a schematic have equivalent netlists, and their copper matches within 1 µm. | [docs/rebuild-scorecard.md](docs/rebuild-scorecard.md) |
 | What happens to a file KiCad has open? | It is never written behind KiCad's back. The change goes through KiCad's API, or the tool refuses and says what to close. | [docs/DECISIONS.md](docs/DECISIONS.md) "File safety" |
@@ -120,7 +131,7 @@ Most other MCP clients, including Cursor and Windsurf, take a JSON entry of this
 
 OpenAI's MCP support connects to a server by URL over the internet. This server runs on your machine and its HTTP transport listens only on localhost, so that setup isn't covered here.
 
-### If your client struggles with 415 tools
+### If your client struggles with 416 tools
 
 By default the server lists every tool. Some clients cap the number of tools they accept (VS Code's Local agent, for example, stops at 128 tools per request), or choose tools less well when there are hundreds. For those, start with the small starter kit instead:
 

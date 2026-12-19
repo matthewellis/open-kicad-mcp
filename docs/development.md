@@ -6,11 +6,13 @@ How open-kicad-mcp is put together, how to add a tool, and how it is tested. The
 
 ```sh
 uv sync --all-extras
-uv run pytest                     # tests that need no KiCad
-uv run pytest -m kicad            # KiCad-backed tests; they start their own sandboxed KiCad
+make test                         # tests that need no KiCad, in parallel (about 2 minutes)
+make test-kicad                   # KiCad-backed tests; they start their own sandboxed KiCad
 uv run ruff check . && uv run ruff format --check . && uv run pyright
 uv run python scripts/check_coverage.py
 ```
+
+`make help` lists every target. `make test` runs the unit tests on every CPU core (pytest-xdist; `WORKERS=4` to limit) and logs each test as it starts and finishes to `test-logs/unit.log`; it prints the `tail -f` command to watch it. `make test-running` lists the tests that have started but not finished, which shows a hang at once. Any pytest run logs the same way when `OKM_TEST_LOG` names a file. Tests taking 5 s or more are marked `SLOW` in the log.
 
 ## Repository layout
 

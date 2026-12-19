@@ -12,12 +12,13 @@ Net classes and rules must exist (see setup-and-rules.md). Tracks take the class
 
 ## Tools
 
-- `route_trace` draws one segment on one layer for one net; `route_arc_trace` draws arcs, and `route_pad_to_pad` routes between pads.
+- `route_path` is the main routing tool. One call takes many routes; each is a net, a starting layer and a list of points. A point with `layer` continues the route on that layer and adds a through via there (`via` sets its size). Every route is checked before anything is written, so one route touching another net's copper refuses the whole call and names what it touched. Plan the batch, `dry_run: true` it, then send it.
+- `route_trace` draws one segment and `route_arc_trace` one arc: use them for single fixes, not for whole routes. `route_pad_to_pad` joins two pads with a straight or L-shaped track (and a via between sides).
 - `add_via` places a via. Through vias by default; blind, buried and micro vias must be allowed by the stackup.
 - `route_differential_pair` draws both halves with the class's width and gap.
 - `modify_trace`, `edit_track_geometry` and `delete_trace` change existing routing. `query_traces` and `get_board_connected_items` read it.
 - `cleanup_tracks` (dry run) removes stubs, duplicate vias and overlapping segments. Read its plan, because it can also report tracks that short two nets.
-- Freerouting: `check_freerouting`, then `autoroute`, or the export, route and import steps (`export_specctra_dsn`, `route_specctra_dsn`, `plan_specctra_ses_import`, `apply_specctra_ses`). Route critical nets by hand first and let the autorouter do the rest.
+- Freerouting: `check_freerouting`, then `autoroute`, or the export, route and import steps (`export_specctra_dsn`, `route_specctra_dsn`, `plan_specctra_ses_import`, `apply_specctra_ses`). Route critical nets by hand first and let the autorouter do the rest. On a small, simple board that is often the quickest way to a complete route; always check the result with DRC.
 
 ## Signal integrity basics
 

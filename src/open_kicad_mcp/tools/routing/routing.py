@@ -16,6 +16,7 @@ from . import (
     net_lengths,
     nets,
     pads,
+    paths,
     stitching,
     teardrops,
     thieving,
@@ -95,6 +96,14 @@ ROUTING = Toolset(
             "Add one straight copper track on one layer. Refuses a track that would touch copper "
             "of another net, but does not check clearance: run DRC for that.",
             tracks,
+        ),
+        _live(
+            "route_path",
+            "Add whole routes in one edit: for each net, a list of points that the track follows, "
+            "changing layer (with a through via) at any point that names a new layer. Takes many "
+            "routes at once and writes them all or none. Prefer it to many route_trace calls. "
+            "Refuses copper of another net, but does not check clearance: run DRC for that.",
+            paths,
         ),
         _live(
             "route_arc_trace",
