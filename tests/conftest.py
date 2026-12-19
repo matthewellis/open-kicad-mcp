@@ -103,6 +103,46 @@ def short_dir() -> Iterator[Path]:
 
 
 # Every installed KiCad by default. OKM_TEST_KICADS picks majors, such as "10" or "9,10".
+def shard_of(spec: str | None) -> tuple[int, int] | None:
+    """``(index, count)`` from ``OKM_TEST_SHARD=i/n``, 1 <= i <= n; None when unset."""
+    if not spec:
+        return None
+    found = re.fullmatch(r"(\d+)/(\d+)", spec.strip())
+    if found is None or not 1 <= int(found[1]) <= int(found[2]):
+        raise pytest.UsageError(f"OKM_TEST_SHARD must be i/n with 1 <= i <= n, not {spec!r}")
+    return int(found[1]), int(found[2])
+
+
+def share(sizes: dict[str, int], count: int) -> list[list[str]]:
+    """Files dealt to ``count`` shards, largest first onto the lightest, so each file's
+    module fixtures start once and the shards hold about as many tests."""
+    shards: list[list[str]] = [[] for _ in range(count)]
+    loads = [0] * count
+    for name in sorted(sizes, key=lambda n: (-sizes[n], n)):
+        lightest = loads.index(min(loads))
+        shards[lightest].append(name)
+        loads[lightest] += sizes[name]
+    return shards
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """With OKM_TEST_SHARD=i/n (CI splits the KiCad tests over jobs), keep share i of n."""
+    shard = shard_of(os.environ.get("OKM_TEST_SHARD"))
+    if shard is None:
+        return
+    index, count = shard
+    sizes: dict[str, int] = {}
+    for item in items:
+        name = item.nodeid.split("::", 1)[0]
+        sizes[name] = sizes.get(name, 0) + 1
+    mine = set(share(sizes, count)[index - 1])
+    kept = [item for item in items if item.nodeid.split("::", 1)[0] in mine]
+    if len(kept) != len(items):
+        config.hook.pytest_deselected(items=[item for item in items if item not in kept])
+        items[:] = kept
+
+
 _MAJORS = os.environ.get("OKM_TEST_KICADS", "all").replace(" ", "")
 INSTALLS = [
     install
