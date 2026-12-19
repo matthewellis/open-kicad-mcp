@@ -15,3 +15,5 @@ harness/sandboxes/
 fp-info-cache
 .claude/worktrees/
 harness/rebuild/runs/
+# test logs written by make test (OKM_TEST_LOG)
+test-logs/
