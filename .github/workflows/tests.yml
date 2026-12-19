@@ -5,13 +5,12 @@
 # - lint:    ruff, pyright and the spec coverage check.
 # - unit:    pytest without KiCad, on Linux, for each supported Python. macOS is covered by
 #            local runs.
-# - kicad 9: KiCad 9 from the official PPA, as six parallel jobs. "tests" runs the KiCad tests
+# - kicad 10, kicad 9: each KiCad from the official PPA, as six parallel jobs. "tests" runs the KiCad tests
 #            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
 #            against every scenario, with kicad-cli and a private KiCad as oracles. Each is
 #            split three ways ("tests 2/3"), as one job took over an hour; a newer push cancels
 #            them.
-# Only when started by hand (Actions > tests > Run workflow):
-# - kicad 10: the same two jobs on KiCad 10, alongside the KiCad 9 ones.
+# Only when started by hand (Actions > tests > Run workflow), beside the others:
 # - kicad 11: the same two jobs on a KiCad 11 nightly build. These also run daily on their own,
 #            and their failures never fail the workflow (KiCad 11 is best effort).
 # The real_world suite reads designs fetched by hand, so it is left out (tests/real_world).
@@ -105,13 +104,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # KiCad 9 on every push and pull request; 10, 9 and 11 nightly when started by hand;
+        # KiCad 10 and 9 on every push and pull request; 11 nightly too when started by hand;
         # 11 nightly alone on the daily schedule.
         kicad: >-
           ${{ fromJSON(
             github.event_name == 'workflow_dispatch' && '["10", "9", "11"]'
             || github.event_name == 'schedule' && '["11"]'
-            || '["9"]'
+            || '["10", "9"]'
           ) }}
         part: [tests, harness]
         shard: [1, 2, 3]
