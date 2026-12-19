@@ -4,15 +4,16 @@ An open-source [Model Context Protocol](https://modelcontextprotocol.io) (MCP) s
 
 > **Status: alpha.** All 416 tools in the spec are implemented and tested against KiCad 10. Tool interfaces may still change before 1.0, and the package is not yet on PyPI (install it from a clone, as shown below).
 
-## Example
+## Examples
 
-Claude built this board through open-kicad-mcp from [a one-paragraph brief](harness/prompt_eval/briefs/ldo-breakout.toml): a 30 × 20 mm USB-C to 3.3 V breakout with an AMS1117 regulator, a power LED and a 4-pin header. It drew the schematic, placed and routed the parts, and poured ground on both layers. The run took 41 tool calls in under 6 minutes. KiCad's checks found no ERC or DRC errors, no unrouted nets, and no mismatch between schematic and board.
+Claude built both boards through open-kicad-mcp, each from a one-paragraph brief. It drew the schematic, placed and routed the parts, poured ground and exported the fabrication files. For both boards, KiCad's checks found no ERC or DRC errors, no unrouted nets, and no mismatch between schematic and board.
 
-| 3D view | Copper and silkscreen, top |
-|---|---|
-| ![3D render of the LDO breakout board](docs/images/ldo-breakout-3d.png) | ![Top copper layer of the LDO breakout board, with the ground pour](docs/images/ldo-breakout-copper.png) |
+| Board | 3D view | Copper and silkscreen, top |
+|---|---|---|
+| **USB-C to 3.3 V breakout** ([brief](harness/prompt_eval/briefs/ldo-breakout.toml)): 30 × 20 mm, AMS1117 regulator, power LED, 4-pin header, ground pour on both layers. 41 tool calls, under 6 minutes. | ![3D render of the LDO breakout board](docs/images/ldo-breakout-3d.png) | ![Top copper of the LDO breakout board, with the ground pour](docs/images/ldo-breakout-copper.png) |
+| **555 LED blinker kit** ([brief](harness/prompt_eval/briefs/led-blinker.toml)): 50 × 40 mm, through-hole parts, about 1 Hz, 9 V screw terminal, four M3 holes, ground pour on the bottom. 52 tool calls, about 6 minutes. | ![3D render of the 555 LED blinker board](docs/images/led-blinker-3d.png) | ![Top copper of the 555 LED blinker board](docs/images/led-blinker-copper.png) |
 
-Both pictures come straight from `kicad-cli`. The run is one of the [prompt evaluations](harness/prompt_eval/README.md), which build designs from briefs and score them. The board is sound, but the schematic is still untidy (some labels overlap), and that's being worked on.
+The pictures come straight from `kicad-cli`. The runs are [prompt evaluations](harness/prompt_eval/README.md), which build designs from briefs and score them. The reviewer rated both boards 7/10: the boards are sound, but the schematics are still untidy (some labels overlap), and that's being worked on.
 
 ## Why use open-kicad-mcp
 
