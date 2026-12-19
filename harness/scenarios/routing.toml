@@ -6,6 +6,7 @@
 id = "SC-RTE-002"
 title = "No net table on a KiCad 10 board"
 fixture = "F-RECT"
+min_kicad = "10"  # expects KiCad 10's answer
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -27,6 +28,7 @@ expect.unchanged = true
 id = "SC-RTE-003"
 title = "Nets and their copper"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -53,6 +55,7 @@ expect.contains = { "nets.*.name" = ["GND", "+3V3", "N1"] }
 id = "SC-RTE-004"
 title = "Route a track and find it"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -79,6 +82,7 @@ expect.values = { "tracks.0.width" = 0.25, "tracks.0.start.x" = 10, "tracks.0.en
 id = "SC-RTE-004-live"
 title = "Route a track in KiCad"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 kicad = "demo/demo.kicad_pcb"
 
 [[scenario.step]]
@@ -106,6 +110,7 @@ expect.count = { tracks = 1 }
 id = "SC-RTE-005"
 title = "Track refusals"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -154,6 +159,7 @@ expect.unchanged = true
 id = "SC-RTE-006"
 title = "A track across a pad of another net"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -176,6 +182,7 @@ expect.unchanged = true
 id = "SC-RTE-007"
 title = "Route an arc"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -203,6 +210,7 @@ expect.unchanged = true
 id = "SC-RTE-011"
 title = "Route a differential pair"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -356,6 +364,7 @@ expect.count = { tracks = 1 }
 id = "SC-RTE-016"
 title = "What kind of copper a net has"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -395,6 +404,7 @@ expect.unchanged = true
 id = "SC-RTE-017"
 title = "Add a via"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -427,6 +437,7 @@ expect.unchanged = true
 id = "SC-RTE-019"
 title = "Summarize vias"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -463,6 +474,7 @@ expect.values = { via_count = 0 }
 id = "SC-RTE-020"
 title = "Move a via"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -489,6 +501,7 @@ expect.exports = ["demo/demo.kicad_pcb"]
 id = "SC-RTE-022"
 title = "Delete vias"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -522,6 +535,7 @@ expect.exports = ["demo/demo.kicad_pcb"]
 id = "SC-RTE-023"
 title = "Plan stitching vias"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -556,6 +570,7 @@ expect.unchanged = true
 id = "SC-RTE-025"
 title = "Add a zone"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -582,6 +597,7 @@ expect.count = { zones = 1 }
 id = "SC-RTE-026"
 title = "Zone refusals"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -629,6 +645,7 @@ expect.unchanged = true
 id = "SC-RTE-027"
 title = "Add a keepout in KiCad"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 kicad = "demo/demo.kicad_pcb"
 
 [[scenario.step]]
@@ -661,6 +678,7 @@ expect.count = { zones = 1 }
 id = "SC-RTE-029"
 title = "Refill zones in KiCad"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 kicad = "demo/demo.kicad_pcb"
 
 [[scenario.step]]
@@ -719,6 +737,7 @@ expect.contains = { "netclasses.*.name" = ["Default", "Power"] }
 id = "SC-RTE-033"
 title = "Assign a net to a class"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -748,6 +767,7 @@ expect.unchanged = true
 id = "SC-RTE-035"
 title = "Colour a net"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -777,6 +797,7 @@ expect.unchanged = true
 id = "SC-RTE-036"
 title = "Plan a copy of some routing"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -810,6 +831,7 @@ expect.unchanged = true
 id = "SC-RTE-037"
 title = "Plan a copy between matching parts"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -844,6 +866,7 @@ expect.unchanged = true
 id = "SC-RTE-008"
 title = "Route between two pads"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -892,6 +915,7 @@ expect.unchanged = true
 id = "SC-RTE-028"
 title = "Delete zones"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -995,6 +1019,7 @@ expect.unchanged = true
 id = "SC-INV-RTE-006"
 title = "edit_track_geometry rounds, breaks and merges tracks"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -1103,6 +1128,7 @@ expect.unchanged = true
 id = "SC-INV-RTE-012"
 title = "set_tuning_profile computes, stores and deletes a KiCad 10 tuning profile"
 fixture = "F-4L"
+min_kicad = "10"  # tuning profiles
 
 [[scenario.step]]
 tool = "set_tuning_profile"
@@ -1136,6 +1162,7 @@ expect.unchanged = true
 id = "SC-INV-RTE-010"
 title = "set_tuning_pattern meanders one track to a length, changes and removes it"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
@@ -1186,6 +1213,7 @@ expect.count = { rebuilt = 0 }
 id = "SC-RTE-051"
 title = "Whole routes in one edit"
 fixture = "F-RECT"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''

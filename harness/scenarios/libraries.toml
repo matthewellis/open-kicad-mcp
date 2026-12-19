@@ -835,6 +835,7 @@ expect.values = { "symbols" = ["Child", "Core"] }
 id = "SC-LIB-053"
 title = "Copying and exporting a derived symbol"
 fixture = "F-DEMO"
+min_kicad = "10"  # copies a KiCad 10 symbol
 
 [[scenario.step]]
 write.file = "demo/Parts.kicad_sym"

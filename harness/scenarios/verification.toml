@@ -66,6 +66,7 @@ expect.unchanged = true
 id = "SC-VER-006"
 title = "DRC finds a clearance violation, and reads no other file into it"
 fixture = "F-DEMO"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '\)\s*$', replace = '''
@@ -143,6 +144,7 @@ expect.unchanged = true
 id = "SC-VER-016"
 title = "Layer limits as rules that DRC enforces"
 fixture = "F-DEMO"
+min_kicad = "10"  # edits KiCad 10 board text
 
 [[scenario.step]]
 edit = { file = "demo/demo.kicad_pcb", find = '\)\s*$', replace = '''

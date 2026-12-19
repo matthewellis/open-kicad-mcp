@@ -18,6 +18,7 @@ from harness.runner.scenarios import (
     check,
     contents,
     load_scenario,
+    on_release,
     resolve,
 )
 from open_kicad_mcp.kicad.formats import inspect_file
@@ -59,6 +60,10 @@ def test_expected_errors(tmp_path: Path) -> None:
     assert problems(tmp_path, data, False, error="not_found", error_field="name") == []
     assert len(problems(tmp_path, data, False, error="conflict", error_field="x")) == 2
     assert problems(tmp_path, data, False) == ["expected success, got not_found"]
+    refused = {"error": {"kind": "plan_blocked", "reason": "api_x", "capability": "Not A Slug"}}
+    assert problems(tmp_path, refused, False) == [
+        "expected success, got plan_blocked (reason api_x)"
+    ]
     assert problems(tmp_path, {}, error="conflict") == ["expected conflict, but the call succeeded"]
     either = ["unsupported_capability", "not_found"]
     assert problems(tmp_path, data, False, error=either) == []
@@ -129,6 +134,29 @@ def test_step_references() -> None:
             load_scenario({**good, "step": wrong}, "x")
     with pytest.raises(ScenarioError, match="kicad_version"):
         load_scenario({**good, "kicad_version": "8", "step": steps}, "x")
+
+
+def test_a_run_on_one_release() -> None:
+    raw = {"title": "t", "fixture": "F-EMPTY", "step": [{"tool": "a"}]}
+    free, newer, pinned = (
+        load_scenario({**raw, "id": "A"}, "x"),
+        load_scenario({**raw, "id": "B", "min_kicad": "10"}, "x"),
+        load_scenario({**raw, "id": "C", "kicad_version": "10"}, "x"),
+    )
+    on_9 = on_release([free, newer, pinned], "9")
+    assert [(s.kicad_version, s.skip_reason) for s in on_9] == [
+        ("9", None),
+        ("9", "needs KiCad 10 or newer"),
+        ("10", None),
+    ]
+    assert [s.skip_reason for s in on_release([newer], "10")] == [None]
+    for wrong in (
+        {"min_kicad": "8"},
+        {"min_kicad": "10", "kicad_version": "9"},
+        {"skip_reason": "x"},
+    ):
+        with pytest.raises(ScenarioError, match="min_kicad"):
+            load_scenario({**raw, "id": "D", **wrong}, "x")
 
 
 @pytest.mark.parametrize("major", [9, 10])

@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from open_kicad_mcp.kicad.cli import CliProbe
 from open_kicad_mcp.kicad.sexpr import Node, build
 from tests.helpers import Tools
 
@@ -75,7 +76,14 @@ async def test_scn_sc_inv_exp_020(tools: KiCadTools, tmp_path: Path) -> None:
     output = tmp_path / "drill"
     args = {"board": str(project.board), "output": str(output)}
     if tools.major < 10:
-        for name in ("generate_report", "generate_tenting"):
+        # Refused where this KiCad 9 lacks the flag (9.0.9 has --generate-report).
+        probe = CliProbe(tools.cli)
+        for name, flag in (
+            ("generate_report", "--generate-report"),
+            ("generate_tenting", "--generate-tenting"),
+        ):
+            if await probe.has_flag("pcb export drill", flag):
+                continue
             error = await tools.fail("export_drill", **args, **{name: True})
             assert (error["kind"], error["required_version"]) == ("unsupported_capability", "10")
         assert not output.exists()
