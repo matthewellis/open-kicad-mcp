@@ -96,6 +96,31 @@ These add to `README.md`, `../02-behaviours.md` and the PCB conventions at the t
 - **Notes:** An unknown net and a non-copper layer are both refused, so net-less copper is never created. Other-net contact is refused. The default width follows the net class, not the editor's current width; the fallback is 0.25.
 - **Scenarios:** SC-RTE-004, SC-RTE-005, SC-RTE-006.
 
+### `route_path`
+- **Toolset:** routing · **Access:** write-live · **Board access class:** live_preferred
+- **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint false, openWorldHint false
+- **Purpose:** Add whole routes in one edit. Each route is a polyline for one net; a point may switch the route to another copper layer, which adds a through via there. Many routes, for many nets, go in one call and are written all or none. It saves an assistant one call per segment.
+- **Input:**
+  | Field | Type | Req | Default | Notes |
+  |---|---|---|---|---|
+  | `board` | string | yes | | |
+  | `routes` | array of route, 1–200 | yes | | Total segments ≤ 2000 |
+  | `routes[].net` | string | yes | | Must exist (A-RTE-01) |
+  | `routes[].layer` | string | yes | | Enabled copper layer the route starts on |
+  | `routes[].points` | array of `{x, y, layer?}`, 2–500 | yes | | mm. `layer` on a point continues the route on that layer from the point, with a through via there when it differs; not allowed on the first point |
+  | `routes[].width` | number | no | net class width (A-RTE-03) | mm, > 0 |
+  | `routes[].via` | `{diameter?, drill?}` | no | net class via | Size of the vias at layer changes |
+  | `locked` | bool | no | false | For every track and via added |
+  | `dry_run` | bool | no | false | Check everything, report the counts, write nothing |
+  | `expected_revision` | string | no | | file path only; ignored live |
+- **Output:** `routes[]` (`net`, `tracks`, `vias`, `length` mm, `layers` in the order used, `size_source`, `track_uuids`, `via_uuids`), `tracks_added`, `vias_added`, `dry_run`, `revision`, `changed`, `source`, `warnings`.
+- **Side effects:** All the tracks and vias, in one commit (one undo step) or one atomic write. Nothing with `dry_run`.
+- **Errors:** `invalid_argument` with `field` naming the route and point (`routes[i].points[j]`): `zero_length` (two equal points in a row that change no layer), `layer_on_first_point`, `too_many_segments`, and the layer reasons of `route_trace`; `not_found` (net, with `field: routes[i].net`); `plan_blocked` (`other_net_contact`, naming the item touched) when any track or via of any route touches copper of another net, so nothing is added; write-gate errors as `route_trace`.
+- **KiCad versions:** 9 and 10 identical. Capability: IPC item creation.
+- **Aliases:** none.
+- **Notes:** Each segment gets the checks of `route_trace` and each via those of `add_via` (through, not free, net-class size by default). Clearance is not checked: run DRC. Points that only change layer (the same position twice, the second with `layer`) add a via without a segment.
+- **Scenarios:** SC-RTE-051.
+
 ### `route_arc_trace`
 - **Toolset:** routing · **Access:** write-live · **Board access class:** live_preferred
 - **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint false, openWorldHint false
@@ -690,7 +715,7 @@ These entries close the gaps found when the KiCad feature inventory (`docs/kicad
 |---|---|---|
 | `routing` | 11: `edit_zone`, `set_teardrops`, `cleanup_tracks`, `edit_track_geometry`, `get_board_connected_items`, `edit_board_net`, `set_tuning_pattern`, `set_tuning_profile`, `get_net_lengths`, `set_component_classes`, `add_copper_thieving` | `add_via`, `modify_vias`, `route_trace`, `modify_trace`, `add_zone`, `list_zones`, `refill_zones`, `add_rule_area`, `create_netclass`, `assign_net_to_class` |
 
-With these, the `routing` toolset has 37 tools (`autoroute` unchanged at 6).
+With these, the `routing` toolset has 37 tools (`autoroute` unchanged at 6). `route_path`, added later (decision log 2026-12-19), makes it 38.
 
 ### Rules that apply to every addition (owner rulings, DECISIONS.md 2026-12-16)
 

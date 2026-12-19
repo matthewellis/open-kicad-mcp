@@ -679,3 +679,12 @@ The owner approved working through M1 to M14 without stopping after each one, wi
 - Pictures are kicad-cli PDFs turned into PNG with poppler's `pdftoppm` (and trimmed with ImageMagick when present), so the reviewer can look at them. 3D views come from `kicad-cli pcb render`.
 - Claude Code passes thinking blocks to `--print` output without their text, with or without `showThinkingSummaries`. The building session is therefore asked to narrate its steps (`--no-narrate` turns this off), and `trace.md` gives the narration, calls and results as a timeline.
 - Found by a smoke run: `list_symbol_libraries` on a fresh project returns about 80,000 characters, more than Claude Code takes from one tool result. Claude Code moves such a result to a file, which a session without file tools cannot read. To be handled in the server (paging or a smaller default).
+
+### 2026-12-19: route_path, and routing guidance in the skills (owner's request)
+- The first prompt-evaluation run routed a small board with one `route_trace` call per segment. Each call took under 0.2 s in the server and about 2 s of model time, so routing cost minutes of round trips. `route_path` is a new routing tool (416 tools): many routes in one call, each a polyline for one net, with a through via wherever a point names a new layer.
+- All or nothing: every route is planned on one edit and `refuse_contact` runs over all new copper, so one route touching another net's copper refuses the whole call (`plan_blocked`, `other_net_contact`, naming the item). A live board gets one commit, so one undo step.
+- Limits: 200 routes, 500 points per route, 2000 segments per call (`too_many_segments`). These keep one call to a size a client and KiCad's IPC handle comfortably.
+- Vias at layer changes are through vias, not free (as KiCad's router places them), sized by the net class unless `via` gives sizes. Blind and buried vias stay with `add_via`.
+- Refusals carry `field` naming the route and point (`routes[i].points[j]`), so an assistant can fix one point of a large batch.
+- `dry_run` runs the whole plan against a copy in memory, like the other `carry_out` tools, without a plan revision: nothing is applied from it.
+- Skills: kicad-pcb steers routing to `route_path` (and to `autoroute` for the bulk of simple boards), and away from one `route_trace` per segment. kicad-basics no longer says only the starter kit is visible, says what to do when a loaded toolset never appears, and asks for searches over whole-library listings.

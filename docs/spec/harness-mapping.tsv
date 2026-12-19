@@ -154,6 +154,7 @@ get_ratsnest	placement	placement	active
 add_net	routing	routing	active	fails closed on KiCad 10 boards; optional netclass
 list_nets	routing	routing	active	net 0 omitted; stats include arcs
 route_trace	routing	routing	active	unknown net refused; other-net contact refused
+route_path	routing	routing	active	many routes in one edit; layer changes add vias; all or nothing
 route_arc_trace	routing	routing	active	collinear points refused
 route_pad_to_pad	routing	routing	active	path_style L default; via for opposite SMD sides; one commit
 route_differential_pair	routing	routing	active	positive net right of travel
