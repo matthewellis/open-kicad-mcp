@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 import anyio.from_thread
 import anyio.to_thread
 from kipy.errors import ApiError
+from kipy.errors import ConnectionError as KipyConnectionError
 from kipy.proto.common.types import DocumentType
 
 from ...errors import ErrorKind, OkmError
@@ -37,9 +38,15 @@ from ...projects import resolve_project
 from ...settings import resolve_path
 from ..documents import new_uuid
 from ..formats import FormatInfo, inspect
-from ..ipc import IpcTransportError, canonical_path
+from ..ipc import OpenDocument, canonical_path
 from ..libraries import Libraries, find_paths
-from ..safety import FileChange, check_not_open_in_kicad, run_transaction, write_document
+from ..safety import (
+    FileChange,
+    check_not_open_in_kicad,
+    kicad_lock_path,
+    run_transaction,
+    write_document,
+)
 from ..sexpr import Document, Node, build, change_stamp, parse, read_bytes, unchanged_since
 from .checks import NetMerge, conflicting_names, merge_reasons, net_merges, refuse
 from .connectivity import SheetGraph, points_of
@@ -350,7 +357,7 @@ class DesignEdit:
 
     def _refuse_open(self, path: Path) -> None:
         if not self.dry_run:
-            check_not_open_in_kicad(path)
+            check_schematic_not_locked(path)
             anyio.from_thread.run(_refuse_open_schematic, self.ctx, path)
 
     def sheet(
@@ -522,29 +529,107 @@ def _same(planned: Node, written: Node) -> bool:
     return True
 
 
-async def _refuse_open_schematic(ctx: ToolContext, path: Path) -> None:
-    """Fail when a running KiCad reports a schematic of this file's project as open (C.2)."""
+#: What a schematic write refused because the editor holds the file asks the caller to do.
+CLOSE_SCHEMATIC_EDITOR = (
+    "Close the schematic editor in KiCad and retry. The PCB editor can stay open: "
+    "KiCad does not let other programs change a schematic that its editor has open."
+)
+
+
+async def schematic_editor_document(ctx: ToolContext, path: Path) -> OpenDocument | None:
+    """The schematic editor's document for this file's project, or None (C.2).
+
+    Only a KiCad the server may use is asked. No KiCad, no schematic editor, or one without
+    the command all give None, quickly: an endpoint that is not configured is never dialled.
+    """
     try:
         ipc = ctx.kicad.ipc()
         if not ipc.endpoint.configured:
-            return
+            return None
         documents = await ipc.open_documents("schematic")
-    except (OkmError, ApiError, IpcTransportError):
-        # No KiCad, no schematic editor, or one without this command. The lock file still counts.
-        return
-    folders = {canonical_path(p) for p in path.parents[: PARENT_LEVELS + 1]}
+    except (OkmError, ApiError, KipyConnectionError):
+        return None
+    parents = path.parents[: PARENT_LEVELS + 1]
+    folders = {canonical_path(p) for p in parents}
+    names: set[str] | None = None
     for document in documents:
         specifier = document.specifier
-        folder = specifier.project.path
         if specifier.type != DocumentType.DOCTYPE_SCHEMATIC:
             continue
-        if folder and canonical_path(folder) in folders:
-            raise OkmError(
-                ErrorKind.NOT_PERMITTED,
-                f"KiCad has the schematic of {document.project_name or 'this project'} open, "
-                f"so {path.name} cannot be changed on disk.",
-                reason="file_open_in_kicad",
-                hint="Close the schematic in KiCad and retry.",
-                path=str(path),
-                paths=[str(path)],
+        folder = specifier.project.path
+        if not folder and Path(specifier.board_filename).is_absolute():
+            folder = str(Path(specifier.board_filename).parent)
+        if folder:
+            if canonical_path(folder) in folders:
+                return document
+        elif specifier.board_filename:
+            # KiCad 10.0.6 names only the file, without its folder. Match it with this sheet and
+            # with the root sheets of projects around it, erring towards "open".
+            if names is None:
+                names = {path.name} | {
+                    f"{p.stem}.kicad_sch" for d in parents for p in d.glob("*.kicad_pro")
+                }
+            if specifier.board_filename in names:
+                return document
+    return None
+
+
+def check_schematic_not_locked(path: Path) -> None:
+    """``check_not_open_in_kicad``, worded for a schematic: its lock file is the editor's."""
+    try:
+        check_not_open_in_kicad(path)
+    except OkmError as exc:
+        if exc.reason == "file_open_in_kicad" and path.suffix == ".kicad_sch":
+            exc.message = (
+                f"KiCad's schematic editor has {path.name} open, so it cannot be changed on disk."
             )
+            exc.args = (exc.message,)
+            exc.hint = CLOSE_SCHEMATIC_EDITOR
+        raise
+
+
+def _shown(document: OpenDocument) -> str:
+    """How a message names what the schematic editor has open."""
+    return document.project_name or document.specifier.board_filename or "this project"
+
+
+async def _refuse_open_schematic(ctx: ToolContext, path: Path) -> None:
+    """Fail when a running KiCad reports a schematic of this file's project as open (C.2)."""
+    document = await schematic_editor_document(ctx, path)
+    if document is None:
+        # The lock file still counts.
+        return
+    raise OkmError(
+        ErrorKind.NOT_PERMITTED,
+        f"KiCad's schematic editor has {_shown(document)} open, "
+        f"so {path.name} cannot be changed on disk.",
+        reason="file_open_in_kicad",
+        hint=CLOSE_SCHEMATIC_EDITOR,
+        path=str(path),
+        paths=[str(path)],
+    )
+
+
+async def warn_if_open_in_editor(ctx: ToolContext, path: Path) -> None:
+    """Warn that a read used the saved file while the schematic editor holds it (C.2).
+
+    Reads never fail for this: the saved file is all the server can see on KiCad 10.
+    """
+    document = await schematic_editor_document(ctx, path)
+    if document is not None:
+        ctx.warn(
+            UNSAVED_NOT_INCLUDED,
+            f"KiCad's schematic editor has {_shown(document)} open. This read used the saved "
+            f"{path.name}, so changes not yet saved in the editor are not included. "
+            "Save in the schematic editor to include them.",
+        )
+    elif kicad_lock_path(path).exists():
+        ctx.warn(
+            UNSAVED_NOT_INCLUDED,
+            f"A lock file says that KiCad's schematic editor has {path.name} open. This read "
+            "used the saved file, so changes not yet saved in the editor are not included.",
+        )
+
+
+#: The warning of a schematic read made while the schematic editor holds the file.
+UNSAVED_NOT_INCLUDED = "unsaved_editor_changes_not_included"
