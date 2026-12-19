@@ -18,7 +18,8 @@ from typing import Any
 from xml.etree import ElementTree
 
 from ..errors import ErrorKind, OkmError
-from .cli import CliRunner, Output
+from .cli import CliProbe, CliResult, CliRunner, Output
+from .export import explain_newer_format
 
 # KiCad adds "_1" and so on when two nets would get the same name.
 _GENERATED = re.compile(r"(Net|unconnected)-\(.*\)(_\d+)?", re.DOTALL)
@@ -143,12 +144,29 @@ async def export_netlist(
     runner: CliRunner, root_schematic: Path, *, timeout_s: float | None = None
 ) -> Netlist:
     """Export and parse the netlist of a root schematic. Nothing is written beside it."""
-    output = Output("netlist.xml")
-    result = await runner.run(
-        ["sch", "export", "netlist", "--format", "kicadxml", "-o", output, root_schematic],
-        timeout_s=timeout_s,
-    )
-    return parse_netlist(result.contents[output.name], warnings=result.warnings)
+    result = await run_netlist_export(runner, root_schematic, timeout_s=timeout_s)
+    return parse_netlist(result.contents[NETLIST_OUTPUT], warnings=result.warnings)
+
+
+NETLIST_OUTPUT = "netlist.xml"
+
+
+async def run_netlist_export(
+    runner: CliRunner, root_schematic: Path, *, timeout_s: float | None = None
+) -> CliResult:
+    """kicad-cli's XML netlist of a root schematic, as ``NETLIST_OUTPUT``."""
+    try:
+        return await runner.run(
+            [
+                "sch", "export", "netlist", "--format", "kicadxml",
+                "-o", Output(NETLIST_OUTPUT), root_schematic,
+            ],
+            timeout_s=timeout_s,
+        )  # fmt: skip
+    except OkmError as exc:
+        # A schematic from a later KiCad only gives "Failed to load schematic".
+        await explain_newer_format(exc, root_schematic, CliProbe(runner.path))
+        raise
 
 
 def parse_netlist(data: bytes | str, *, warnings: tuple[dict[str, Any], ...] = ()) -> Netlist:

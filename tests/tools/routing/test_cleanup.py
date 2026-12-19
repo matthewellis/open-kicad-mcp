@@ -16,9 +16,9 @@ from .kicad import drc
 from .test_tracks import Scenario, at, tracks
 
 
-def debris() -> tuple[Maker, dict[str, str]]:
+def debris(major: int = 10) -> tuple[Maker, dict[str, str]]:
     """F-R2 with an N1 route from R1 to R2 and all kinds of debris."""
-    made = f_r2(10)
+    made = f_r2(major)
     ids = {
         "a": made.track("N1", (9.225, 30), (9.225, 33)),
         "b": made.track("N1", (9.225, 33), (11, 33)),
@@ -148,7 +148,7 @@ async def test_joints_that_stay(tools: Tools, tmp_path: Path) -> None:
 async def test_cleaned_board_in_kicad(
     tools: Tools, kicad_install: SandboxInstall, tmp_path: Path
 ) -> None:
-    made, _ = debris()
+    made, _ = debris(kicad_install.major)
     board = made.write(tmp_path)
     before = await drc(kicad_install, board, tmp_path / "before")
     assert any(v.rule == "track_dangling" for v in before)

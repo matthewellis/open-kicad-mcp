@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from open_kicad_mcp.kicad.formats import inspect_file
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall, SandboxUnavailable
 from open_kicad_mcp.kicad.sexpr import parse
 from open_kicad_mcp.tools.calculators.line_models import microstrip, stripline
@@ -175,6 +176,12 @@ def test_kicad_10_keeps_the_profile(kicad_install: SandboxInstall, tmp_path: Pat
 
 async def live_refused(tools: Tools, board: Path) -> None:
     error = await tools.fail("set_tuning_profile", board=str(board), **HS50)
+    if inspect_file(board).major == 9:
+        assert (error["kind"], error["capability"]) == (
+            "unsupported_capability",
+            "fmt_tuning_profile",
+        )
+        return
     assert (error["kind"], error["reason"]) == ("not_permitted", "file_open_in_kicad")
 
 

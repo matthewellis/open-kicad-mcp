@@ -54,7 +54,7 @@ _MAJORS = os.environ.get("OKM_TEST_KICADS", "all").replace(" ", "")
 INSTALLS = [
     install
     for install in find_sandbox_installs()
-    if _MAJORS == "all" or install.version.split(".")[0] in _MAJORS.split(",")
+    if _MAJORS == "all" or str(install.series) in _MAJORS.split(",")
 ]
 
 

@@ -19,7 +19,7 @@ from .drivers import HARNESS, okm_config
 from .engine import Engine
 from .isolation import IsolationError, base_env, new_root, prove, remove_root
 from .oracles import Oracles
-from .scenarios import KICAD_VERSIONS, load_scenarios
+from .scenarios import KICAD_VERSIONS, NIGHTLY, load_scenarios
 
 
 async def run(options: argparse.Namespace) -> int:
@@ -30,8 +30,9 @@ async def run(options: argparse.Namespace) -> int:
             print(f"unknown scenarios: {', '.join(sorted(unknown))}", file=sys.stderr)
             return 2
         scenarios = [s for s in scenarios if s.id in options.scenario]
-    if options.kicad:
+    if options.kicad in KICAD_VERSIONS:
         # Scenarios that name no release run on the one asked for; pinned ones keep theirs.
+        # KiCad 11 has no file format of its own yet, so there they keep the newest one.
         scenarios = [
             s if s.kicad_version else dataclasses.replace(s, kicad_version=options.kicad)
             for s in scenarios
@@ -47,7 +48,7 @@ async def run(options: argparse.Namespace) -> int:
     installs = find_sandbox_installs()
     if options.kicad:
         # The oracles and report follow the release asked for.
-        chosen = [i for i in installs if i.version.startswith(f"{options.kicad}.")]
+        chosen = [i for i in installs if str(i.series) == options.kicad]
         if not chosen:
             print(f"KiCad {options.kicad} is not installed", file=sys.stderr)
             return 2
@@ -84,8 +85,9 @@ def main() -> int:
     )
     parser.add_argument(
         "--kicad",
-        choices=KICAD_VERSIONS,
-        help="run every scenario that names no KiCad release on this one (default: the newest)",
+        choices=[*KICAD_VERSIONS, NIGHTLY],
+        help=f"run every scenario that names no KiCad release on this one (default: the newest);"
+        f" {NIGHTLY} is a nightly build, given fixtures in the newest known format",
     )
     parser.add_argument("--output", default=str(HARNESS / "runs"), metavar="DIR")
     return asyncio.run(run(parser.parse_args()))

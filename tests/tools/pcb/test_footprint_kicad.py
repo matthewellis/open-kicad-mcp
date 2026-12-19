@@ -416,15 +416,23 @@ async def test_live_user_text_and_mirror_match_file_edits(pair: Pair) -> None:
     )
     assert (body["mirrored"], body["rotation"]) == (True, 90)
     await both("move_footprint", reference="R1", dx=1, dy=0, rotation=90)
-    await both("flip_footprint", reference="J1", layer="B.Cu")
-    body = await both(
-        "set_footprint_field_position", reference="J1", field="Reference", mirror=False
-    )
-    assert (body["layer"], body["mirrored"]) == ("B.SilkS", False)
+    flips = pair.version >= (10, 0, 6)
+    if flips:
+        await both("flip_footprint", reference="J1", layer="B.Cu")
+        body = await both(
+            "set_footprint_field_position", reference="J1", field="Reference", mirror=False
+        )
+        assert (body["layer"], body["mirrored"]) == ("B.SilkS", False)
+    else:
+        error = await pair.tools.fail(
+            "flip_footprint", board=pair.live, reference="J1", layer="B.Cu"
+        )
+        assert (error["kind"], error["capability"]) == ("unsupported_capability", "flip_items")
     await pair.same_boards()
     await same_drc(pair)
-    report, _ = await run_drc(pair.tools.server.kicad.cli_runner(), Path(pair.file))
-    assert "nonmirrored_text_on_back_layer" in {v.rule for v in report.violations or ()}
+    if flips:
+        report, _ = await run_drc(pair.tools.server.kicad.cli_runner(), Path(pair.file))
+        assert "nonmirrored_text_on_back_layer" in {v.rule for v in report.violations or ()}
 
 
 async def same_drc(pair: Pair) -> None:

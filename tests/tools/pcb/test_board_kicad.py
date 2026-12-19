@@ -319,9 +319,11 @@ async def test_scn_pcb_065_kicad_9_board_round_trip(
     assert report.violations is not None
 
 
-async def test_narrow_glyphs_keep_text_inside_the_board(tools: Tools, tmp_path: Path) -> None:
+async def test_narrow_glyphs_keep_text_inside_the_board(
+    tools: Tools, tmp_path: Path, major: int
+) -> None:
     """kicad-cli reads the glyph width: narrow copper text stays clear of the board edge."""
-    board = empty_board(tmp_path, 10)
+    board = empty_board(tmp_path, major)
     await tools.ok("set_board_outline", board=str(board), width=20, height=10)
     text = {"board": str(board), "text": "WWWWWW", "x": 10, "y": 5, "layer": "F.Cu", "size": 3}
     narrow = await tools.ok("add_board_text", **text, glyph_width=1)

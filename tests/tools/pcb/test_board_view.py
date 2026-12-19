@@ -20,10 +20,10 @@ from tests.kicad.board_fakes import live_board, serve_board
 from tests.kicad.test_ipc import FakeKiCad, fake
 
 from .inventory_board import write_inventory_board
-from .test_board_kicad import live
+from .test_board_kicad import live, major
 from .test_board_tools import _fresh_latch, empty_board, tools
 
-__all__ = ["_fresh_latch", "fake", "live", "live_board", "tools"]
+__all__ = ["_fresh_latch", "fake", "live", "live_board", "major", "tools"]
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="uses Unix sockets")
 
 
@@ -236,7 +236,7 @@ async def test_presets_go_to_the_project_file(tools: Tools, tmp_path: Path) -> N
 
 
 @pytest.mark.kicad
-async def test_live_view_in_kicad(live: Tools, live_board: Path) -> None:
+async def test_live_view_in_kicad(live: Tools, live_board: Path, major: int) -> None:
     board = str(live_board)
     body = await live.ok(
         "set_board_view",
@@ -268,8 +268,13 @@ async def test_live_view_in_kicad(live: Tools, live_board: Path) -> None:
         end={"x": 5, "y": 1},
         layer="F.Cu",
     )
-    focused = await live.ok("set_board_view", board=board, focus_items=[line["uuid"]])
-    print("FOCUS", focused)  # noqa: T201
-    assert focused["applied"] == ["focus_items"]
+    focus = {"board": board, "focus_items": [line["uuid"]]}
+    if major < 10:
+        # Selecting a shape would leave KiCad 9 busy for good, so it is not tried.
+        error = await live.fail("set_board_view", **focus)
+        assert (error["kind"], error["capability"]) == ("unsupported_capability", "ipc_focus_items")
+    else:
+        focused = await live.ok("set_board_view", **focus)
+        assert focused["applied"] == ["focus_items"]
     back = await live.ok("set_board_view", board=board, flip_view=False, net_color_mode="all")
     assert back["applied"] == ["flip_view", "net_color_mode"]

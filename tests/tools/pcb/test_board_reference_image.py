@@ -208,9 +208,22 @@ async def _kicad_box(live_board: Path, uuid: str) -> tuple[float, float, float, 
 
 @pytest.mark.kicad
 @pytest.mark.parametrize("dpi", [254, None, 300])  # None: no resolution, so 96 (96.012 in PNG)
-async def test_live_reference_image(live: Tools, live_board: Path, dpi: int | None) -> None:
+async def test_live_reference_image(
+    live: Tools, live_board: Path, dpi: int | None, major: int
+) -> None:
     board = str(live_board)
     png = picture(live_board.parent, "a.png", (960, 480), dpi)
+    if major < 10:
+        before = live_board.read_bytes()
+        error = await live.fail(
+            "set_board_reference_image", board=board, image=str(png), x=30, y=20, layer="F.Cu"
+        )
+        assert (error["kind"], error["capability"]) == (
+            "unsupported_capability",
+            "ipc_reference_image",
+        )
+        assert live_board.read_bytes() == before
+        return
     made = await live.ok(
         "set_board_reference_image", board=board, image=str(png), x=30, y=20, layer="F.Cu"
     )

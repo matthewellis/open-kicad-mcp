@@ -99,7 +99,12 @@ async def test_scn_sc_ver_025(tools: KiCadTools, tmp_path: Path) -> None:
 
     result = await tools.ok("check_pcb_readiness", project=str(project.project))
     checks = by_id(result)
-    assert result["verdict"] == "NOT READY"
+    if tools.major < 10:
+        # kicad-cli 9 cannot refill the zone, so DRC is incomplete, which outranks a failure.
+        assert result["verdict"] == "INCOMPLETE"
+        assert "zones_unfilled" in {b["code"] for b in checks["drc"]["blockers"]}
+    else:
+        assert result["verdict"] == "NOT READY"
     assert checks["erc"]["blockers"]
     sync = checks["schematic_board_sync"]
     assert sync["status"] == "fail", sync
