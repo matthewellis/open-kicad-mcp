@@ -139,8 +139,10 @@ async def test_scn_sc_ver_004(tools: KiCadTools, tmp_path: Path) -> None:
     assert result["exclusions"]["count"] == 4
     states = [e["status"] for e in result["exclusions"]["entries"]]
     hidden = result["exclusions"]["hidden_violations"]
-    if tools.major == 9:
-        # KiCad 9 does not report what it excludes, so nothing can be matched.
+    # KiCad 9 before 9.0.9 does not report what it excludes, so nothing can be matched.
+    reported = states[0] != "unverified"
+    assert reported or tools.major == 9
+    if not reported:
         assert states == ["unverified"] * 3 + ["unrecognized"]
         assert hidden == []
         assert result["status"] == "incomplete"

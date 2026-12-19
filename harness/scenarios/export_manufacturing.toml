@@ -237,6 +237,7 @@ expect.files = ["a.d356"]
 id = "SC-EXP-035"
 title = "Schematic DXF, PostScript and HPGL"
 fixture = "F-HIER"
+min_kicad = "10"  # KiCad 10 dropped HPGL
 
 [[scenario.step]]
 tool = "export_schematic_dxf"
@@ -257,6 +258,7 @@ expect.error = "unsupported_capability"
 id = "SC-INV-EXP-003"
 title = "Board PostScript"
 fixture = "F-DEMO"
+min_kicad = "10"  # PostScript board export
 
 [[scenario.step]]
 tool = "export_pcb_ps"

@@ -17,6 +17,9 @@ board open. It starts after the file actions that come before the first other st
 release's kicad-cli, and opens the private KiCad with that release. Without it the newest installed
 KiCad is used. When that release is not installed, the scenario's steps are ``skipped``.
 
+``min_kicad = "10"`` marks a scenario that needs that release or newer: one that uses a feature
+KiCad 9 lacks, expects KiCad 10's answer, or edits KiCad 10 file text. ``--kicad 9`` skips it.
+
 ``expect.error`` is one error kind, or a list of the kinds a correct server may give.
 
 A step can have a ``name``. Later steps of the same scenario can then use what it returned:
@@ -142,6 +145,10 @@ class Scenario:
     env: Mapping[str, str] = field(default_factory=dict)
     # The KiCad major release of the fixture, kicad-cli and the private KiCad; None for the newest.
     kicad_version: str | None = None
+    # The oldest release the scenario applies to; None for every one.
+    min_kicad: str | None = None
+    # Set by the runner when the scenario does not apply to the release asked for.
+    skip_reason: str | None = None
 
     @property
     def major(self) -> int:
@@ -176,7 +183,24 @@ def load_scenario(raw: dict[str, Any], source: str) -> Scenario:
         raise ScenarioError(f"{source}: unknown fixture {scenario.fixture}")
     if scenario.kicad_version not in (None, *KICAD_VERSIONS):
         raise ScenarioError(f"{source}: kicad_version must be one of {list(KICAD_VERSIONS)}")
+    if scenario.min_kicad not in (None, *KICAD_VERSIONS) or scenario.skip_reason is not None:
+        raise ScenarioError(f"{source}: min_kicad must be one of {list(KICAD_VERSIONS)}")
+    if scenario.kicad_version and scenario.min_kicad and scenario.major < int(scenario.min_kicad):
+        raise ScenarioError(f"{source}: kicad_version is older than min_kicad")
     return scenario
+
+
+def on_release(scenarios: Iterable[Scenario], release: str) -> list[Scenario]:
+    """The scenarios for a run on one release: those that name none run on it, pinned ones keep
+    theirs, and those that need a newer one are skipped."""
+    found = []
+    for scenario in scenarios:
+        if not scenario.kicad_version:
+            scenario = replace(scenario, kicad_version=release)
+        if scenario.min_kicad and scenario.major < int(scenario.min_kicad):
+            scenario = replace(scenario, skip_reason=f"needs KiCad {scenario.min_kicad} or newer")
+        found.append(scenario)
+    return found
 
 
 def load_scenarios(folder: Path, domains: Collection[str] | None = None) -> list[Scenario]:
@@ -267,6 +291,19 @@ def contents(folder: Path) -> dict[str, bytes]:
     }
 
 
+def _error_detail(reply: Reply) -> str:
+    """The machine-readable reason and capability of a refusal, such as " (reason x)"."""
+    error = reply.data.get("error") if isinstance(reply.data, dict) else None
+    if not isinstance(error, dict):
+        return ""
+    found = [
+        f"{key} {error[key]}"
+        for key in ("reason", "capability")
+        if isinstance(error.get(key), str) and re.fullmatch(r"[a-z0-9_]+", error[key])
+    ]
+    return f" ({', '.join(found)})" if found else ""
+
+
 def check(step: Step, reply: Reply, work: Path, before: Mapping[str, bytes]) -> list[str]:
     """What OKM got wrong against the spec, as short sentences. Empty means it passed.
 
@@ -279,7 +316,8 @@ def check(step: Step, reply: Reply, work: Path, before: Mapping[str, bytes]) -> 
     if "error" in want:
         wrong += _check_error(want, reply)
     elif not reply.ok:
-        return [f"expected success, got {reply.error_kind or 'an error without a kind'}"]
+        got = reply.error_kind or "an error without a kind"
+        return [f"expected success, got {got}{_error_detail(reply)}"]
     data = reply.data
 
     for path, value in want.get("values", {}).items():

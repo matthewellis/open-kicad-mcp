@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import dataclasses
 import sys
 import time
 from datetime import UTC, datetime
@@ -19,7 +18,7 @@ from .drivers import HARNESS, okm_config
 from .engine import Engine
 from .isolation import IsolationError, base_env, new_root, prove, remove_root
 from .oracles import Oracles
-from .scenarios import KICAD_VERSIONS, NIGHTLY, load_scenarios
+from .scenarios import KICAD_VERSIONS, NIGHTLY, load_scenarios, on_release
 
 
 async def run(options: argparse.Namespace) -> int:
@@ -35,12 +34,8 @@ async def run(options: argparse.Namespace) -> int:
         index, count = options.shard
         scenarios = scenarios[index - 1 :: count]
     if options.kicad in KICAD_VERSIONS:
-        # Scenarios that name no release run on the one asked for; pinned ones keep theirs.
         # KiCad 11 has no file format of its own yet, so there they keep the newest one.
-        scenarios = [
-            s if s.kicad_version else dataclasses.replace(s, kicad_version=options.kicad)
-            for s in scenarios
-        ]
+        scenarios = on_release(scenarios, options.kicad)
 
     try:
         proof = prove()

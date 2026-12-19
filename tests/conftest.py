@@ -143,11 +143,13 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         items[:] = kept
 
 
+#: Majors ("9,10"), full versions ("9.0.9", for two installs of one major) or "all".
 _MAJORS = os.environ.get("OKM_TEST_KICADS", "all").replace(" ", "")
+_WANTED = _MAJORS.split(",")
 INSTALLS = [
     install
     for install in find_sandbox_installs()
-    if _MAJORS == "all" or str(install.series) in _MAJORS.split(",")
+    if _MAJORS == "all" or str(install.series) in _WANTED or install.version in _WANTED
 ]
 
 
@@ -181,7 +183,8 @@ def _is_tested_major(reason: str) -> bool:
     only KiCad 10 is tested) stays a skip; a reason that names no major counts.
     """
     named = _NAMED_MAJOR.search(reason)
-    return named is None or _MAJORS == "all" or named.group(1) in _MAJORS.split(",")
+    majors = {entry.split(".")[0] for entry in _WANTED}
+    return named is None or _MAJORS == "all" or named.group(1) in majors
 
 
 @pytest.hookimpl(hookwrapper=True)

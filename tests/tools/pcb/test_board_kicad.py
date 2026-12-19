@@ -562,8 +562,10 @@ async def test_live_artwork_and_picture(live: Tools, live_board: Path, tmp_path:
     assert shown["source"] == "live"
     assert image.convert("RGB").getpixel((120, 120)) == (200, 52, 52)
     rgb = image.convert("RGB")
-    if rgb.getpixel((190, 190)) != (0, 16, 35):
-        row = [rgb.getpixel((x, 190)) for x in range(100, 280, 10)]
+    # (10.5, 10.5) mm: inside the artwork's hole, clear of the mounting hole an earlier test
+    # may have left at (9, 9) (KiCad 10.0.8 and later take it).
+    if rgb.getpixel((210, 210)) != (0, 16, 35):
+        row = [rgb.getpixel((x, 210)) for x in range(100, 280, 10)]
         _, svg = await picture(live, board=board, layers=["F.Cu"], format="svg")
         white = re.findall(r"<[^<>]*(?:#FFFFFF|white)[^<>]*>", str(svg), re.IGNORECASE)
         raise AssertionError(("the hole is not background", row, white[:10], str(svg)[:3000]))

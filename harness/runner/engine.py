@@ -96,8 +96,10 @@ class Engine:
         self.results.okm.append(record)
 
     async def _run(self, scenario: Scenario, root: Path) -> None:
-        if scenario.kicad_version is not None and self.install(scenario) is None:
+        reason = scenario.skip_reason
+        if reason is None and scenario.kicad_version is not None and self.install(scenario) is None:
             reason = f"KiCad {scenario.kicad_version} is not installed"
+        if reason is not None:
             for number, step in enumerate(scenario.steps, 1):
                 self._record(StepResult(scenario.id, number, step.label, "skipped", [reason]), root)
             return
