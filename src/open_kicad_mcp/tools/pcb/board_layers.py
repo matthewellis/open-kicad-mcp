@@ -11,6 +11,13 @@ from pydantic import Field
 from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.kicad.board import LAYER_IDS, LAYER_ORDER, BoardEdit, LayerTable, is_copper
 from open_kicad_mcp.kicad.board.layer_edits import clear_layers, items_on, move_items
+from open_kicad_mcp.kicad.board.layers import (
+    LIVE_LAYERS,
+    NOT_UNDOABLE,
+    layer_names,
+    live_layers_refused,
+    send_layers,
+)
 from open_kicad_mcp.kicad.board.planned import Plan, PlannedInput, PlannedOutput, edit_planned
 from open_kicad_mcp.kicad.board.stackup import (
     disable_layers,
@@ -176,6 +183,11 @@ async def set_board_layers(args: SetBoardLayersInput, ctx: ToolContext) -> SetBo
         add, drop = _wanted(args, board.layers)
         present = (before.keys() | set(add)) - set(drop)
         _check_names(args, board.layers, present)
+        if edit.live and (drop or args.rename or args.types or _user_types(args)):
+            raise live_layers_refused(
+                "While the board is open, KiCad's API can only add layers: it cannot remove, "
+                "name or type them, or give user layers a side."
+            )
         counts = items_on(board, drop)
         if counts and not args.delete_items:
             raise OkmError(
@@ -205,13 +217,21 @@ async def set_board_layers(args: SetBoardLayersInput, ctx: ToolContext) -> SetBo
             for name in present:
                 own = args.rename.get(name)
                 set_layer(board.root, name, types.get(name), name if own == "" else own)
+            if edit.live and rows["added"]:
+                raise live_layers_refused(
+                    "The board has a stackup, and KiCad's API adds layers without stackup rows."
+                )
 
         edit.set(
             change,
-            read=lambda b: (
+            read=(lambda b: layer_names(b.layers))
+            if edit.live
+            else lambda b: (
                 [(x.name, x.type, x.user_name) for x in b.layers],
                 [r.to_dict() for r in s.rows] if (s := read_stackup(b.root)) else None,
             ),
+            send=send_layers(lambda: board.layers),
+            capability=LIVE_LAYERS,
         )
         after = {layer.name: layer for layer in board.layers}
         stackup = read_stackup(board.root)
@@ -236,7 +256,10 @@ async def set_board_layers(args: SetBoardLayersInput, ctx: ToolContext) -> SetBo
             "stackup_thickness": stackup.thickness if stackup else None,
         }
 
-    done = await edit_planned(ctx, args, plan, operation="set_board_layers", file_only=True)
+    done = await edit_planned(ctx, args, plan, operation="set_board_layers")
+    fields = done.fields()
+    if fields["source"] == "live" and fields["changed"]:
+        ctx.warn(*NOT_UNDOABLE)
     if done.plan["stackup_rows_added"]:
         ctx.warn(
             "stackup_defaults_inserted",
@@ -246,7 +269,7 @@ async def set_board_layers(args: SetBoardLayersInput, ctx: ToolContext) -> SetBo
     return SetBoardLayersOutput(
         plan=LayersPlan(**done.plan),
         layers=None if args.dry_run else [layer_row(layer) for layer in done.board.layers],
-        **done.fields(),
+        **fields,
     )
 
 
