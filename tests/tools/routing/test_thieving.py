@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from open_kicad_mcp.kicad.formats import inspect_file
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 from open_kicad_mcp.kicad.sexpr import build
 from tests.helpers import Tools
@@ -22,8 +23,8 @@ from .test_tracks import Scenario
 AREA = ((30, 25), (45, 25), (45, 35), (30, 35))
 
 
-def board_with_area() -> Maker:
-    made = f_r2(10)
+def board_with_area(major: int = 10) -> Maker:
+    made = f_r2(major)
     area = keepout(*AREA, tracks=True, vias=True, pads=True, copperpour=True)
     old = area.find("layers")
     assert old is not None
@@ -129,7 +130,7 @@ async def test_no_outline(tools: Tools, tmp_path: Path) -> None:
 async def test_thieving_passes_drc(
     tools: Tools, kicad_install: SandboxInstall, tmp_path: Path
 ) -> None:
-    board = board_with_area().write(tmp_path)
+    board = board_with_area(kicad_install.major).write(tmp_path)
     before = await drc(kicad_install, board, tmp_path / "before")
     for pattern in ("dots", "squares", "crosshatch"):
         await apply(tools, board, layers=["F.Cu", "B.Cu"], pattern=pattern, pitch=4)
@@ -139,6 +140,17 @@ async def test_thieving_passes_drc(
 
 
 async def live_thieving(tools: Tools, board: Path) -> None:
+    if inspect_file(board).major == 9:
+        # KiCad 9's API cannot make groups, and the pattern is one.
+        args: dict[str, Any] = {"layers": ["B.Cu"], "pitch": 4}
+        plan = await thieve(tools, board, **args)
+        error = await tools.fail(
+            "add_copper_thieving", board=str(board), dry_run=False,
+            expected_plan_revision=plan["plan_revision"], **args,
+        )  # fmt: skip
+        assert error["kind"] == "plan_blocked"
+        assert [r["code"] for r in error["reasons"]] == ["api_unrepresentable_item"]
+        return
     body = await apply(tools, board, layers=["B.Cu"], pitch=4)
     assert body["source"] == "live"
     assert body["group_uuid"]

@@ -84,6 +84,17 @@ class SandboxInstall:
     cli: Path
 
     @property
+    def major(self) -> int:
+        """The first number of the version: the file format the tests write for it."""
+        return int(self.version.split(".")[0])
+
+    @property
+    def series(self) -> int:
+        """The release a build belongs to: 11 for a 10.99 nightly, else the major."""
+        parts = self.version.split(".")
+        return self.major + 1 if len(parts) > 1 and parts[1] == "99" else self.major
+
+    @property
     def major_minor(self) -> str:
         return ".".join(self.version.split(".")[:2])
 

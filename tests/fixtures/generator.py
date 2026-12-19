@@ -356,8 +356,10 @@ def divider_board(project: str, major: int) -> Document:
         attributes = footprint.find("attr")
         assert attributes is not None
         # Linked as an update from the schematic links them, so that the pair starts in sync.
+        # KiCad 10 names the root sheet after the project; KiCad 9 gives it no name, and its
+        # path "/" stands in.
         footprint.insert_before(attributes, build("path", f"/{_uid(project, part.reference)}"))
-        footprint.insert_before(attributes, build("sheetname", project))
+        footprint.insert_before(attributes, build("sheetname", project if major >= 10 else "/"))
         footprint.insert_before(attributes, build("sheetfile", f"{project}.kicad_sch"))
         for pad in footprint.find_all("pad"):
             at, pad_uuid = pad.find("at"), pad.find("uuid")

@@ -86,9 +86,9 @@ Every source file starts with `# SPDX-License-Identifier: Apache-2.0`.
 
 Each tool has:
 1. **Unit tests** that need no KiCad, using generated fixtures (`tests/fixtures/generator.py`) and file-level assertions. `tests/helpers.py` runs tools through the server's own dispatch.
-2. **KiCad-backed tests** (`@pytest.mark.kicad`), which use the `kicad_sandbox` fixture. They check results with KiCad's own oracles: `kicad-cli` ERC, DRC and netlist export must accept the files the server writes, and live edits are read back from KiCad. `OKM_TEST_KICADS` picks the KiCad majors to test (default `10`; `all` or a list such as `9,10`). `OKM_REQUIRE_KICAD=1` turns a skip for a missing or unstartable KiCad into a failure.
+2. **KiCad-backed tests** (`@pytest.mark.kicad`), which use the `kicad_sandbox` fixture. They check results with KiCad's own oracles: `kicad-cli` ERC, DRC and netlist export must accept the files the server writes, and live edits are read back from KiCad. `OKM_TEST_KICADS` picks the KiCad majors to test (default `all`, every installed KiCad; or a list such as `10` or `9,10`; a `10.99.x` nightly counts as `11`). `OKM_REQUIRE_KICAD=1` turns a skip for a missing or unstartable KiCad into a failure.
 3. **Acceptance scenarios** from `docs/spec/04-acceptance-scenarios.md`, implemented as tests named `test_scn_<id>`.
-4. **Harness scenarios** in `harness/scenarios/`, run with `uv run python -m harness.runner` (see `harness/README.md`).
+4. **Harness scenarios** in `harness/scenarios/`, run with `uv run python -m harness.runner` (see `harness/README.md`). `--kicad 9` runs the scenarios that name no KiCad release on KiCad 9. `--kicad 11` runs them on a KiCad 11 nightly build (version `10.99.x`), with fixtures in the KiCad 10 format.
 
 5. **Prompt evaluation** (`harness/prompt_eval/`): end-to-end runs where Claude Code builds a whole design from a written brief, using only this server. See "Prompt evaluation" below.
 

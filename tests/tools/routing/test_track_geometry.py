@@ -17,9 +17,9 @@ from .kicad import drc
 from .test_tracks import Scenario, at, revision, route, unchanged
 
 
-def corner() -> tuple[Maker, str, str]:
+def corner(major: int = 10) -> tuple[Maker, str, str]:
     """An L of two 0.25 mm N1 segments meeting at (35, 30) at a right angle."""
-    made = f_r2(10)
+    made = f_r2(major)
     a = made.track("N1", (25, 30), (35, 30))
     b = made.track("N1", (35, 30), (35, 36))
     return made, a, b
@@ -145,7 +145,7 @@ async def test_merge_needs_a_clean_chain(tools: Tools, tmp_path: Path) -> None:
 async def test_reshaped_board_loads_in_kicad(
     tools: Tools, kicad_install: SandboxInstall, tmp_path: Path
 ) -> None:
-    made, a, b = corner()
+    made, a, b = corner(kicad_install.major)
     board = made.write(tmp_path)
     before = await drc(kicad_install, board, tmp_path / "before")
     await geometry(tools, board, operation="fillet", uuids=[a, b], radius=1.0)

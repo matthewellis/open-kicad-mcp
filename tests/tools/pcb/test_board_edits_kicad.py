@@ -301,18 +301,20 @@ async def test_transformed_shapes_load_in_kicad(tools: Tools, tmp_path: Path, ma
     report, _ = await run_drc(tools.server.kicad.cli_runner(), path)
     assert report.violations is not None
     assert not [v for v in report.violations if v.rule == "invalid_outline"]
+    if major < 10:
+        return  # kicad-cli 9 has no `pcb export stats`
     kicad = await tools.ok("get_board_statistics", board=board, engine="kicad_cli")
     okm = await tools.ok("get_board_statistics", board=board, engine="okm")
     assert kicad["board"]["area"] == pytest.approx(okm["board"]["area"], abs=0.1)
 
 
-async def test_created_stackup_is_read_by_kicad(tools: Tools, tmp_path: Path) -> None:
+async def test_created_stackup_is_read_by_kicad(tools: Tools, tmp_path: Path, major: int) -> None:
     import re
 
     from open_kicad_mcp.kicad.documents import blank_board
 
     path = tmp_path / "new.kicad_pcb"
-    path.write_bytes(blank_board(major=10, copper_layers=4).to_bytes())
+    path.write_bytes(blank_board(major=major, copper_layers=4).to_bytes())
     board = str(path)
     await tools.ok("set_stackup_layer", board=board, layer="dielectric 2", thickness=1.0,
                    create_stackup=True)  # fmt: skip

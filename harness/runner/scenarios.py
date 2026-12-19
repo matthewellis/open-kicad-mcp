@@ -53,6 +53,8 @@ _STEP_KEYS = {
     "from_reply",
 }
 KICAD_VERSIONS = ("9", "10")
+#: The release under development, run from nightly builds (10.99.x) with KiCad 10 fixtures.
+NIGHTLY = "11"
 _REFERENCE = re.compile(r"\{steps\.([A-Za-z0-9_-]+)\.([^{}]+)\}")
 _EXPECT_KEYS = {
     "error",
