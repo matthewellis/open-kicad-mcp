@@ -37,12 +37,18 @@ So on KiCad 10 the schematic editor can say what it has open, but cannot read, c
 | Command | Result |
 |---|---|
 | Lock files | `~divider.kicad_pcb.lck` and `~divider.kicad_pro.lck` |
-| `GetNetClasses` / `SetNetClasses` | Both work |
+| `GetNetClasses` / `SetNetClasses` | Both answer, but see below: a save after `SetNetClasses` hangs KiCad |
 | `SaveDocument` | Works |
 | `RevertDocument` | Works; the board stays open |
-| `set_enabled_layers` (from kicad-python 0.5, KiCad 9.0.5) | In the API; not probed |
+| `set_enabled_layers` (from kicad-python 0.5, KiCad 9.0.5) | Works: adds `In1.Cu`/`In2.Cu` (type signal) and `User.1`; the file is unchanged and a later save works. Adds no stackup rows |
 
-Of these, the server uses only save. It never calls `SetNetClasses`, `RevertDocument` or `set_enabled_layers`.
+Follow-up probes (2026-12-19) on net classes:
+
+- Units: board settings are in nm; vias are a via stack (drill diameter, size of the first copper layer); colours are RGBA floats. Schematic sizes come back in units of 100 nm (a 10 mil wire reads 2540). `line_style` is never reported, even after it is set.
+- Merge mode: an existing class changes only when it is sent with its type cleared or explicit; sent back as received (implicit) the change is ignored. Replace mode, sending every class as received, zeroed a class's track width.
+- **Save hangs:** after any `SetNetClasses` call, even one that only creates a new class, the next save or save-as timed out in 4 runs out of 4, and KiCad stopped answering (its main thread was in exit, waiting for the API server's thread). After an origin move or `set_enabled_layers`, save and save-as work at once.
+
+The server uses save and save-as, and now `set_enabled_layers` (option 1). It never calls `SetNetClasses` or `RevertDocument`.
 
 The probes started the editors on their own, not from KiCad's project manager, which runs both editors in one process. The project manager may answer differently; that is worth one more probe before building anything.
 
@@ -50,8 +56,8 @@ The probes started the editors on their own, not from KiCad's project manager, w
 
 ### 1. Use more of the PCB editor's API (no rule change)
 
-- **Net classes live.** When KiCad holds the project, send class definitions (name, priority, board and schematic settings) through `SetNetClasses` instead of refusing. The `NetClass` message has no field for net-to-class pattern assignments, so `assign_net_to_class` may still need the file.
-- **Layer count live.** `set_enabled_layers` may cover `add_layer` and `set_board_layers` when the stackup does not change. There is no IPC setter for the stackup on KiCad 10, so `set_stackup_layer` and stackup-changing calls stay file-only.
+- **Net classes live: not done.** `SetNetClasses` would let the class tools work with the project open, but on 10.0.6 it makes the next save hang KiCad (above), which risks the user's work. The class tools keep refusing while the project is open. Re-probe on 10.0.8 and on KiCad 11; ship only on a release where a save after `SetNetClasses` works, and gate on that release. The `NetClass` message has no field for net-to-class pattern assignments, so `assign_net_to_class` would still need the file.
+- **Layer count live: done (2026-12-19).** `add_layer` and `set_board_layers` add layers through `set_enabled_layers` while the board is open. KiCad's API adds layers only with KiCad's names and the signal type, writes no stackup rows and cannot undo the change, so a live call is refused when it removes layers, names or types them, gives user layers a side, or adds copper to a board with a stackup section. There is no IPC setter for the stackup on KiCad 10, so `set_stackup_layer` stays file-only.
 
 These follow the current rule (live where IPC covers the change) and reduce refusals for the most common setup: the PCB editor left open while the assistant works.
 
@@ -82,7 +88,7 @@ KiCad 11's API adds schematic reading and editing, document open and close, save
 
 ## Recommendation
 
-1. Do option 1 now. It is within the current rules and removes refusals in the PCB-editor-open case.
+1. Option 1: layers are done; net classes wait for a KiCad release whose save survives `SetNetClasses`.
 2. Do option 3's message and stale-read warning now. They are small changes.
 3. Start option 4 against KiCad 11 nightlies. It is the only route to editing an open schematic.
 4. Decide on option 2 only if the PCB file-only refusals still hurt after option 1. If it goes ahead, make it opt-in.

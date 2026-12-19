@@ -258,9 +258,9 @@ OKM keeps no in-memory board between calls and never pins a session to one trans
 - **Scenarios:** SC-PCB-003, SC-PCB-006, SC-PCB-007, SC-PCB-020
 
 ### `add_layer`
-- **Toolset:** `pcb_board` · **Access:** write-file · **Board access class:** `file_only`
+- **Toolset:** `pcb_board` · **Access:** write-live · **Board access class:** `live_preferred`
 - **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint true, openWorldHint false
-- **Purpose:** Enable a layer on a closed board: an inner copper layer (raising the copper count) or a user/technical layer, optionally with a user name and type.
+- **Purpose:** Enable a layer on a board: an inner copper layer (raising the copper count) or a user/technical layer, optionally with a user name and type.
 - **Input:**
 
   | Field | Type | Req | Default | Notes |
@@ -272,8 +272,9 @@ OKM keeps no in-memory board between calls and never pins a session to one trans
   | `expected_revision` | string | no | | |
 
 - **Output:** `added_layers [{name, id, type, user_name}]` (all layers enabled by this call), `copper_layer_count`, `already_enabled` (bool), `stackup_rows_added` (int), plus P14 fields.
-- **Side effects:** File write only (A-PCB-06). Inner copper: the copper count is raised to the smallest even count that includes the requested layer, enabling every inner layer below it with KiCad's canonical names (KiCad needs an even copper count); never lowered. If the board has a stackup section, a copper row for each new copper layer and one dielectric row per new pair are inserted with KiCad's default values, and a warning `stackup_defaults_inserted` says the user must set real values in Board Setup or with `set_stackup_layer`. If the layer is already enabled, only `user_name`/`type` are updated (no-op if equal).
-- **Errors:** `invalid_argument` (`reason: non_canonical_layer` with a hint to pass a canonical layer and `user_name`; out-of-range ordinal; `type` given for a non-copper layer; duplicate user name); `not_permitted` (`file_open_in_kicad`, with a hint to use KiCad's Board Setup); `unsafe_file_fallback` (lost or locked board).
+- **Side effects:** Live through KiCad's API when KiCad holds the board, otherwise a file write (A-PCB-06). See *Open in KiCad* below. Inner copper: the copper count is raised to the smallest even count that includes the requested layer, enabling every inner layer below it with KiCad's canonical names (KiCad needs an even copper count); never lowered. If the board has a stackup section, a copper row for each new copper layer and one dielectric row per new pair are inserted with KiCad's default values, and a warning `stackup_defaults_inserted` says the user must set real values in Board Setup or with `set_stackup_layer`. If the layer is already enabled, only `user_name`/`type` are updated (no-op if equal).
+- **Errors:** `invalid_argument` (`reason: non_canonical_layer` with a hint to pass a canonical layer and `user_name`; out-of-range ordinal; `type` given for a non-copper layer; duplicate user name); `unsupported_capability` (`capability: ipc_board_layers`, `reason: board_open_in_kicad`: the board is open and the call needs what the API cannot do); `unsafe_file_fallback` (lost or locked board).
+- **Open in KiCad:** the layers are set with `SetEnabledLayers` (KiCad 9.0.5+), which adds layers only with KiCad's names and the `signal` type, writes no stackup rows and cannot be undone. So a live call is refused when it gives `user_name`, a `type` other than `signal`, or adds copper to a board with a stackup section. A live change that adds layers warns `layer_change_not_undoable`; it is checked by reading back the enabled layer names.
 - **KiCad versions:** layer ids come from the file version's table (KiCad 9 and 10: F.Cu 0, B.Cu 2, In<n>.Cu 2n+2; user layers per KiCad's table). Writing to a board older than KiCad 9 is `unsupported_capability`.
 - **Aliases:** none
 - **Notes:** Layer ids follow KiCad's id table, and copper layers are enabled in pairs. The requested type is stored. No position argument is needed because F.Cu and B.Cu always exist.
@@ -961,7 +962,7 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
 - **Scenarios:** SC-INV-PCB-001, SC-INV-PCB-002, SC-INV-PCB-003
 
 ### `set_board_layers`
-- **Toolset:** `pcb_board` · **Mode class:** write · **Access:** write-file · **Board access class:** `file_only`
+- **Toolset:** `pcb_board` · **Mode class:** write · **Access:** write-live · **Board access class:** `live_preferred`
 - **Annotations:** readOnlyHint false, destructiveHint true, idempotentHint true, openWorldHint false
 - **Purpose:** Configure the board's layer set in one step: copper layer count, optional technical and user layers, user names and copper layer types (KiCad's Board Setup › Board Editor Layers).
 - **Input:**
@@ -983,9 +984,10 @@ These entries close the gaps found by mapping the KiCad feature inventory (`docs
   | `expected_revision` | string | no | | |
 
 - **Output:** `plan` (`layers_added[]`, `layers_removed[]`, `renamed[]`, `retyped[]`, `items_to_delete {<layer>: count}`, `stackup_rows_added[]`, `stackup_rows_removed[]`), `plan_revision`; on apply also `layers[]` (read back, as `get_layer_list`) and P14 fields.
-- **Side effects:** One atomic board write. Copper count changes renumber nothing (layer identity is by canonical name) but add or remove inner copper layers and the matching stackup rows (default dielectric 0.1 mm FR4, εr 4.5, copper 0.035 mm; OQ-41, A-INV-PCB-05). Disabling a layer with items is refused unless `delete_items`.
-- **Errors:** `invalid_argument` (odd or out-of-range `copper_count`, unknown layer, `type` on a non-copper layer, `jumper` type on an outer layer); `plan_blocked` (`layer_has_items` with counts per layer; `locked_item` among items to delete); `unsupported_capability` (`jumper` type, paired or off-board user layers on a KiCad 9 board, `capability: fmt_layer_type_jumper` / `fmt_paired_user_layers` / `fmt_off_board_layers`, `required_version: "10"`); `stale_target`; `not_permitted` (`file_open_in_kicad`); write-gate errors.
-- **KiCad versions:** file route on 9 and 10 (layer table and stackup in the `.kicad_pcb`). Live layer enabling exists over IPC (`ipc_board_enabled_layers`, 9+) but stackup rows cannot be written over IPC in 9/10, so the tool stays `file_only`; 11: may become `live_preferred` if the probe finds a stackup writer.
+- **Side effects:** One atomic board write, or one live change when KiCad holds the board (below). Copper count changes renumber nothing (layer identity is by canonical name) but add or remove inner copper layers and the matching stackup rows (default dielectric 0.1 mm FR4, εr 4.5, copper 0.035 mm; OQ-41, A-INV-PCB-05). Disabling a layer with items is refused unless `delete_items`.
+- **Errors:** `invalid_argument` (odd or out-of-range `copper_count`, unknown layer, `type` on a non-copper layer, `jumper` type on an outer layer); `plan_blocked` (`layer_has_items` with counts per layer; `locked_item` among items to delete); `unsupported_capability` (`jumper` type, paired or off-board user layers on a KiCad 9 board, `capability: fmt_layer_type_jumper` / `fmt_paired_user_layers` / `fmt_off_board_layers`, `required_version: "10"`); `stale_target`; `unsupported_capability` (`capability: ipc_board_layers`, `reason: board_open_in_kicad`, see below); write-gate errors.
+- **Open in KiCad:** only additions go live, through `SetEnabledLayers` like `add_layer`: raising `copper_count` on a board without a stackup section, `enable` and a larger `user_layer_count`. Removing layers, `rename`, `types`, paired or off-board user layers and new stackup rows are refused with `unsupported_capability`, because the API cannot make them and its layer removal deletes items with no undo. The dry run gives the same refusal. A live apply warns `layer_change_not_undoable`.
+- **KiCad versions:** file route on 9 and 10 (layer table and stackup in the `.kicad_pcb`). Live additions need `SetEnabledLayers` (KiCad 9.0.5+). Stackup rows cannot be written over IPC in 9 or 10; 11: re-probe for a stackup writer.
 - **Covers:** F-PCB-LAYER-001, F-PCB-LAYER-002, F-PCB-LAYER-003, F-PCB-LAYER-004
 - **Notes:** `add_layer` stays as the one-layer convenience; both share A-INV-PCB-05.
 - **Scenarios:** SC-INV-PCB-004, SC-INV-PCB-005
