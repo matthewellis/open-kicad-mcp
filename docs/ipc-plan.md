@@ -57,11 +57,13 @@ These tools are already live but refuse some cases.
 
 | Gap | Tools | Route to try |
 |---|---|---|
-| Item kinds the item API cannot build: points, tables, hatched zone fills, footprints holding an element the API drops | board drawing tools (points), `set_board_table`, `add_zone` / `edit_zone` (hatched fill), `place_footprint`, `replace_footprint`, `update_footprints_from_library` | `ParseAndCreateItemsFromString` with the item's S-expression, inside a commit. First probe: does it join the commit (one undo step), keep UUIDs, and accept each kind? |
+| ~~Item kinds the item API cannot build~~ (blocked: see below): points, tables, hatched zone fills, footprints holding an element the API drops | board drawing tools (points), `set_board_table`, `add_zone` / `edit_zone` (hatched fill), `place_footprint`, `replace_footprint`, `update_footprints_from_library` | `ParseAndCreateItemsFromString` with the item's S-expression, inside a commit. First probe: does it join the commit (one undo step), keep UUIDs, and accept each kind? |
 | Footprint text visibility, moving a footprint's own graphics between layers, footprint variants | `set_footprint_field_visibility`, `edit_placed_footprint_graphic`, `edit_footprint`, `swap_board_layers` with `footprint_items` | Rebuild the footprint from its S-expression (as above) when `UpdateItems` drops the field. |
-| Refill some zones, not all | `refill_zones` with `zone_uuids` | KiCad 10 refills all zones only; leave as is until KiCad 11. |
-| Tuning pattern rebuild, `run_editor_action` | `set_tuning_pattern`, `run_editor_action` | `RunAction` was left out of the probe because it can open dialogs. Probe the few actions that are needed, one by one. |
+| Refill some zones, not all | `refill_zones` with `zone_uuids` | Measured (P3): select the zones, then `RunAction("pcbnew.ZoneFiller.zoneFill")`; one undo step. |
+| Tuning pattern rebuild | `set_tuning_pattern` | Measured (P3): select each generator, then `RunAction("pcbnew.Generator.regenerateSelected")`. Today's `regenerateAllTuning` is a no-op, so live `rebuild_all` changes nothing. Parameter updates stay refused. Board-editing actions stay out of `run_editor_action`. |
 | Net table edits (`add_net`, `edit_board_net`) | 2 | KiCad 10 boards have no net table; a net exists when an item names it. `edit_board_net` rename can become `UpdateItems` on every item of the net, in one commit. `add_net` has no meaning on a KiCad 10 board. |
+
+**Wave 1 result (P1):** `ParseAndCreateItemsFromString` answers but creates nothing on 10.0.6 and 9.0.6, so the first row is blocked until a release implements it (Phase 0: 10.0.7 adds tables and points to the item API, 10.0.8 footprint units).
 
 Expected result: most of the remaining `unsupported_capability` refusals on open boards go away, with no change to the safety rules. Size: medium; the `ParseAndCreateItemsFromString` probe decides most of it.
 
@@ -139,10 +141,10 @@ Phase 0 (measuring 10.0.9) runs beside Wave 1, but it needs KiCad 10.0.9 install
 |---|---|---|---|
 | L1 live-copy core | P2 | Helper that copies the open board with `SaveCopyOfDocument` into a private folder; DRC, readiness and via audit use it (`source: "live_copy"`) | a new `kicad/live_copy.py`, `tools/verification/` |
 | L2 live-copy exports | L1's helper is merged (a few hours) | Board exports, jobsets and board report use the helper | `tools/export_manufacturing/` |
-| C1 parse-create core | P1 | A `BoardEdit` route that creates an item from its S-expression inside the commit, with read back | `kicad/board/access.py`, `kicad/board/footprint_messages.py` |
-| C2 parse-create adoption | C1 merged | Points, tables, hatched fills, footprint text visibility, footprint graphics layers, footprint variants | `tools/pcb/board_drawing.py`, `board_table.py`, `footprint_edit.py`, `tools/routing/zones.py`, `kicad/board/layer_edits.py` |
+| ~~C1 parse-create core~~ (cancelled: P1) | P1 | A `BoardEdit` route that creates an item from its S-expression inside the commit, with read back | `kicad/board/access.py`, `kicad/board/footprint_messages.py` |
+| ~~C2 parse-create adoption~~ (cancelled: P1) | C1 merged | Points, tables, hatched fills, footprint text visibility, footprint graphics layers, footprint variants | `tools/pcb/board_drawing.py`, `board_table.py`, `footprint_edit.py`, `tools/routing/zones.py`, `kicad/board/layer_edits.py` |
 | N1 net rename | none | `edit_board_net` renames through `UpdateItems` on every item of the net, in one commit | `tools/routing/net_edit.py` |
-| T1 tuning rebuild | P3 | `set_tuning_pattern` rebuild through the actions P3 found | `tools/routing/tuning_pattern.py` |
+| T1 tuning rebuild | P3 | `set_tuning_pattern` rebuild through `regenerateSelected`, and `refill_zones` with `zone_uuids` through `zoneFill` | `tools/routing/tuning_pattern.py` |
 
 L2 and C2 wait for L1 and C1, so the wave runs as two lanes: L1 then L2, and C1 then C2, with N1 and T1 beside them. At most 4 agents run at once.
 
@@ -181,7 +183,7 @@ After each agent reports, the integrator:
 3. runs lint, `make test` and the KiCad tests;
 4. starts any agent that was waiting on that merge.
 
-Merges go one at a time in this order: S1, N1, L1, C1, then the rest as they finish. Nothing is pushed without the owner's confirmation.
+Merges go one at a time in this order: S1, N1, L1, then the rest as they finish. Nothing is pushed without the owner's confirmation.
 
 ### Cost
 
