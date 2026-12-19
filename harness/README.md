@@ -8,6 +8,7 @@ uv run python -m harness.runner                                  # every scenari
 uv run python -m harness.runner --scenario SC-PRJ-001
 uv run python -m harness.runner --domain libraries               # one scenario file
 uv run python -m harness.runner --kicad 9                        # on KiCad 9 (default: newest)
+uv run python -m harness.runner --shard 2/3                      # every third scenario, from the second
 ```
 
 It exits with 0 when every step passes, 1 when a step fails or a tool is missing, 2 for a bad request and 3 when isolation cannot be proven.

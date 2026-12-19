@@ -5,11 +5,12 @@
 # - lint:    ruff, pyright and the spec coverage check.
 # - unit:    pytest without KiCad, on Linux, for each supported Python. macOS is covered by
 #            local runs.
-# - kicad 9: KiCad 9 from the official PPA, as two parallel jobs. "tests" runs the KiCad tests
+# - kicad 9: KiCad 9 from the official PPA, as six parallel jobs. "tests" runs the KiCad tests
 #            against private sandboxed instances under Xvfb; "harness" checks open-kicad-mcp
-#            against every scenario, with kicad-cli and a private KiCad as oracles. They take
-#            over an hour; a newer push cancels them.
-# Only when started by hand (Actions > tests > Run workflow), as they take over an hour too:
+#            against every scenario, with kicad-cli and a private KiCad as oracles. Each is
+#            split three ways ("tests 2/3"), as one job took over an hour; a newer push cancels
+#            them.
+# Only when started by hand (Actions > tests > Run workflow):
 # - kicad 10: the same two jobs on KiCad 10, alongside the KiCad 9 ones.
 # - kicad 11: the same two jobs on a KiCad 11 nightly build. These also run daily on their own,
 #            and their failures never fail the workflow (KiCad 11 is best effort).
@@ -29,7 +30,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # By branch, so a push and its pull request's run share a group and only the newer runs on.
+  # Scheduled and hand-started runs get their own group, so they never cancel a push's run.
+  group: >-
+    ${{ github.workflow }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request')
+    && 'branch' || github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 env:
@@ -88,10 +93,12 @@ jobs:
         run: uv run pytest -m "not kicad" --ignore=tests/real_world -rs -q -n auto --durations=15
 
   kicad:
-    # The KiCad tests and the harness need the same install, and run as two parallel jobs.
-    name: kicad ${{ matrix.kicad }} (${{ matrix.part }})
+    # The KiCad tests and the harness need the same install. Each is split over three jobs
+    # (OKM_TEST_SHARD by test file; the harness's --shard by scenario), so a KiCad version
+    # runs as six parallel jobs, each with one private KiCad.
+    name: kicad ${{ matrix.kicad }} (${{ matrix.part }} ${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 100
     # KiCad 11 is under development and supported on a best-effort basis (docs/DECISIONS.md),
     # so its failures are reported without failing the workflow.
     continue-on-error: ${{ matrix.kicad == '11' }}
@@ -107,8 +114,10 @@ jobs:
             || '["9"]'
           ) }}
         part: [tests, harness]
+        shard: [1, 2, 3]
     env:
       OKM_TEST_KICADS: ${{ matrix.kicad }}
+      OKM_TEST_SHARD: ${{ matrix.shard }}/3
       # A KiCad test that skips because KiCad could not start fails instead (tests/conftest.py).
       OKM_REQUIRE_KICAD: "1"
     steps:
@@ -174,22 +183,23 @@ jobs:
         if: ${{ matrix.part == 'tests' }}
         # -vv names each test as it starts and shows whole assertion diffs, so a hang shows which one; faulthandler dumps every
         # thread's stack when a test runs over 15 minutes.
-        timeout-minutes: 140
+        timeout-minutes: 90
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
           uv run pytest -m kicad --ignore=tests/real_world -rs -vv --durations=25
           -o faulthandler_timeout=900
-      - name: Harness (every domain)
+      - name: Harness (one share of every domain)
         if: ${{ matrix.part == 'harness' }}
-        timeout-minutes: 140
+        timeout-minutes: 90
         run: >-
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24"
-          uv run python -m harness.runner --kicad ${{ matrix.kicad }} --output harness/runs
+          uv run python -m harness.runner --kicad ${{ matrix.kicad }} --shard ${{ matrix.shard }}/3
+          --output harness/runs
       - name: Upload the harness reports
         if: ${{ matrix.part == 'harness' && !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: harness-reports-kicad-${{ matrix.kicad }}
+          name: harness-reports-kicad-${{ matrix.kicad }}-${{ matrix.shard }}
           path: |
             harness/runs/*.json
             harness/runs/*.md

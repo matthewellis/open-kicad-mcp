@@ -30,6 +30,10 @@ async def run(options: argparse.Namespace) -> int:
             print(f"unknown scenarios: {', '.join(sorted(unknown))}", file=sys.stderr)
             return 2
         scenarios = [s for s in scenarios if s.id in options.scenario]
+    if options.shard:
+        # CI splits the scenarios over jobs: every n-th one, so each job gets every domain.
+        index, count = options.shard
+        scenarios = scenarios[index - 1 :: count]
     if options.kicad in KICAD_VERSIONS:
         # Scenarios that name no release run on the one asked for; pinned ones keep theirs.
         # KiCad 11 has no file format of its own yet, so there they keep the newest one.
@@ -74,6 +78,13 @@ async def run(options: argparse.Namespace) -> int:
     return 1 if any(step.verdict not in ("pass", "skipped") for step in engine.results.okm) else 0
 
 
+def _shard(text: str) -> tuple[int, int]:
+    index, _, count = text.partition("/")
+    if not (index.isdigit() and count.isdigit() and 1 <= int(index) <= int(count)):
+        raise argparse.ArgumentTypeError(f"expected I/N with 1 <= I <= N, not {text!r}")
+    return int(index), int(count)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m harness.runner", description=__doc__)
     parser.add_argument("--scenario", action="append", metavar="ID", help="run only this one")
@@ -88,6 +99,12 @@ def main() -> int:
         choices=[*KICAD_VERSIONS, NIGHTLY],
         help=f"run every scenario that names no KiCad release on this one (default: the newest);"
         f" {NIGHTLY} is a nightly build, given fixtures in the newest known format",
+    )
+    parser.add_argument(
+        "--shard",
+        type=_shard,
+        metavar="I/N",
+        help="run only share I of N of the scenarios (every N-th, starting at the I-th)",
     )
     parser.add_argument("--output", default=str(HARNESS / "runs"), metavar="DIR")
     return asyncio.run(run(parser.parse_args()))
