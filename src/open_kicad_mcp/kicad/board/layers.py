@@ -5,11 +5,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from kipy.proto.board.board_types_pb2 import BoardLayer
 
 from ...errors import ErrorKind, OkmError
 from ..sexpr import Node
+
+if TYPE_CHECKING:
+    from kipy.board import Board
 
 #: Canonical name -> number in the KiCad 9 and 10 formats, in the order KiCad lists layers.
 LAYER_IDS: dict[str, int] = {
@@ -126,3 +130,50 @@ class LayerTable:
         if allowed is not None and not allowed(name):
             raise refuse("layer_not_allowed", f"Layer {raw} cannot be used here.")
         return name
+
+
+# Layer changes on an open board -------------------------------------------------------------------
+
+#: The capability of KiCad's API that sets the enabled layers (KiCad 9.0.5 and later).
+LIVE_LAYERS = "ipc_board_layers"
+
+
+def live_layers_refused(message: str) -> OkmError:
+    """Refuse a layer change that KiCad's API cannot make while the board is open."""
+    return OkmError(
+        ErrorKind.UNSUPPORTED_CAPABILITY,
+        message,
+        capability=LIVE_LAYERS,
+        reason="board_open_in_kicad",
+        hint="Close the board in KiCad and retry, or make the change in Board Setup.",
+    )
+
+
+def send_layers(table: Callable[[], LayerTable]) -> Callable[[Board], object]:
+    """Tell KiCad to enable the layers that ``table`` returns when the edit is sent.
+
+    KiCad's API adds layers without stackup rows, names or types other than signal, so callers
+    send only additions on a board whose stackup the change leaves alone.
+    """
+
+    def send(board: Board) -> object:
+        layers = table()
+        others = [layer_to_ipc(layer.name) for layer in layers if not layer.copper]
+        return board.set_enabled_layers(len(layers.copper), others)
+
+    return send
+
+
+def layer_names(table: LayerTable) -> list[str]:
+    """What a live layer change is checked against: KiCad picks the types and names itself."""
+    return [layer.name for layer in table]
+
+
+#: The warning after layers were added to an open board.
+NOT_UNDOABLE = (
+    "layer_change_not_undoable",
+    (
+        "KiCad cannot undo a change to the enabled layers. To take the layers away again, use "
+        "Board Setup in KiCad, or close the board and use set_board_layers."
+    ),
+)
