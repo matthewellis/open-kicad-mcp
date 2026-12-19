@@ -680,6 +680,19 @@ The owner approved working through M1 to M14 without stopping after each one, wi
 - Claude Code passes thinking blocks to `--print` output without their text, with or without `showThinkingSummaries`. The building session is therefore asked to narrate its steps (`--no-narrate` turns this off), and `trace.md` gives the narration, calls and results as a timeline.
 - Found by a smoke run: `list_symbol_libraries` on a fresh project returns about 80,000 characters, more than Claude Code takes from one tool result. Claude Code moves such a result to a file, which a session without file tools cannot read. To be handled in the server (paging or a smaller default).
 
+### 2026-12-19: route_path, and routing guidance in the skills (owner's request)
+- The first prompt-evaluation run routed a small board with one `route_trace` call per segment. Each call took under 0.2 s in the server and about 2 s of model time, so routing cost minutes of round trips. `route_path` is a new routing tool (416 tools): many routes in one call, each a polyline for one net, with a through via wherever a point names a new layer.
+- All or nothing: every route is planned on one edit and `refuse_contact` runs over all new copper, so one route touching another net's copper refuses the whole call (`plan_blocked`, `other_net_contact`, naming the item). A live board gets one commit, so one undo step.
+- Limits: 200 routes, 500 points per route, 2000 segments per call (`too_many_segments`). These keep one call to a size a client and KiCad's IPC handle comfortably.
+- Vias at layer changes are through vias, not free (as KiCad's router places them), sized by the net class unless `via` gives sizes. Blind and buried vias stay with `add_via`.
+- Refusals carry `field` naming the route and point (`routes[i].points[j]`), so an assistant can fix one point of a large batch.
+- `dry_run` runs the whole plan against a copy in memory, like the other `carry_out` tools, without a plan revision: nothing is applied from it.
+- Skills: kicad-pcb steers routing to `route_path` (and to `autoroute` for the bulk of simple boards), and away from one `route_trace` per segment. kicad-basics no longer says only the starter kit is visible, says what to do when a loaded toolset never appears, and asks for searches over whole-library listings.
+
+### 2026-12-19: parallel unit tests and a test log (owner's request)
+- pytest-xdist runs the unit tests on every core: 2877 tests in about 1 min 50 s instead of 10.5 min on the development Mac, with the same tests collected and no failures, so the tests share no state that matters. `make test` and the CI unit job use `-n auto`. The KiCad tests stay in one process: each worker would start its own KiCad.
+- `OKM_TEST_LOG=<file>` makes `tests/conftest.py` append a line per test start and per result (time, worker, outcome, duration, `SLOW` from 5 s) from each worker; the xdist controller logs only the run's start and end. A start without a result is a running or hung test, which `make test-running` lists.
+
 ### 2026-12-19: KiCad 9 support restored (owner's request)
 - The "KiCad 10 first" ruling of 2026-12-17 is lifted: KiCad 9 is tested again. `OKM_TEST_KICADS` defaults to every installed KiCad, the hand-started CI `kicad` job runs for 9 and 10 (`ppa:kicad/kicad-9.0-releases`), and `python -m harness.runner --kicad 9` runs the scenarios that name no release on KiCad 9 fixtures, kicad-cli 9 and a private KiCad 9.
 - The KiCad 9.0.6 suite found 26 failures. Most were tests that assumed KiCad 10: boards written in the 10 format and checked with kicad-cli 9, `pcb export stats`, zone refills with kicad-cli (9's DRC has no `--refill-zones` or `--save-board`), groups and flips over the API, tuning profiles in a 9 project. Those tests now expect the refusal on 9.

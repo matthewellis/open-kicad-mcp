@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NoReturn
@@ -31,6 +32,58 @@ EMPTY_BOARD = """(kicad_pcb
 \t(net 0 "")
 )
 """
+
+
+# Test log ------------------------------------------------------------------------------------
+# With OKM_TEST_LOG=<file>, every test start and result is appended to that file as it happens,
+# one line each, from every xdist worker: `tail -f` it to watch a run, and a START without a
+# result names a test that is still running (or hung). `make test` sets it.
+
+_LOG = os.environ.get("OKM_TEST_LOG")
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER", "main")
+SLOW_S = 5.0
+#: True in the xdist controller, which runs no tests itself and must not log them twice.
+_controller = [False]
+
+
+def _active() -> bool:
+    return bool(_LOG) and not _controller[0]
+
+
+def _log(line: str) -> None:
+    assert _LOG is not None
+    stamp = time.strftime("%H:%M:%S")
+    # One short append per line, so lines from several workers do not mix.
+    with Path(_LOG).open("a", encoding="utf-8") as log:
+        log.write(f"{stamp} {_WORKER:>5} {line}\n")
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    _controller[0] = _WORKER == "main" and bool(getattr(config.option, "numprocesses", None))
+    if _LOG and _WORKER == "main":
+        Path(_LOG).parent.mkdir(parents=True, exist_ok=True)
+        _log("RUN    started " + ("in parallel" if _controller[0] else "in one process"))
+
+
+def pytest_runtest_logstart(nodeid: str, location: tuple[str, int | None, str]) -> None:
+    del location
+    if _active():
+        _log(f"START  {nodeid}")
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    if not _active():
+        return
+    if report.when == "call" or (report.when == "setup" and not report.passed):
+        outcome = "SKIP" if report.skipped else report.outcome.upper()
+        slow = "  SLOW" if report.duration >= SLOW_S else ""
+        _log(f"{outcome:<6} {report.duration:7.2f}s {report.nodeid}{slow}")
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    del config
+    if _LOG and _WORKER == "main":
+        _log("RUN    finished")
 
 
 @pytest.fixture(autouse=True)
