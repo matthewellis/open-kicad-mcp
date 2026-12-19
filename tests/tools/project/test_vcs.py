@@ -335,6 +335,10 @@ async def test_diff_kinds_versions_and_projects(tmp_path: Path) -> None:
     tools = Tools(tmp_path)
     nine = write_divider_project(tmp_path / "k9", major=9, name="demo")
     ten = write_divider_project(tmp_path / "k10", major=10, name="demo")
+    # Each links the root sheet as its KiCad does ("/" on 9); only the format should differ.
+    board = ten.board.read_text()
+    assert '(sheetname "demo")' in board
+    ten.board.write_text(board.replace('(sheetname "demo")', '(sheetname "/")'))
     upgrade = await tools.ok("diff_design_files", a=str(nine.board), b=str(ten.board))
     assert upgrade["summary"] == {"format_upgrade": {"added": 0, "removed": 0, "changed": 1}}
     assert upgrade["a"]["format_version"] != upgrade["b"]["format_version"]
