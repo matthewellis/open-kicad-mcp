@@ -47,7 +47,7 @@ These add to `README.md`, `../02-behaviours.md` and the PCB conventions at the t
   | `expected_revision` | string | no | | |
 - **Output:** `net`, `netcode` (integer), `created` (false when the net already existed: nothing is written and the existing code is returned), `netclass_assignment` (as `assign_net_to_class` output, or null), `revision`, `changed`.
 - **Side effects:** Appends `(net <code> "<name>")` to the board's net table, code = highest existing code + 1, one atomic write. With `netclass`, also writes `.kicad_pro` (two-file change; the project write happens only after the board write succeeded; if it fails the result carries `outcome.status: partial` and a retry instruction for `assign_net_to_class`).
-- **Errors:** `unsupported_capability` (`capability: board_net_table`) on a KiCad 10 format board, with a message pointing to `update_pcb_from_schematic` or naming the net on copper; `not_permitted` (`reason: file_open_in_kicad`) when KiCad holds the board; `not_found` for an unknown `netclass` (checked before any write); `invalid_argument` for an empty name.
+- **Errors:** `unsupported_capability` (`capability: board_net_table`) on a KiCad 10 format board, with a message pointing to `update_pcb_from_schematic` or naming the net on copper or with `edit_board_net`; the same when KiCad 10 holds the board (closing it would not help: the open board has no net table either); `not_permitted` (`reason: file_open_in_kicad`) when KiCad holds a board that has a net table (KiCad 9); `not_found` for an unknown `netclass` (checked before any write); `invalid_argument` for an empty name.
 - **KiCad versions:** Only meaningful for KiCad 9 format files (file format version is detected from the file's structure first, version token second). KiCad 11: treated like 10 unless a net table is present.
 - **Aliases:** none.
 - **Notes:** The tool fails closed on KiCad 10 rather than report a net it did not create. An unknown `netclass` is an error, not a warning, because a half-applied request is worse than a refusal.
@@ -870,7 +870,7 @@ With these, the `routing` toolset has 37 tools (`autoroute` unchanged at 6). `ro
 ### `edit_board_net`
 - **Toolset:** routing · **Mode class:** write · **Access:** write-live · **Board access class:** live_preferred
 - **Annotations:** readOnlyHint false, destructiveHint true, idempotentHint true, openWorldHint false
-- **Purpose:** Rename, delete or merge board nets by rewriting the net of every pad, track, arc, via and zone that carries it.
+- **Purpose:** Rename, delete or merge board nets by rewriting the net of every pad, track, arc, via, zone and copper graphic that carries it.
 - **Input:**
 
   | Field | Type | Req | Default | Notes |
@@ -884,10 +884,11 @@ With these, the `routing` toolset has 37 tools (`autoroute` unchanged at 6). `ro
   | `expected_plan_revision` | string | no | | |
   | `expected_revision` | string | no | | |
 
-- **Output:** `plan` (`affected` counts per kind, `pads[]` `{reference, pad}`, `netclass_patterns_matching_old[]`, `schematic_mismatch: true` when a schematic exists and the change will make the board disagree with it), `plan_revision`; on apply `revision`, `changed`, `source`, `warnings` (`schematic_parity`: run `update_pcb_from_schematic` or edit the schematic, else DRC parity will report it).
-- **Side effects:** Apply: one commit or one atomic write. KiCad 9 boards: the net table entry is renamed, removed or merged too.
-- **Errors:** `not_found` (net, merge target); `conflict` (`rename` target exists, `reason: net_exists`); `plan_blocked` (`net_has_copper` for `delete` without `delete_copper`; `locked_item`); `stale_target`; `not_permitted` (`file_open_in_kicad` when live path unavailable).
-- **KiCad versions:** 9: file (net table plus item net references) and IPC. 10: no net table; nets are item names; file and IPC. 11: same as 10 unless a net table is present.
+- **Output:** `plan` (`affected` counts per kind: `pad`, `track`, `via`, `zone`, `graphic`; `pads[]` `{reference, pad}`, `netclass_patterns_matching_old[]`, `schematic_mismatch: true` when a schematic exists and the change will make the board disagree with it), `plan_revision`; on apply `revision`, `changed`, `source`, `undo` (live), `warnings` (`schematic_parity`: run `update_pcb_from_schematic` or edit the schematic, else DRC parity will report it; `zone_unfilled` when a filled zone changed net; `api_rewrite_lossy` live when a footprint sent whole loses cosmetic details, as for footprint edits).
+- **Side effects:** Apply: one commit (one undo step) or one atomic write. KiCad 9 boards: the net table entry is renamed, removed or merged too. Zones whose net changes lose their fill. Copper graphics on a deleted net stay, with no net. Net-class patterns and assignments in `.kicad_pro` are never edited, live or not (listed in `netclass_patterns_matching_old`).
+- **Live (board open in KiCad 10):** all three actions. Tracks, arcs, vias, zones and copper graphics are updated with `UpdateItems`; KiCad creates the new net when an item names it. A pad's net is only accepted as part of its footprint (a pad sent alone is refused `ISC_INVALID_TYPE` on 10.0.6), so every footprint with a pad on the net is sent whole in the same commit. Read back: every changed item carries the new net and no item still carries the old name, else `readback_mismatch`.
+- **Errors:** `not_found` (net, merge target); `conflict` (`rename` target exists, `reason: net_exists`); `plan_blocked` (`net_has_copper` for `delete` without `delete_copper`; `locked_item`; live `api_unrepresentable_item` when a footprint to re-send has something the API would lose); `stale_target`; `not_permitted` (`file_open_in_kicad` on a live board with a KiCad 9 net table, which the API cannot change); `readback_mismatch`.
+- **KiCad versions:** 9: file (net table plus item net references); live refused (net table). 10: no net table; nets are item names; file and IPC. 11: same as 10 unless a net table is present.
 - **Algorithm:** A-INV-RTE-12.
 - **Covers:** F-PCB-TRK-012 (rename/delete).
 - **Aliases:** none.
