@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from typing import Literal
 
@@ -11,11 +12,20 @@ from pydantic import Field
 from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.kicad.cli import CliProbe, Output
 from open_kicad_mcp.kicad.export import Options, export, input_path, output_path
+from open_kicad_mcp.kicad.live_copy import CheckedBoard, board_for_check
 from open_kicad_mcp.kicad.netlist import parse_netlist
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
-from .common import CliRun, SourceFile, WrittenFile, export_facts, read_design
+from .common import (
+    CHECKED_SOURCE,
+    CheckedSource,
+    CliRun,
+    SourceFile,
+    WrittenFile,
+    export_facts,
+    read_design,
+)
 from .variants import apply_variant, require_registered
 
 Format = Literal[
@@ -70,6 +80,7 @@ class NetRecord(Record):
 
 class ExportNetlistOutput(ToolOutput):
     source: SourceFile
+    checked_source: CheckedSource | None = Field(default=None, description=CHECKED_SOURCE)
     format: str
     output: str | None = None
     files: list[WrittenFile] | None = None
@@ -116,14 +127,19 @@ async def export_netlist(args: ExportNetlistInput, ctx: ToolContext) -> ExportNe
             options.value("--variant", args.variant, field="variant")
         if form != "python_bom":
             options.value("--format", form if target else "kicadxml", field="format")
-    done = await export(
-        ctx.kicad.cli_runner(),
-        command,
-        source,
-        Output("netlist", target),
-        options,
-        overwrite=args.overwrite,
-    )
+    async with contextlib.AsyncExitStack() as stack:
+        checked: CheckedBoard | None = None
+        if args.board is not None:
+            checked = await stack.enter_async_context(board_for_check(ctx, source))
+        done = await export(
+            ctx.kicad.cli_runner(),
+            command,
+            source,
+            Output("netlist", target),
+            options,
+            overwrite=args.overwrite,
+            checked=checked,
+        )
     facts = export_facts(done, target or source, ctx)
     if target is not None:
         return ExportNetlistOutput.model_validate({**facts, "format": form})

@@ -2139,10 +2139,10 @@ These algorithms are written as prose: approach, constraints and expected result
 
 ## A-EXP-06. BOM from board footprints
 
-This is used when a BOM is wanted for a board that has no schematic. It reads the saved board file, not SWIG.
+This is used when a BOM is wanted for a board that has no schematic. It reads the board file, not SWIG: a live copy of the board when KiCad holds it, else the saved file (export-manufacturing.md E1).
 
 **Approach.**
-1. Parse the saved `.kicad_pcb`.
+1. Parse that `.kicad_pcb`.
 2. For each footprint, collect:
    - reference, value, `lib_id` and side;
    - the attribute flags for exclude-from-BOM and DNP.
@@ -2174,7 +2174,7 @@ This is used when a BOM is wanted for a board that has no schematic. It reads th
 ## A-EXP-08. 3D model coverage
 
 **Approach.**
-1. Before running the export, scan the saved board for each footprint's model entries.
+1. Before running the export, scan the board that kicad-cli will read (E1) for each footprint's model entries.
 2. Resolve each model path using KiCad's path variables, from the project, the user configuration and the environment.
 3. Check each footprint the export would include, honouring `include_unspecified`, `include_dnp` and `component_filter`:
    - A model whose file does not exist is listed as `missing_file`.

@@ -2310,13 +2310,14 @@ All fixtures are generated fresh by the harness, either with KiCad 10 or with OK
 - **Steps:** Call each tool with an input path that does not exist, then call each without the required input.
 - **Expected:** `not_found` for the missing path, and `invalid_argument` (schema) for the missing argument.
 
-### SC-EXP-038 Saved-state semantics and the open-in-KiCad warning
-- **Tools:** `export_gerbers`, together with a board edit tool.
+### SC-EXP-038 Live copies of the open board and the open-in-KiCad warning
+- **Tools:** `export_gerbers`, `export_gencad`, `export_board_report`, `run_jobset`, together with a board edit tool.
 - **Fixture:** F-board opened in a sandboxed KiCad.
-- **Steps:** Move R1 live without saving, then export.
+- **Steps:** Add a via (or move R1) live without saving, then export; run a jobset with a drill job. Separately, export a closed board that has only a lock file.
 - **Expected:**
-  - The Gerbers show R1 at its saved position.
-  - The result has the warning `open_in_kicad`.
+  - The outputs show the unsaved change (E1); `checked_source: live_copy`; no `open_in_kicad` or `unsaved_editor_changes_not_checked` warning.
+  - No output, message or result names the temporary copy (GenCAD names the user's board); the board file is unchanged and no temporary folder is left.
+  - With only a lock file (KiCad not reachable), the saved file is exported, `checked_source: saved_file`, and the result has the warning `open_in_kicad`.
 
 ### SC-EXP-039 Only this run's files are listed
 - **Tools:** `export_gerbers`.

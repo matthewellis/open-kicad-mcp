@@ -102,7 +102,8 @@ TOOLSETS: list[Toolset] = [
     Toolset(
         name="export",
         domain="export_manufacturing",
-        description="Write plots, netlists and bills of materials from saved designs.",
+        description="Write plots, netlists and bills of materials from saved schematics and "
+        "from boards as KiCad has them open, unsaved changes included.",
         tools=(
             _export(
                 export_bom,
@@ -158,7 +159,7 @@ TOOLSETS: list[Toolset] = [
                 export_gerbers,
                 GerbersInput,
                 GerbersOutput,
-                "Write the Gerber and drill files that a fab needs from a saved board, or merge "
+                "Write the Gerber and drill files that a fab needs from a board, or merge "
                 "chosen layers into one Gerber file.",
                 "export_gerber",
                 "export_gerber_single",
@@ -279,8 +280,8 @@ TOOLSETS: list[Toolset] = [
             ),
             ToolSpec(
                 name="run_jobset",
-                description="Run a jobset, or one destination of it, on the saved project and "
-                "report each job.",
+                description="Run a jobset, or one destination of it, and report each job. Board "
+                "jobs read the board as KiCad has it open; schematic jobs read the saved files.",
                 input=RunJobsetInput,
                 output=RunJobsetOutput,
                 handler=run_jobset,
@@ -318,9 +319,9 @@ TOOLSETS: list[Toolset] = [
             ),
             ToolSpec(
                 name="validate_for_manufacturing",
-                description="Say whether the saved board is ready for a fab house, from its "
-                "outline, parts, routing, track widths and a full DRC. A check that could not "
-                "run gives INCOMPLETE, never READY.",
+                description="Say whether the board, as KiCad has it open, is ready for a fab "
+                "house, from its outline, parts, routing, track widths and a full DRC. A check "
+                "that could not run gives INCOMPLETE, never READY.",
                 input=ReadinessInput,
                 output=ReadinessOutput,
                 handler=validate_for_manufacturing,
