@@ -2,22 +2,24 @@
 """Checks and exports of the board that KiCad has open, unsaved changes included (Phase 4).
 
 kicad-cli reads files. When KiCad's PCB editor holds the board, :func:`board_for_check` asks it
-for a copy (``SaveCopyOfDocument``) in a private temporary folder outside the project, links the
-project's other inputs beside the copy, and yields the copy's path. The user's files and the
-editor's state do not change, with one side effect that KiCad causes: it may rewrite the project's
-``.kicad_prl``, and its ``.kicad_pro`` when that file is not yet in KiCad's own form.
+for the board as text (``SaveDocumentToString``), writes that into a private temporary folder
+outside the project with the project's saved ``.kicad_pro`` and ``.kicad_dru`` beside it, links
+the project's other inputs, and yields the copy's path. Nothing in the user's folder is written.
 
-When there is no copy (no IPC, the board is not open, the command is missing, fails, times out or
-writes nothing) it yields the saved file and says in ``unsaved`` why the result may miss work that
-is only in the editor. Nothing here ever restarts KiCad or retries a request.
+``SaveCopyOfDocument`` is not used: whenever KiCad holds unsaved project changes (net classes,
+Board Setup), it also writes them into the user's own ``.kicad_pro``, with or without
+``include_project`` (measured on 10.0.9, decision log 2026-12-21). So the copy carries the board's
+unsaved changes but the project's saved settings.
 
-Rules measured by ``scripts/probe_live_copy.py``:
+When there is no copy (no IPC, the board is not open, the command is missing, fails or times out)
+it yields the saved file and says in ``unsaved`` why the result may miss work that is only in the
+editor. Nothing here ever restarts KiCad or retries a request.
 
-* KiCad does not create folders, refuses other extensions, writes relative paths into the
-  project's folder, and may report success without writing when the parent is not a directory. So
-  the path is absolute and resolved, in a folder made here, and the file is checked afterwards.
-* With ``include_project`` KiCad writes ``.kicad_pro`` and ``.kicad_dru`` beside the copy, renamed
-  to its stem; sheets, library tables and project libraries are not written, so they are linked.
+Rules measured by ``scripts/probe_live_copy.py`` and the 10.0.9 project probe:
+
+* The board text differs from KiCad's saved file only in layout (short lists on one line, a
+  version line in each footprint); kicad-cli reads it and DRC gives the same result.
+* Sheets, library tables and project libraries are linked beside the copy.
 * kicad-cli writes ``.kicad_prl`` beside the board, through a link too: project state files are
   never linked, and tool outputs go into ``outputs``, a separate folder.
 """
@@ -30,13 +32,11 @@ import json
 import os
 import shutil
 import tempfile
-import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from google.protobuf.empty_pb2 import Empty
 from kipy.errors import ApiError
 from kipy.errors import ConnectionError as KipyConnectionError
 from kipy.proto.common import ApiStatusCode
@@ -58,7 +58,6 @@ UNSAVED = "unsaved_editor_changes_not_checked"
 #: How long KiCad may take to write a copy. A copy of a 600-footprint board took 38 ms.
 COPY_TIMEOUT_S = 5.0
 #: How long to wait for the file to appear after KiCad has answered.
-SETTLE_S = 2.0
 #: What KiCad writes into the footprints of a board it hands over, but not into the file.
 _FOOTPRINT_EXTRAS = ("version", "generator", "generator_version")
 #: Never linked: KiCad writes the project's own files beside the copy, and kicad-cli writes
@@ -233,45 +232,41 @@ def _leaves_project(project: Path) -> str | None:
     return None
 
 
-async def _wait_for(target: Path) -> None:
-    """Wait until KiCad's file is there, not empty and no longer growing."""
-    deadline = time.monotonic() + SETTLE_S
-    size = -1
-    while time.monotonic() < deadline:
-        now = target.stat().st_size if target.is_file() else -1
-        if now > 0 and now == size:
-            return
-        size = now
-        await asyncio.sleep(0.02)
-    if not target.is_file() or target.stat().st_size == 0:
-        raise CopyError("KiCad reported success, but it wrote no copy.")
-
-
 async def make_copy(
     ipc: KiCadIpc, document: OpenDocument, target: Path, timeout_s: float = COPY_TIMEOUT_S
 ) -> None:
-    """Ask KiCad for a copy of ``document`` with its project at ``target``, and check the file."""
+    """Write the board KiCad holds to ``target``, with the project's saved settings beside it."""
     if not target.is_absolute() or target.parent != Path(os.path.realpath(target.parent)):
         raise CopyError("The copy's path must be absolute and resolved.")
     if not target.parent.is_dir() or target.exists():
         raise CopyError("The copy's folder is missing, or the copy is there already.")
-    command = editor_commands_pb2.SaveCopyOfDocument()
+    command = editor_commands_pb2.SaveDocumentToString()
     command.document.CopyFrom(document.specifier)
-    command.path = str(target)
-    command.options.overwrite = False
-    command.options.include_project = True
+    reply_type = editor_commands_pb2.SavedDocumentResponse
     try:
-        await asyncio.wait_for(ipc.call(lambda c: c.send(command, Empty), timeout_s), timeout_s + 1)
+        reply = await asyncio.wait_for(
+            ipc.call(lambda c: c.send(command, reply_type), timeout_s), timeout_s + 1
+        )
     except TimeoutError as exc:
         raise CopyError("KiCad did not answer in time.", timed_out=True) from exc
     except ApiError as exc:
         if exc.code in (ApiStatusCode.AS_UNHANDLED, ApiStatusCode.AS_UNIMPLEMENTED):
-            raise CopyError("The running KiCad cannot save a copy (ipc_save_copy).") from exc
+            raise CopyError("This KiCad cannot give its board (ipc_board_snapshot).") from exc
         timed_out = exc.code in (ApiStatusCode.AS_TIMEOUT, ApiStatusCode.AS_UNKNOWN)
-        raise CopyError(f"KiCad refused the copy: {exc}", timed_out=timed_out) from exc
+        raise CopyError(f"KiCad refused to give its board: {exc}", timed_out=timed_out) from exc
     except KipyConnectionError as exc:
         raise CopyError(f"KiCad did not answer: {exc}", timed_out=True) from exc
-    await _wait_for(target)
+    text = getattr(reply, "contents", "")
+    if not text.strip():
+        raise CopyError("KiCad gave an empty board.")
+    target.write_text(text, "utf-8")
+
+
+def copy_project(board: Path, target: Path) -> None:
+    """Put the project's saved ``.kicad_pro`` and ``.kicad_dru`` beside the copy ``target``."""
+    for suffix in (".kicad_pro", ".kicad_dru"):
+        if (saved := board.with_suffix(suffix)).is_file():
+            shutil.copyfile(saved, target.with_suffix(suffix))
 
 
 @contextlib.asynccontextmanager
@@ -310,6 +305,7 @@ async def board_for_check(
         except CopyError as exc:
             failure = exc
         if failure is None:
+            copy_project(path, folder / path.name)
             link_inputs(path.parent, folder)
             board = CheckedBoard(folder / path.name, path, "live_copy", None, outputs)
         elif failure.timed_out:

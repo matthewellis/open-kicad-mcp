@@ -92,17 +92,29 @@ def find_sandbox_installs() -> list[SandboxInstall]:
     """Installed KiCads whose PCB editor can be started directly, newest release first."""
     installs: list[SandboxInstall] = []
     if sys.platform == "darwin":
-        for cli in map(Path, platform_locations("kicad-cli")):
+        # Extra app bundles, e.g. a release kept outside /Applications so the server's own
+        # discovery does not pick it: OKM_SANDBOX_EXTRA_KICAD=/path/KiCad.app[:...].
+        extra = [
+            Path(app) / "Contents/MacOS/kicad-cli"
+            for app in os.environ.get("OKM_SANDBOX_EXTRA_KICAD", "").split(os.pathsep)
+            if app
+        ]
+        for cli in [*extra, *map(Path, platform_locations("kicad-cli"))]:
             app = cli.parent.parent.parent
             editor = app / "Contents/Applications/pcbnew.app/Contents/MacOS/pcbnew"
             version = bundle_version(app)
             if version and cli.is_file() and editor.is_file():
                 installs.append(SandboxInstall(version, editor, cli))
+        installs.sort(key=lambda i: _release_key(i.version), reverse=True)
     elif sys.platform.startswith("linux"):
         found = linux_install()
         if found is not None:
             installs.append(found)
     return installs
+
+
+def _release_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", version))
 
 
 def _linux_program(name: str) -> Path | None:

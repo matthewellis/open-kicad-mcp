@@ -4,9 +4,7 @@
 from __future__ import annotations
 
 import asyncio
-import shutil
 import time
-import uuid
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -224,26 +222,17 @@ def _renamed_project(data: bytes, source: Path, output: Path) -> bytes:
 
 
 async def _live_copy(live: LiveBoard, output: Path) -> bytes:
-    """KiCad's board as KiCad writes it, made in a private folder beside ``output``."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    folder = output.parent / f".okm-{uuid.uuid4().hex}"
-    folder.mkdir(mode=0o700)
-    copy = folder / output.name
-    try:
-        await live.command(
-            lambda b: b.save_as(str(copy), overwrite=True, include_project=False),
+    """KiCad's board as KiCad holds it, unsaved changes included.
+
+    The board comes as text (``SaveDocumentToString``), not from ``SaveCopyOfDocument``: that
+    command also writes KiCad's unsaved project settings into the user's own ``.kicad_pro``.
+    """
+    del output
+    text = await live.query(lambda b: b.get_as_string(), capability="ipc_board_snapshot")
+    if not text.strip():
+        raise OkmError(
+            ErrorKind.READBACK_MISMATCH,
+            "KiCad gave an empty board.",
             operation="save_board_as",
-            capability="ipc_save_copy",
         )
-        deadline = time.monotonic() + SETTLE_S
-        while not copy.is_file() and time.monotonic() < deadline:
-            await asyncio.sleep(0.05)
-        if not copy.is_file():
-            raise OkmError(
-                ErrorKind.READBACK_MISMATCH,
-                "KiCad reported success, but it wrote no copy.",
-                operation="save_board_as",
-            )
-        return read_bytes(copy)
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
+    return text.encode("utf-8")

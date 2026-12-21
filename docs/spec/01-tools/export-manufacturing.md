@@ -19,7 +19,7 @@ General rules (paths, allowed roots, error model, revisions) are in `README.md`,
 
 ### E1. Source state: live copies of boards, saved schematics
 
-- **Boards.** When KiCad's PCB editor holds the board, every tool here that reads a `.kicad_pcb` (the board exports, `source: board` BOMs, board reports, the board jobs of `run_jobset`, and `export_manufacturing_package` outside JLCPCB assembly) reads a copy of the open board, unsaved changes included, made as in verification.md convention 8 (`SaveCopyOfDocument` into a private temporary folder, the project's other inputs linked beside it, the folder removed when the call ends). The result reports `checked_source: live_copy` (E6). Otherwise, and in every fallback that convention 8 lists, the saved file is read and `checked_source` is `saved_file`.
+- **Boards.** When KiCad's PCB editor holds the board, every tool here that reads a `.kicad_pcb` (the board exports, `source: board` BOMs, board reports, the board jobs of `run_jobset`, and `export_manufacturing_package` outside JLCPCB assembly) reads a copy of the open board, unsaved changes included, made as in verification.md convention 8 (KiCad's board as text in a private temporary folder, the project's saved `.kicad_pro` and `.kicad_dru` copied and its other inputs linked beside it, the folder removed when the call ends; nothing in the project folder is written). The result reports `checked_source: live_copy` (E6). Otherwise, and in every fallback that convention 8 lists, the saved file is read and `checked_source` is `saved_file`.
 - Paths of the copy never appear in results, errors or outputs: kicad-cli is given the copy, whose file name is the user's, and any output, message, `argv` or log that names the copy's folder names the user's folder instead (GenCAD, for example, writes the board's full path).
 - **Schematics** are read from the files **on disk**: the schematic editor has no copy command. Unsaved schematic edits are not included.
 - The warning `open_in_kicad` says that unsaved editor changes may be missing, so the caller should save first (`save_board` for boards). For a board it is given only when the saved file was read and KiCad may hold more: KiCad's board differs from the file (convention 8 says why in the message), or KiCad's lock file (`~<name>.lck`) is present. For a schematic, a project or a jobset it is given when the lock file is present. The export still runs.
@@ -716,7 +716,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
     - For the other fabs: `bom.csv` and `positions.csv`.
   - The whole package is assembled in staging and published only if every part succeeds and every consistency check passes. Otherwise nothing is published (E2).
   - JLCPCB assembly reads the live board over IPC and never saves it. The BOM and the project settings come from the saved files.
-  - Otherwise a live copy (E1) may make KiCad rewrite the project's `.kicad_prl` (and a `.kicad_pro` not yet in KiCad's form); the owner accepted this.
+  - Otherwise a live copy (E1); nothing in the project folder is written.
 - **Errors:**
   - Common errors (E7).
   - `invalid_argument` in these cases:
@@ -770,7 +770,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
   - `summary`.
   - `checked_source`: `saved_file` | `live_copy`. With KiCad holding the board, the board audit and the DRC read a copy of the open board, unsaved changes included (verification.md, convention 8: how the copy is made, linked, removed, and when the saved file is used instead).
   - `warnings`: `open_in_kicad` only when KiCad holds the board and the saved file was checked (no copy could be made), with the reason.
-- **Side effects:** none on the board. DRC runs on a temporary copy when `refill_zones` is set. A live copy can make KiCad rewrite the project's `.kicad_prl` (and a `.kicad_pro` not yet in KiCad's form); the owner accepted this.
+- **Side effects:** none on the board. DRC runs on a temporary copy when `refill_zones` is set. A live copy (E1) writes nothing in the project folder.
 - **Errors:**
   - `not_found` and `path_not_allowed`.
   - DRC failing to run is **not** an error. It produces the issue `drc_not_run` and verdict `INCOMPLETE`.

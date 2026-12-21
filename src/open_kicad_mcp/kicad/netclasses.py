@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """Net classes in ``.kicad_pro``: which class a net has and what it gives (A-RTE-03, 09, 10).
 
-Change them with :func:`edit_classes`, which refuses while KiCad has the project open.
+Change them with :func:`edit_classes`, which refuses while KiCad has the project open, or with
+:func:`edit_class`, which changes one class in KiCad's open project where its API can
+(``netclasses_live``).
 """
 
 from __future__ import annotations
@@ -11,7 +13,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 from ..errors import ErrorKind, OkmError
 from ..handles import file_revision
@@ -262,13 +264,58 @@ def size_source(sizes: Iterable[Size]) -> str:
 # Changing ---------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class Edited(Generic[T]):
+    """What a change of the net settings did."""
+
+    value: T
+    revision: str
+    changed: bool
+    #: ``live`` when KiCad's open project was changed, ``file`` when the project file was.
+    source: str = "file"
+
+
+async def edit_class(
+    ctx: ToolContext,
+    path: Path,
+    name: str,
+    change: Callable[[NetClasses], T],
+    expected_revision: str | None = None,
+    *,
+    cannot: str | None = None,
+) -> Edited[T]:
+    """Change class ``name``: in KiCad when its PCB editor holds the project, else in the file.
+
+    ``change`` may change only that class. ``cannot`` says why this request cannot go to KiCad's
+    API (a setting it does not carry); the open project is then refused as before.
+    """
+    identity = await ctx.kicad.ipc().identify_board(path.with_suffix(".kicad_pcb"))
+    if identity.document is None:
+        value, revision, changed = await edit_classes(ctx, path, change, expected_revision)
+        return Edited(value, revision, changed)
+    from .board.access import LiveBoard
+    from .netclasses_live import edit_live, refused
+
+    if cannot is not None:
+        raise refused(path, cannot)
+    live = LiveBoard(ctx.kicad.ipc(), identity.document, path.with_suffix(".kicad_pcb"))
+    value, revision, changed = await edit_live(ctx, live, path, name, change, expected_revision)
+    return Edited(value, revision, changed, "live")
+
+
 async def edit_classes(
     ctx: ToolContext,
     path: Path,
     change: Callable[[NetClasses], T],
     expected_revision: str | None = None,
+    *,
+    cannot: str | None = None,
 ) -> tuple[T, str, bool]:
-    """Change the net settings of a project file: the result, the revision, and if it changed."""
+    """Change the net settings of a project file: the result, the revision, and if it changed.
+
+    ``cannot`` says why KiCad's API cannot make the change, for the refusal while KiCad has the
+    project open.
+    """
     project, data = read_project(path)
     revision = file_revision(data)
     if expected_revision not in (None, revision):
@@ -280,7 +327,7 @@ async def edit_classes(
             expected_revision=expected_revision,
             current_revision=revision,
         )
-    await refuse_open_project(ctx, path)
+    await refuse_open_project(ctx, path, cannot)
     before = json.dumps(project)
     classes = NetClasses(project)
     value = change(classes)
@@ -303,7 +350,7 @@ async def edit_classes(
     return value, revision, True
 
 
-async def refuse_open_project(ctx: ToolContext, path: Path) -> None:
+async def refuse_open_project(ctx: ToolContext, path: Path, cannot: str | None = None) -> None:
     """KiCad writes the project file when it saves any document of the project."""
     # KiCad 9's board editor locks only the board.
     for suffix in (".kicad_pro", ".kicad_pcb", ".kicad_sch"):
@@ -314,9 +361,10 @@ async def refuse_open_project(ctx: ToolContext, path: Path) -> None:
             raise
     identity = await ctx.kicad.ipc().identify_board(path.with_suffix(".kicad_pcb"))
     if identity.document is not None:
+        why = f", and {cannot}" if cannot else ""
         raise OkmError(
             ErrorKind.NOT_PERMITTED,
-            f"KiCad has the project of {path.name} open, so it cannot be changed on disk.",
+            f"KiCad has the project of {path.name} open, so it cannot be changed on disk{why}.",
             reason="file_open_in_kicad",
             hint=f"Close {path.stem} in KiCad and retry.",
             path=str(path),

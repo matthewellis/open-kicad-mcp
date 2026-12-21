@@ -11,7 +11,6 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from google.protobuf.empty_pb2 import Empty
 from google.protobuf.message import Message
 from kipy.proto.common import ApiRequest, ApiStatusCode
 from kipy.proto.common.commands import editor_commands_pb2 as commands
@@ -74,26 +73,31 @@ def live_text(project: FixtureProject) -> str:
 
 
 def copying(
-    project: FixtureProject, text: str | None = None, *, write: bool = True
-) -> tuple[Callable[[Message], Message], list[commands.SaveCopyOfDocument]]:
-    """A handler for SaveCopyOfDocument that writes what KiCad would, and its requests."""
-    asked: list[commands.SaveCopyOfDocument] = []
+    project: FixtureProject, text: str | None = None
+) -> tuple[Callable[[Message], Message], list[commands.SaveDocumentToString]]:
+    """A handler for SaveDocumentToString giving the board KiCad shows, and its requests."""
+    asked: list[commands.SaveDocumentToString] = []
 
     def answer(request: Message) -> Message:
-        command = commands.SaveCopyOfDocument()
+        command = commands.SaveDocumentToString()
         cast(ApiRequest, request).message.Unpack(command)
         asked.append(command)
-        target = Path(command.path)
-        if write and target.parent.is_dir():
-            target.write_text(text if text is not None else live_text(project))
-            target.with_suffix(".kicad_pro").write_bytes(project.project.read_bytes())
-        return Empty()
+        return commands.SavedDocumentResponse(
+            contents=text if text is not None else live_text(project)
+        )
 
     return answer, asked
 
 
-def snapshot(text: str) -> Callable[[Message], Message]:
-    return lambda _: commands.SavedDocumentResponse(contents=text)
+def replies(*answers: Any) -> Callable[[Message], Any]:
+    """Each request gets the next answer; the last one repeats."""
+    queue = list(answers)
+
+    def answer(_: Message) -> Any:
+        found = queue.pop(0) if len(queue) > 1 else queue[0]
+        return commands.SavedDocumentResponse(contents=found) if isinstance(found, str) else found
+
+    return answer
 
 
 def add_inputs(project: FixtureProject) -> None:
@@ -122,7 +126,7 @@ async def test_copy_is_made_linked_and_removed(
     add_inputs(project)
     (project.folder / f"~{project.board.name}.lck").unlink()
     handler, asked = copying(project)
-    kicad.handlers["SaveCopyOfDocument"] = handler
+    kicad.handlers["SaveDocumentToString"] = handler
     saved = project.board.read_bytes()
     ctx = context(short_dir)
     async with board_for_check(ctx, project.board) as checked:
@@ -155,7 +159,11 @@ async def test_copy_is_made_linked_and_removed(
             f"{project.name}-backups",
         ):
             assert never not in linked, never
-        assert not (folder / f"{project.name}.kicad_pro").is_symlink()
+        pro, dru = (folder / f"{project.name}{s}" for s in (".kicad_pro", ".kicad_dru"))
+        assert not pro.is_symlink()
+        assert not dru.is_symlink()
+        assert pro.read_bytes() == project.project.read_bytes()
+        assert dru.read_text() == "x"
         assert (folder / "sub" / "child.kicad_sch").is_file()
         assert checked.outputs is not None
         assert checked.outputs.is_dir()
@@ -166,17 +174,16 @@ async def test_copy_is_made_linked_and_removed(
     assert not root.exists()
     assert project.board.read_bytes() == saved
     [command] = asked
-    assert Path(command.path) == folder / project.board.name
-    assert Path(command.path).is_absolute()
-    assert command.options.include_project
-    assert not command.options.overwrite
+    assert command.document.board_filename.endswith(project.board.name)
     assert ctx.warnings == []
+    # Nothing in the user's folder was written: SaveCopyOfDocument is never sent.
+    assert "SaveCopyOfDocument" not in kicad.log
 
 
 async def test_the_folder_goes_when_the_check_fails(
     kicad: FakeKiCad, project: FixtureProject, short_dir: Path
 ) -> None:
-    kicad.handlers["SaveCopyOfDocument"] = copying(project)[0]
+    kicad.handlers["SaveDocumentToString"] = copying(project)[0]
     roots: list[Path] = []
 
     async def failing() -> None:
@@ -193,23 +200,17 @@ async def test_the_folder_goes_when_the_check_fails(
 @pytest.mark.parametrize(
     ("answer", "unsaved"),
     [
-        (ApiStatusCode.AS_UNHANDLED, "ipc_save_copy"),
+        (ApiStatusCode.AS_UNHANDLED, "ipc_board_snapshot"),
         (ApiStatusCode.AS_BAD_REQUEST, "refused"),
-        ("no_file", "wrote no copy"),
-        ("empty_file", "wrote no copy"),
+        ("", "empty board"),
     ],
 )
 async def test_failed_copies_fall_back_to_the_saved_file(
     kicad: FakeKiCad, project: FixtureProject, short_dir: Path, answer: Any, unsaved: str
 ) -> None:
-    if answer == "no_file":
-        kicad.handlers["SaveCopyOfDocument"] = copying(project, write=False)[0]
-    elif answer == "empty_file":
-        kicad.handlers["SaveCopyOfDocument"] = copying(project, "")[0]
-    else:
-        kicad.handlers["SaveCopyOfDocument"] = lambda _: answer
-    # KiCad shows more than the file holds: the fallback says so, and why there is no copy.
-    kicad.handlers["SaveDocumentToString"] = snapshot(live_text(project))
+    # The copy fails; then KiCad shows more than the file holds: the fallback says so, and why
+    # there is no copy.
+    kicad.handlers["SaveDocumentToString"] = replies(answer, live_text(project))
     ctx = context(short_dir)
     before = set(Path(project.folder).iterdir())
     async with board_for_check(ctx, project.board) as checked:
@@ -228,8 +229,9 @@ async def test_failed_copies_fall_back_to_the_saved_file(
 async def test_a_failed_copy_of_a_saved_board_gives_no_warning(
     kicad: FakeKiCad, project: FixtureProject, short_dir: Path
 ) -> None:
-    kicad.handlers["SaveCopyOfDocument"] = lambda _: ApiStatusCode.AS_UNHANDLED
-    kicad.handlers["SaveDocumentToString"] = snapshot(project.board.read_text())
+    kicad.handlers["SaveDocumentToString"] = replies(
+        ApiStatusCode.AS_UNHANDLED, project.board.read_text()
+    )
     async with board_for_check(context(short_dir), project.board) as checked:
         assert (checked.source, checked.unsaved) == ("saved_file", None)
 
@@ -237,30 +239,29 @@ async def test_a_failed_copy_of_a_saved_board_gives_no_warning(
 async def test_a_copy_that_does_not_answer_is_given_up(
     kicad: FakeKiCad, project: FixtureProject, short_dir: Path
 ) -> None:
-    kicad.handlers["SaveCopyOfDocument"] = lambda _: LOST
+    kicad.handlers["SaveDocumentToString"] = lambda _: LOST
     started = time.monotonic()
     async with board_for_check(context(short_dir), project.board, timeout_s=0.5) as checked:
         assert checked.source == "saved_file"
         assert checked.unsaved is not None
         assert "made no copy" in checked.unsaved
     assert time.monotonic() - started < 5
-    # The snapshot is not asked for after a timeout: KiCad is busy.
-    assert "SaveDocumentToString" not in kicad.log
+    # The board is not asked for again after a timeout: KiCad is busy.
+    assert kicad.log.count("SaveDocumentToString") == 1
 
 
 async def test_libraries_above_the_project_keep_the_saved_file(
     kicad: FakeKiCad, project: FixtureProject, short_dir: Path
 ) -> None:
     handler, asked = copying(project)
-    kicad.handlers["SaveCopyOfDocument"] = handler
-    kicad.handlers["SaveDocumentToString"] = snapshot(live_text(project))
+    kicad.handlers["SaveDocumentToString"] = handler
     table = '(fp_lib_table (lib (name "x") (uri "${KIPRJMOD}/../libs/x.pretty")))'
     (project.folder / "fp-lib-table").write_text(table)
     async with board_for_check(context(short_dir), project.board) as checked:
         assert checked.source == "saved_file"
         assert checked.unsaved is not None
         assert "fp-lib-table" in checked.unsaved
-    assert asked == []
+    assert len(asked) == 1  # only to compare with the file: no copy was made
 
 
 async def test_a_board_kicad_does_not_hold(
@@ -268,7 +269,7 @@ async def test_a_board_kicad_does_not_hold(
 ) -> None:
     other = write_divider_project(short_dir / "other", name="other")
     handler, asked = copying(project)
-    kicad.handlers["SaveCopyOfDocument"] = handler
+    kicad.handlers["SaveDocumentToString"] = handler
     async with board_for_check(context(short_dir), other.board) as checked:
         assert (checked.source, checked.unsaved) == ("saved_file", None)
     # A lock file without an answer: the file may miss work in KiCad.
@@ -296,20 +297,20 @@ async def test_the_saved_file_on_request(
     kicad: FakeKiCad, project: FixtureProject, short_dir: Path
 ) -> None:
     handler, asked = copying(project)
-    kicad.handlers["SaveCopyOfDocument"] = handler
-    kicad.handlers["SaveDocumentToString"] = snapshot(live_text(project))
+    kicad.handlers["SaveDocumentToString"] = handler
     async with board_for_check(context(short_dir), project.board, live=False) as checked:
         assert checked.source == "saved_file"
         assert checked.unsaved is not None
         assert "unsaved changes" in checked.unsaved
-    assert asked == []
+        assert not any(checked.board.parent.glob("okm-live-*"))
+    assert len(asked) == 1  # only to compare with the file
 
 
 async def test_make_copy_checks_its_path(
     kicad: FakeKiCad, project: FixtureProject, short_dir: Path
 ) -> None:
     handler, asked = copying(project)
-    kicad.handlers["SaveCopyOfDocument"] = handler
+    kicad.handlers["SaveDocumentToString"] = handler
     endpoint = Endpoint(str(kicad.path), "environment", None, str(kicad.path))
     ipc = KiCadIpc(endpoint, latch=SeenLiveLatch())
     identity = await ipc.identify_board(project.board)
@@ -367,7 +368,7 @@ async def test_via_audit_reads_the_copy(
     live = short_dir / "live.kicad_pcb"
     live.write_bytes(saved)
     edit_board_file(live, lambda d: void(via(d, "/GND", (110, 97), "live")))
-    kicad.handlers["SaveCopyOfDocument"] = copying(project, live.read_text())[0]
+    kicad.handlers["SaveDocumentToString"] = copying(project, live.read_text())[0]
     tools = Tools(short_dir)
     result = await tools.ok("audit_via_nets", board=str(project.board), reference=str(reference))
     assert result["checked_source"] == "live_copy"
@@ -377,8 +378,7 @@ async def test_via_audit_reads_the_copy(
     assert project.board.read_bytes() == saved
 
     # Without a copy, the saved file is compared and the result says what it may miss.
-    kicad.handlers["SaveCopyOfDocument"] = lambda _: ApiStatusCode.AS_UNHANDLED
-    kicad.handlers["SaveDocumentToString"] = snapshot(live.read_text())
+    kicad.handlers["SaveDocumentToString"] = replies(ApiStatusCode.AS_UNHANDLED, live.read_text())
     result = await tools.ok("audit_via_nets", board=str(project.board), reference=str(reference))
     assert result["checked_source"] == "saved_file"
     assert result["added_count"] == 0

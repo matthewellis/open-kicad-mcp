@@ -491,12 +491,13 @@ These add to `README.md`, `../02-behaviours.md` and the PCB conventions at the t
   | `priority` | int | no | new class: highest existing non-Default priority + 1 | Lower number ranks higher |
   | `nets` | string[] | no | | Assigned as `assign_net_to_class` does |
   | `expected_revision` | string | no | | Revision of `.kicad_pro` |
-- **Output:** `netclass` (all fields as stored, plus `inherits[]` for fields left to Default), `created` (bool), `nets_assigned[]`, `nets_not_assigned[]` `{net, reason}`, `file`, `revision`, `changed`, `warnings`.
+- **Output:** `netclass` (all fields as stored, plus `inherits[]` for fields left to Default), `created` (bool), `nets_assigned[]`, `nets_not_assigned[]` `{net, reason}`, `file`, `revision`, `changed`, `source` (`file`, or `live` when the class was changed in the project KiCad has open), `warnings`.
 - **Side effects:** Atomic rewrite of `.kicad_pro` preserving all other keys and their order. Updating changes only the fields passed. A new non-Default class stores only the fields given (the rest inherit from Default). Writing `Default` always leaves it complete: missing keys are filled with KiCad's defaults (A-RTE-09) without overwriting present ones. The board file is never touched.
 - **Errors:** `not_found` (no `.kicad_pro`); `invalid_argument` (bad JSON root or `net_settings`, bad numbers); `conflict` (revision). Nets that are not on the board are reported in `nets_not_assigned` (not an error).
-- **KiCad versions:** 9 and 10 (classes in the project file). Refused with `not_permitted` (`reason: file_open_in_kicad`) when KiCad has the project open; no override (owner ruling, DECISIONS.md "Owner rulings", 2026-12-16).
+- **KiCad versions:** 9 and 10 (classes in the project file). While KiCad's PCB editor holds the project, see "Open project" below; the file is never written then (owner ruling, DECISIONS.md "Owner rulings", 2026-12-16).
+- **Open project (KiCad 10.0.9 and later):** the class is changed in KiCad through its API (capability `ipc_netclasses`): the tool reads KiCad's classes (`GetNetClasses`), applies the same rules as the file route to them (priority, drill below diameter, tuning profile known to the project file), sends only that class (`SetNetClasses`, merge mode, type explicit) and reads it back. Fields KiCad does not report (microvia sizes, schematic line style) are shown from the saved file. `revision` is then a live revision of KiCad's classes (`l1:`), and `expected_revision` is checked against it. `source: live`; the `.kicad_pro` is not written until the user saves the board in KiCad (warning `project_unsaved_in_kicad`), and KiCad's Undo does not take the change back (warning `netclass_change_not_undoable`). A change that sends nothing (all values already as asked) returns `changed: false`. A read back that differs fails `readback_mismatch`; a lost reply `outcome_uncertain`; a KiCad without the commands `unsupported_capability` (`ipc_netclasses`). Refused with `not_permitted` (`file_open_in_kicad`), before anything is sent: KiCad 10.0.8 and older or an unknown version (fields `capability: ipc_netclasses`, `required_version: "10.0.9"`, `detected`; on 10.0.6 a save after `SetNetClasses` hung KiCad), and a request with `nets`, `microvia_diameter`, `microvia_drill` or `schematic.line_style`, which the API cannot carry (the message names which).
 - **Aliases:** none.
-- **Notes:** Only the given values are stored, so the class keeps inheriting from Default. The Default class is kept complete.
+- **Notes:** Only the given values are stored, so the class keeps inheriting from Default. The Default class is kept complete. A field cannot be cleared live (KiCad keeps a value left out of the message), which this tool never needs.
 - **Scenarios:** SC-RTE-030, SC-RTE-031.
 
 ### `get_netclasses`
@@ -505,7 +506,7 @@ These add to `README.md`, `../02-behaviours.md` and the PCB conventions at the t
 - **Purpose:** Read every net class with resolved settings, patterns and the board nets each class matches.
 - **Input:** `project` or `board` (one req); `board_source` (default `auto`; for the net list only); `include_nets` (bool, default true).
 - **Output:** `file`, `count`, `netclasses[]` `{name, is_default, priority, clearance, track_width, via_diameter, via_drill, microvia_diameter, microvia_drill, diff_pair_width, diff_pair_gap, inherits[], patterns[], matched_nets[], missing_fields[] (Default only)}`, `nets_on_board` (count or null), `orphan_patterns[]` (naming a class that does not exist), `unmatched_patterns[]` (existing class, no board net matches; null when nets are unavailable), `explicit_assignments` (the `netclass_assignments` map as stored), `sources` (`definitions: project_file`, `nets: live|saved_board|null`).
-- **Side effects:** none. KiCad need not run.
+- **Side effects:** none. KiCad need not run. When the nets came from KiCad's open board, warning `unsaved_editor_changes_not_included`: the definitions are the saved file's, without class changes made in KiCad since.
 - **Errors:** `not_found` (no project file); `invalid_argument` (malformed JSON).
 - **KiCad versions:** 9 and 10.
 - **Aliases:** none.
@@ -526,7 +527,7 @@ These add to `README.md`, `../02-behaviours.md` and the PCB conventions at the t
   | `expected_revision` | string | no | | |
 - **Output:** `results[]` `{net (resolved name), pattern, assigned, already_assigned, previous_class|null}`, `netclass`, `file`, `revision`, `changed`, `warnings` (e.g. `explicit_assignment_differs` when `netclass_assignments` from the schematic names another class for the net).
 - **Side effects:** Atomic `.kicad_pro` write. An existing exact-match entry for the net (in any escape form) is moved to the new class instead of adding a second one. No write when nothing changes.
-- **Errors:** `not_found` (class, with a hint to `create_netclass`; net unless `allow_absent_net`; project file). All-or-nothing for `nets`.
+- **Errors:** `not_found` (class, with a hint to `create_netclass`; net unless `allow_absent_net`; project file). All-or-nothing for `nets`. `not_permitted` (`file_open_in_kicad`) while KiCad has the project open, on every release: KiCad's API has no field for patterns or assignments (the message says so).
 - **KiCad versions:** 9 and 10.
 - **Aliases:** none.
 - **Notes:** We write only the pattern, not `netclass_assignments`, because KiCad rebuilds that map from schematic directives on sync. Regex metacharacters and braces are escaped so the entry matches exactly one net.
@@ -537,7 +538,7 @@ These add to `README.md`, `../02-behaviours.md` and the PCB conventions at the t
 - **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint true, openWorldHint false
 - **Purpose:** Set or clear a net's display colour in `.kicad_pro` `net_settings.net_colors`. No effect on rules.
 - **Input:** `project` or `board` (one req); `net` (req); `color` (`#RRGGBB` or `RRGGBB`; required unless `clear`); `clear` (bool, default false); `allow_absent_net` (default false); `expected_revision`.
-- **Output:** `net`, `color` (KiCad form `rgb(r, g, b)` or null when cleared), `file`, `revision`, `changed`, `warnings`. Refused with `not_permitted` (`reason: file_open_in_kicad`) while KiCad has the project open.
+- **Output:** `net`, `color` (KiCad form `rgb(r, g, b)` or null when cleared), `file`, `revision`, `changed`, `warnings`. Refused with `not_permitted` (`reason: file_open_in_kicad`) while KiCad has the project open, on every release: KiCad's API cannot set net colours.
 - **Side effects:** Atomic `.kicad_pro` write; clearing removes the key; a null `net_colors` map is replaced by an object.
 - **Errors:** `invalid_argument` (bad hex, both or neither of `color`/`clear`); `not_found` (net unless allowed; project file).
 - **KiCad versions:** 9 and 10.
@@ -948,7 +949,7 @@ With these, the `routing` toolset has 37 tools (`autoroute` unchanged at 6). `ro
 
 - **Output:** `profile` (as stored, with each computed value flagged `computed: true` and the model used), `netclasses_using[]`, `revision`, `changed`, `warnings` (`impedance_approximate`: closed-form models, not a field solver).
 - **Side effects:** One atomic write of `.kicad_pro`. `delete` refuses while a net class references the profile unless `force: true`, which also clears those references (reported).
-- **Errors:** `invalid_argument` (unknown/non-copper layer, gap missing for differential, non-positive values, impedance target unreachable within width 0.05–5 mm); `not_found` (profile on delete); `plan_blocked` (`profile_in_use`); `unsupported_capability` (project whose board/schematic files are KiCad 9 format: `capability: fmt_tuning_profile`, `required_version: "10"`); `not_permitted` (`file_open_in_kicad` while KiCad has the project open).
+- **Errors:** `invalid_argument` (unknown/non-copper layer, gap missing for differential, non-positive values, impedance target unreachable within width 0.05–5 mm); `not_found` (profile on delete); `plan_blocked` (`profile_in_use`); `unsupported_capability` (project whose board/schematic files are KiCad 9 format: `capability: fmt_tuning_profile`, `required_version: "10"`); `not_permitted` (`file_open_in_kicad` while KiCad has the project open, on every release: KiCad's API cannot change tuning profiles, so neither a profile nor the net classes that `force` clears can be changed live).
 - **Additional input:** `force` (bool, default false).
 - **KiCad versions:** 10: file route (`.kicad_pro`). 9: refused as above. 11: profile keys not known to OKM are preserved on rewrite. No IPC route on 9/10.
 - **Algorithm:** A-INV-RTE-10.
@@ -1127,7 +1128,7 @@ Output zone shape gains `placement`. Versions: 9 and 10 (file and IPC `Placement
 | `pcb_color` | string \| null | no | | net class colour used for PCB net colouring |
 | `tuning_profile` | string \| null | no | | KiCad 10: name of an existing tuning profile (`set_tuning_profile`); on a 9 project `unsupported_capability` (`fmt_tuning_profile`, `required_version: "10"`); unknown profile `not_found` |
 
-Same `project_file` rules; the old `project_open_in_kicad` warning is replaced by the owner ruling: while KiCad has the project open the call fails `not_permitted` (`file_open_in_kicad`). **Covers:** F-SCH-NC-001, F-SCH-NC-004, F-PCB-NC-004. **Scenarios:** SC-INV-RTE-024.
+Same `project_file` rules; the old `project_open_in_kicad` warning is replaced by the owner ruling: while KiCad has the project open the call goes through KiCad's API on 10.0.9 and later (see "Open project" above; `schematic.line_style` is refused there) and fails `not_permitted` (`file_open_in_kicad`) otherwise. **Covers:** F-SCH-NC-001, F-SCH-NC-004, F-PCB-NC-004. **Scenarios:** SC-INV-RTE-024.
 
 #### `assign_net_to_class` (extension)
 
@@ -1140,4 +1141,4 @@ Same `project_file` rules; the old `project_open_in_kicad` warning is replaced b
 Output gains `matched_nets[]` (board nets the pattern matches now) and `patterns[]` as stored. `allow_absent_net` does not apply to patterns; a pattern matching nothing gives warning `pattern_matches_nothing`. Same `project_file` and `not_permitted` rule as `create_netclass`. **Covers:** F-SCH-NC-002, F-PCB-NC-002. **Scenarios:** SC-INV-RTE-025.
 
 #### Owner ruling note for existing `routing` entries
-The owner ruling on files KiCad has open applies to the existing `routing` tools too: `file_only` tools (`add_net`) and `project_file` tools (`create_netclass`, `assign_net_to_class`, `set_net_color`) fail `not_permitted` (`file_open_in_kicad`) while KiCad holds the file or the project, instead of `conflict board_open_in_kicad` or the `project_open_in_kicad` warning. `live_preferred` tools are unchanged: they already act through IPC when KiCad holds the board. Scenario SC-INV-RTE-026 checks this.
+The owner ruling on files KiCad has open applies to the existing `routing` tools too: `file_only` tools (`add_net`) and `project_file` tools (`create_netclass`, `assign_net_to_class`, `set_net_color`) fail `not_permitted` (`file_open_in_kicad`) while KiCad holds the file or the project (except `create_netclass` on KiCad 10.0.9 and later, which changes the open project through the API), instead of `conflict board_open_in_kicad` or the `project_open_in_kicad` warning. `live_preferred` tools are unchanged: they already act through IPC when KiCad holds the board. Scenario SC-INV-RTE-026 checks this.

@@ -394,7 +394,13 @@ async def set_tuning_profile(
             ctx.warn("width_missing", "A layer has no width, so KiCad cannot compute its delay.")
         return view
 
-    stored, revision, changed = await edit_classes(ctx, path, change, args.expected_revision)
+    stored, revision, changed = await edit_classes(
+        ctx,
+        path,
+        change,
+        args.expected_revision,
+        cannot="KiCad's API cannot change tuning profiles",
+    )
     classes = NetClasses(read_project(path)[0]).classes
     users = [str(c.get("name")) for c in classes if c.get("tuning_profile") == args.name]
     return SetTuningProfileOutput(

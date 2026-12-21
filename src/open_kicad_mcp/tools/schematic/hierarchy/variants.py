@@ -7,13 +7,16 @@ import hashlib
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import anyio.to_thread
 from pydantic import Field
 
 from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.handles import file_revision
+from open_kicad_mcp.kicad.board import variant_list
+from open_kicad_mcp.kicad.board.access import open_live_board
+from open_kicad_mcp.kicad.board.variant_list import BoardVariant, LiveChange
 from open_kicad_mcp.kicad.formats import inspect, inspect_file
 from open_kicad_mcp.kicad.json_file import dump_json, parse_json, read_json
 from open_kicad_mcp.kicad.schematic import variants
@@ -30,7 +33,7 @@ from open_kicad_mcp.kicad.schematic.instances import instance_entries
 from open_kicad_mcp.kicad.schematic.sheet_boxes import find_box
 from open_kicad_mcp.kicad.schematic.sheet_uses import on_disk
 from open_kicad_mcp.kicad.schematic.variants import FLAGS, Flag
-from open_kicad_mcp.kicad.sexpr import Node, read_bytes
+from open_kicad_mcp.kicad.sexpr import Node, parse, read_bytes
 from open_kicad_mcp.projects import ProjectFiles, resolve_project
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
@@ -174,13 +177,59 @@ def _part(part: variants.ResolvedPart) -> VariantPart:
 # create_variant ---------------------------------------------------------------------------------
 
 
+#: The warning of a variant change made on the board in KiCad only.
+LIVE_ONLY_BOARD = "variant_changed_on_board_only"
+Target = Annotated[
+    Literal["project", "live_board"],
+    Field(
+        description="'project': the project file, the schematic and a closed board. "
+        "'live_board': only the board open in KiCad's PCB editor, through its variant commands."
+    ),
+]
+LiveBoardPath = Annotated[
+    str | None,
+    Field(description="live_board: the board open in KiCad. Default: the project's board."),
+]
+
+
+def live_board_hint(error: OkmError) -> None:
+    """Say how to change the board when KiCad holds the project (no IPC reaches its file)."""
+    if error.reason == "file_open_in_kicad":
+        error.hint = (
+            f"{error.hint or ''} KiCad's editors rewrite the project file when they save, so "
+            "the project's variants change only with KiCad closed. To change the variants of "
+            'the board open in KiCad now, pass target: "live_board".'
+        ).strip()
+
+
+def validate_live_name(name: str, known: list[BoardVariant], *, field: str) -> None:
+    """The project's naming rules, against the board's list; a clash is ``name_in_use``."""
+    trial: dict[str, Any] = {
+        "schematic": {"variants": [{"name": v.name, "description": v.description} for v in known]}
+    }
+    try:
+        variants.register(trial, name, None)
+    except OkmError as exc:
+        if exc.kind == ErrorKind.CONFLICT:
+            exc.kind, exc.reason = ErrorKind.INVALID_ARGUMENT, "name_in_use"
+            exc.message = exc.message.replace("The project", "The board in KiCad")
+        exc.fields["field"] = field
+        raise
+
+
 class CreateVariantInput(ToolInput):
     project: Project
     name: str
     description: str | None = None
     expected_revision: Annotated[
-        str | None, Field(description="Refuse if the .kicad_pro is not at this revision.")
+        str | None,
+        Field(
+            description="Refuse if the .kicad_pro (live_board: the board in KiCad) is not at "
+            "this revision."
+        ),
     ] = None
+    target: Target = "project"
+    board: LiveBoardPath = None
 
 
 class NewVariant(Record):
@@ -195,9 +244,12 @@ class CreateVariantOutput(ToolOutput):
 
 
 async def create_variant(args: CreateVariantInput, ctx: ToolContext) -> CreateVariantOutput:
+    if args.target == "live_board":
+        return await _create_live(args, ctx)
     files = resolve_project(args.project, ctx.settings)
 
     def plan(design: DesignEdit) -> None:
+        design.anchor = files.directory
         root = files.roles["root_schematic"]
         for path in (root, files.roles["board"]):
             check_schematic_not_locked(path)
@@ -225,8 +277,21 @@ async def create_variant(args: CreateVariantInput, ctx: ToolContext) -> CreateVa
         project = parse_json(data, files.project_file)
         variants.register(project, args.name, args.description)
         design.file(files.project_file, revision, dump_json(project, like=data))
+        board = files.roles["board"]
+        if board.is_file():
+            # The PCB editor lists the variants of the board's own list, not the project's.
+            before = read_bytes(board)
+            document = parse(before, path=board)
+            if inspect(document).supports("fmt_variants") and variant_list.change_list(
+                document.root, "create", args.name, description=args.description
+            ):
+                design.file(board, file_revision(before), document.to_bytes())
 
-    await edit_design(ctx, plan)
+    try:
+        await edit_design(ctx, plan)
+    except OkmError as exc:
+        live_board_hint(exc)
+        raise
     data = read_bytes(files.project_file)
     project = parse_json(data, files.project_file)
     saved = variants.find_registered(project, args.name)
@@ -234,6 +299,45 @@ async def create_variant(args: CreateVariantInput, ctx: ToolContext) -> CreateVa
         variant=NewVariant(name=saved.name, description=saved.description),
         variant_count=len(variants.registered(project)),
         revision=file_revision(data),
+    )
+
+
+async def _create_live(args: CreateVariantInput, ctx: ToolContext) -> CreateVariantOutput:
+    """Add the variant to the board in KiCad only, with KiCad's AddVariant (10.0.9)."""
+    board = args.board
+    if board is None:
+        board = str(resolve_project(args.project, ctx.settings).roles["board"])
+    live = await open_live_board(ctx, board)
+    async with variant_list.turn(live):
+        known = await variant_list.live_list(live)
+        validate_live_name(args.name, known, field="name")
+        if args.expected_revision is not None:
+            before = await live.snapshot()
+            if before.revision != args.expected_revision:
+                raise OkmError(
+                    ErrorKind.CONFLICT,
+                    f"{live.path.name} in KiCad changed since it was read.",
+                    reason="revision_mismatch",
+                    hint="Read the board again and retry with its current revision.",
+                    paths=[str(live.path)],
+                    expected_revision=args.expected_revision,
+                    current_revision=before.revision,
+                )
+        change = LiveChange("create", args.name, description=args.description or "")
+        known = await variant_list.apply_live(live, change, "create_variant")
+        after = await live.snapshot()
+    ctx.warn(
+        LIVE_ONLY_BOARD,
+        "Only the board in KiCad changed: the project file and the schematic did not, and "
+        f"{live.path.name} changes on disk when it is saved in KiCad. KiCad's PCB editor has no "
+        "undo step for a variant change.",
+    )
+    saved = variant_list.find(known, args.name)
+    assert saved is not None  # apply_live has checked it
+    return CreateVariantOutput(
+        variant=NewVariant(name=saved.name, description=saved.description),
+        variant_count=len(known),
+        revision=after.revision,
     )
 
 
