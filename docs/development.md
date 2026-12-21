@@ -16,6 +16,8 @@ uv run python scripts/check_coverage.py
 
 `make test-kicad` runs serially by default. `WORKERS=4` runs it on four workers (`--dist loadfile`, so each test file stays on one worker), each starting its own sandboxed KiCad; starts take turns under a lock, and every instance has its own config folder and socket. That takes about 15 minutes instead of 26 on the development Mac, but only on a quiet machine: with another KiCad test suite running alongside, KiCads starved of CPU stopped answering and 2 to 9 tests failed per run.
 
+To test against another KiCad release without installing it where the server looks (`/Applications`, `~/Applications`), unpack its `KiCad.app` anywhere and set `OKM_SANDBOX_EXTRA_KICAD=/path/to/KiCad.app` (several separated by `:`). Only the sandbox sees it; the newest release found is used first, and `OKM_TEST_KICADS` still picks the majors.
+
 ## Repository layout
 
 ```

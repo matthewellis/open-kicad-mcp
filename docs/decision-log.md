@@ -736,3 +736,11 @@ The owner approved working through M1 to M14 without stopping after each one, wi
 - `open_in_kicad` is given for a board only when the saved file was read and KiCad's board differs or a lock file exists. Schematics, projects and jobsets keep the lock-file rule.
 - The saved board is used for a package with `expected_revision` (it names the saved board's revision), a jobset with an `execute_command` job (a command may rely on the project folder), and a 3D export whose models lie above the project folder. Jobset schematic jobs read the saved schematic (the schematic editor has no copy command). `estimate_cost` still reads the saved file.
 - Spec fix found on the way: `run_jobset` does stage its outputs (it has since A-INV-EXP-05 was implemented); the side-effects text now says so.
+
+### 2026-12-21: KiCad 10.0.9 measured (IPC plan, Phase 0)
+- The notarized 10.0.9 macOS build (KiCad Services Corporation, same team as 10.0.6) is kept outside `/Applications`, so the server's own discovery does not pick it; the sandbox reaches it through `OKM_SANDBOX_EXTRA_KICAD`. Every probe script was rerun on it, one KiCad at a time.
+- PCB editor, changes from 10.0.6: the variant commands (`Get/SetCurrentVariant`, `GetVariants`, `Add/Copy/Rename/DeleteVariant`, `SetVariantDescription`) and the embedded-file commands are handled. Unchanged: `UpdateBoardStackup`, `Get/SetTextVariables`, `UpdateBoardFromSchematic`, `RefreshEditor` and library commands are unhandled; `ParseAndCreateItemsFromString` still creates nothing; `GetDocumentModifiedState` has no handler.
+- `SetNetClasses` followed by a save: the save takes no time and KiCad stays responsive (on 10.0.6 it hung 4 of 4 times). 10.0.7 and 10.0.8 were not measured, so a live net-class route is gated on 10.0.9.
+- RunAction and live copies behave as on 10.0.6 (`regenerateSelected` rebuilds, the "all" actions do nothing; copies hold unsaved edits).
+- Schematic editor: item, commit and hit-test commands that timed out on 10.0.6 now answer on 10.0.9 (to empty requests). Whether they actually edit a schematic is not yet known.
+- Wave 3 follows: net classes (K2) and board variants (K4) can go live on 10.0.9; stackup (K1) and text variables (K3) stay refused.
