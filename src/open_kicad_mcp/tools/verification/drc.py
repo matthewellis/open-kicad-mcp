@@ -4,18 +4,18 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import time
 from collections import Counter
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, ValidationError
 
 from open_kicad_mcp.errors import ErrorKind, OkmError
-from open_kicad_mcp.handles import file_revision
 from open_kicad_mcp.kicad import cli
-from open_kicad_mcp.kicad.board import BoardDoc, LiveBoard, board_path, open_live_board
+from open_kicad_mcp.kicad.board import board_path, open_live_board
 from open_kicad_mcp.kicad.board.access import SETTLE_S
 from open_kicad_mcp.kicad.board.schemas import BoardPath
 from open_kicad_mcp.kicad.drc import (
@@ -29,17 +29,25 @@ from open_kicad_mcp.kicad.drc import (
 )
 from open_kicad_mcp.kicad.export import explain_newer_format, input_path
 from open_kicad_mcp.kicad.ipc import outcome_uncertain
+from open_kicad_mcp.kicad.live_copy import (
+    UNSAVED,
+    CheckedBoard,
+    board_for_check,
+    same_board,
+    saved_board,
+    unsaved_work,
+)
 from open_kicad_mcp.kicad.netclasses import read_project
-from open_kicad_mcp.kicad.safety import kicad_lock_path
-from open_kicad_mcp.kicad.sexpr import Node, read_bytes
+from open_kicad_mcp.kicad.sexpr import read_bytes
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import MODE_ALLOWS, Record, ToolInput, ToolOutput
 
 from .common import RANKS, CheckTimeout, Point, Severity, point, report_path
 from .exclusions import ExclusionEntry, HiddenStatus, judge
 
-#: What KiCad writes into the footprints of a board it hands over, but not into the file.
-_FOOTPRINT_EXTRAS = ("version", "generator", "generator_version")
+__all__ = ["unsaved_work"]
+
+CheckedSource = Literal["saved_file", "live_copy"]
 
 
 class _DrcOptions(ToolInput):
@@ -163,7 +171,10 @@ class DrcOutput(ToolOutput):
     exclusions: DrcExclusions | None = None
     zones_refilled: bool
     zone_refill_note: str
-    checked_source: Literal["saved_file"] = "saved_file"
+    checked_source: CheckedSource = Field(
+        "saved_file",
+        description="live_copy: a copy of the board open in KiCad, unsaved changes included.",
+    )
     live_board_synced: bool
     source_evidence: SyncEvidence | None = None
     board_revision: str
@@ -181,56 +192,6 @@ class GetDrcViolationsOutput(DrcOutput):
 # The board in KiCad ---------------------------------------------------------------------------
 
 
-def _same_board(a: BoardDoc, b: BoardDoc) -> bool:
-    """Whether two boards hold the same, whatever their formatting."""
-
-    def facts(doc: BoardDoc) -> bytes:
-        root = doc.root.copy()
-        for footprint in root.find_all("footprint"):
-            for extra in [n for n in footprint.nodes() if n.head in _FOOTPRINT_EXTRAS]:
-                footprint.remove(extra)
-        return json.dumps(_plain(root)).encode()
-
-    return facts(a) == facts(b)
-
-
-def _plain(node: Node) -> list[Any]:
-    return [
-        node.head,
-        [a.value for a in node.atoms()],
-        [_plain(child) for child in node.nodes()],
-    ]
-
-
-def _saved(path: Path) -> BoardDoc:
-    return BoardDoc.parse(read_bytes(path), file_revision, path=str(path))
-
-
-async def unsaved_work(ctx: ToolContext, path: Path) -> str | None:
-    """Why the file may not be what KiCad shows, or None when it is."""
-    ipc = ctx.kicad.ipc()
-    identity = await ipc.identify_board(path)
-    if identity.document is not None:
-        try:
-            live = await LiveBoard(ipc, identity.document, path).snapshot()
-            if _same_board(live, _saved(path)):
-                return None
-        except OkmError as exc:
-            return f"KiCad has this board open and did not say what it holds: {exc.message}"
-        return (
-            "KiCad has this board open, and the file does not hold exactly what KiCad shows. "
-            "There are unsaved changes, or KiCad has never saved this file."
-        )
-    if identity.outcome == "ambiguous":
-        return "KiCad may have this board open with unsaved changes."
-    if kicad_lock_path(path).exists():
-        return (
-            "A lock file says that KiCad has this board open, but its API does not answer. "
-            "Unsaved changes there would be missed."
-        )
-    return None
-
-
 async def _sync(ctx: ToolContext, raw: str) -> SyncEvidence:
     """Let KiCad save the board and prove that the file now holds it (A-VER-04)."""
     if "write" not in MODE_ALLOWS[ctx.settings.mode]:
@@ -246,8 +207,8 @@ async def _sync(ctx: ToolContext, raw: str) -> SyncEvidence:
     deadline = time.monotonic() + SETTLE_S
     while True:
         try:
-            saved = _saved(live.path)
-            if _same_board(saved, expected):
+            saved = saved_board(live.path)
+            if same_board(saved, expected):
                 break
         except OkmError:
             pass  # KiCad may still be writing
@@ -324,26 +285,52 @@ def _exclusions(check: BoardCheck, index: dict[str, list[Owner]]) -> tuple[DrcEx
     return result, judged.complete
 
 
-async def check(
-    ctx: ToolContext, path: Path, *, parity: bool, refill: bool, timeout: int
-) -> BoardCheck:
-    """One guarded DRC with its gaps as warnings, unsaved work in KiCad included."""
+def _shown_error(exc: OkmError, source: CheckedBoard) -> None:
+    """Point an error at the user's board, not at the private copy."""
+    exc.message = source.shown(exc.message)
+    if exc.hint is not None:
+        exc.hint = source.shown(exc.hint)
+    for key, value in exc.fields.items():
+        if isinstance(value, str):
+            exc.fields[key] = source.shown(value)
+
+
+@asynccontextmanager
+async def checked(
+    ctx: ToolContext, path: Path, *, parity: bool, refill: bool, timeout: int, live: bool = True
+) -> AsyncIterator[tuple[BoardCheck, CheckedBoard]]:
+    """One guarded DRC with its gaps as warnings, on a copy of the board open in KiCad when there
+    is one. The copy's files stay there until the block ends."""
     runner = ctx.kicad.cli_runner()
-    try:
-        result = await check_board(
-            runner,
-            path,
-            parity=parity,
-            refill=refill,
-            timeout_s=timeout,
-            allowed_roots=ctx.settings.allowed_roots,
-        )
-    except OkmError as exc:
-        await explain_newer_format(exc, path, cli.CliProbe(runner.path))
-        raise
-    if unsaved := await unsaved_work(ctx, path):
-        result.gaps.append(("unsaved_editor_changes_not_checked", unsaved))
-    return result
+    async with board_for_check(ctx, path, live=live) as source:
+        try:
+            result = await check_board(
+                runner,
+                source.board,
+                parity=parity,
+                refill=refill,
+                timeout_s=timeout,
+                allowed_roots=ctx.settings.allowed_roots,
+            )
+        except OkmError as exc:
+            await explain_newer_format(exc, source.board, cli.CliProbe(runner.path))
+            _shown_error(exc, source)
+            raise
+        if source.unsaved:
+            result.gaps.append((UNSAVED, source.unsaved))
+        result.gaps[:] = [(code, source.shown(text)) for code, text in result.gaps]
+        result.notes[:] = [(code, source.shown(text)) for code, text in result.notes]
+        yield result, source
+
+
+async def check(
+    ctx: ToolContext, path: Path, *, parity: bool, refill: bool, timeout: int, live: bool = True
+) -> tuple[BoardCheck, CheckedBoard]:
+    """Like :func:`checked`, for a caller that needs nothing from the copy's folder."""
+    async with checked(
+        ctx, path, parity=parity, refill=refill, timeout=timeout, live=live
+    ) as found:
+        return found
 
 
 async def _fresh(args: _DrcOptions, ctx: ToolContext, exclusions: bool = False) -> DrcOutput:
@@ -352,22 +339,28 @@ async def _fresh(args: _DrcOptions, ctx: ToolContext, exclusions: bool = False) 
     ctx.kicad.cli_runner()  # refuse before KiCad saves anything
     evidence = await _sync(ctx, args.board) if args.sync_live_board else None
     try:
-        result = await check(
+        # After a sync the file holds what KiCad shows, so it is checked itself.
+        async with checked(
             ctx,
             path,
             parity=args.schematic_parity,
             refill=args.refill_zones,
             timeout=args.timeout_seconds,
-        )
+            live=evidence is None,
+        ) as (result, source):
+            return _present(result, source, ctx, evidence, exclusions)
     except OkmError as exc:
         if evidence is not None:
             exc.fields["source_evidence"] = evidence.model_dump()
         raise
-    return _present(result, ctx, evidence, exclusions)
 
 
 def _present(
-    check: BoardCheck, ctx: ToolContext, evidence: SyncEvidence | None, exclusions: bool
+    check: BoardCheck,
+    source: CheckedBoard,
+    ctx: ToolContext,
+    evidence: SyncEvidence | None,
+    exclusions: bool,
 ) -> DrcOutput:
     index = owners(check.board) if any(check.categories.values()) or exclusions else {}
     found = [(name, v) for name in CATEGORIES for v in check.categories[name] or ()]
@@ -381,13 +374,13 @@ def _present(
     for code, message in (*check.gaps, *check.notes):
         ctx.warn(code, message)
     counts = {n: None if rows is None else len(rows) for n, rows in check.categories.items()}
-    schematic = check.path.with_suffix(".kicad_sch")
+    schematic = source.original.with_suffix(".kicad_sch")
     diagnostic = None
     if check.parity and counts["schematic_parity"] is None:
         diagnostic = ParityDiagnostic(expected_schematic=str(schematic), exists=schematic.is_file())
     severities = Counter(v.severity for _, v in found)
     return DrcOutput(
-        board=str(check.path),
+        board=str(source.original),
         status=check.status,
         total_violations=len(found),
         design_rule_violations=counts["violations"],
@@ -407,6 +400,7 @@ def _present(
         exclusions=hidden,
         zones_refilled=check.zones_refilled,
         zone_refill_note=check.refill_note,
+        checked_source=source.source,
         live_board_synced=evidence is not None,
         source_evidence=evidence,
         board_revision=check.revisions["board"] or "",
@@ -465,7 +459,7 @@ async def run_drc(args: RunDrcInput, ctx: ToolContext) -> DrcOutput:
 # Earlier reports ------------------------------------------------------------------------------
 
 
-def _read_report(args: GetDrcViolationsInput, ctx: ToolContext) -> DrcOutput:
+async def _read_report(args: GetDrcViolationsInput, ctx: ToolContext) -> DrcOutput:
     path = input_path(args.from_report or "", "from_report", ".json", ctx.settings)
     board = board_path(ctx, args.board)
     try:
@@ -484,11 +478,13 @@ def _read_report(args: GetDrcViolationsInput, ctx: ToolContext) -> DrcOutput:
             field="from_report",
             reason="report_of_another_board",
         )
-    now = revisions_of(
-        board,
-        with_schematic=report.checked_revisions.schematic is not None,
-        allowed_roots=ctx.settings.allowed_roots,
-    )
+    # A report of a live copy is compared with a new copy, one of the saved file with the file.
+    async with board_for_check(ctx, board, live=report.checked_source == "live_copy") as source:
+        now = revisions_of(
+            source.board,
+            with_schematic=report.checked_revisions.schematic is not None,
+            allowed_roots=ctx.settings.allowed_roots,
+        )
     then = report.checked_revisions.model_dump()
     changed = [name for name, revision in then.items() if now[name] != revision]
     if changed:
@@ -508,6 +504,9 @@ def _read_report(args: GetDrcViolationsInput, ctx: ToolContext) -> DrcOutput:
         ctx.warn("stale_report", message)
     for notice in report.warnings:
         ctx.warn(notice.code, notice.message)
+    if source.unsaved:
+        report.status = "incomplete"
+        source.warn(ctx)
     return report
 
 
@@ -522,11 +521,7 @@ async def get_drc_violations(args: GetDrcViolationsInput, ctx: ToolContext) -> D
                 field="sync_live_board",
                 reason="one_of",
             )
-        full, source = _read_report(args, ctx), "report_file"
-        if unsaved := await unsaved_work(ctx, Path(full.board)):
-            full.status = "incomplete"
-            if all(w.code != "unsaved_editor_changes_not_checked" for w in ctx.warnings):
-                ctx.warn("unsaved_editor_changes_not_checked", unsaved)
+        full, source = await _read_report(args, ctx), "report_file"
     chosen = _filtered(
         full,
         args.severity,

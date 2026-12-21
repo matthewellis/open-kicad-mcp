@@ -14,7 +14,7 @@ import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..errors import ErrorKind, OkmError
 from ..handles import file_revision
@@ -31,6 +31,9 @@ from .cli import (
 )
 from .safety import kicad_lock_path
 from .sexpr import read_bytes
+
+if TYPE_CHECKING:
+    from .live_copy import CheckedBoard, Source
 
 DESIGN_SUFFIXES = frozenset(
     {
@@ -166,6 +169,8 @@ class Exported:
     warnings: tuple[dict[str, Any], ...]
     #: What kicad-cli printed, for tools that look for messages in it.
     log: str = ""
+    #: For a board: whether kicad-cli read a copy of the board open in KiCad or the saved file.
+    checked_source: Source | None = None
 
     @property
     def kicad_cli(self) -> dict[str, Any]:
@@ -185,14 +190,25 @@ async def export(
     *,
     overwrite: bool = True,
     timeout_s: float = EXPORT_TIMEOUT_S,
+    checked: CheckedBoard | None = None,
 ) -> Exported:
-    """Run one export. Unsupported commands and flags fail before kicad-cli starts."""
+    """Run one export. Unsupported commands and flags fail before kicad-cli starts.
+
+    ``checked`` is the board to read for ``source`` (:func:`.live_copy.board_for_check`).
+    """
     step = Step(command, output, options or Options())
+    if checked is not None and checked.live:
+        # Held back, so that paths of the copy can be taken out before the files are published.
+        return await export_all(
+            runner, [step], source, overwrite=overwrite, timeout_s=timeout_s, checked=checked
+        )
     probe = CliProbe(runner.path)
     await probe.require(command, *step.options.flags)
     data = _content(source)
     result = await _run(runner, probe, step, source, overwrite, timeout_s)
-    return _exported(runner, await probe.version(), source, data, [result], result.files)
+    return _exported(
+        runner, await probe.version(), source, data, [result], result.files, checked=checked
+    )
 
 
 async def export_all(
@@ -204,16 +220,39 @@ async def export_all(
     timeout_s: float = EXPORT_TIMEOUT_S,
     read_as: Path | None = None,
     skip: Callable[[Step, OkmError], None] | None = None,
+    checked: CheckedBoard | None = None,
 ) -> Exported:
     """Run several exports of one source and publish all their files, or nothing if one fails.
 
     ``read_as`` is a copy of the source for kicad-cli to read. With ``skip``, a run that kicad-cli
-    refuses is passed to it and left out, unless every run is refused.
+    refuses is passed to it and left out, unless every run is refused. ``checked`` is the board to
+    read (:func:`.live_copy.board_for_check`): paths of a copy are taken out of the files, the
+    errors and the result.
     """
+    if checked is None:
+        return await _export_all(runner, steps, source, overwrite, timeout_s, read_as, skip, None)
+    try:
+        return await _export_all(
+            runner, steps, source, overwrite, timeout_s, checked.board, skip, checked
+        )
+    except OkmError as exc:
+        raise checked.shown_error(exc) from None
+
+
+async def _export_all(
+    runner: CliRunner,
+    steps: Sequence[Step],
+    source: Path,
+    overwrite: bool,
+    timeout_s: float,
+    read_as: Path | None,
+    skip: Callable[[Step, OkmError], None] | None,
+    checked: CheckedBoard | None,
+) -> Exported:
     probe = CliProbe(runner.path)
     for step in steps:
         await probe.require(step.command, *step.options.flags, *(step.extra or ())[:1])
-    data = _content(source)
+    data = _content(read_as if checked is not None and read_as is not None else source)
     results: list[CliResult] = []
     pairs: list[tuple[Path, Path]] = []
     with tempfile.TemporaryDirectory(prefix="okm-export-") as tmp:
@@ -240,12 +279,19 @@ async def export_all(
                 tool="kicad-cli",
                 paths=sorted({str(t) for t in targets if targets.count(t) > 1}),
             )
+        if checked is not None and checked.live:
+            for held_file, _ in pairs:
+                content = held_file.read_bytes()
+                if (shown := checked.shown_bytes(content)) != content:
+                    held_file.write_bytes(shown)
         files = publish_files(pairs, overwrite)
-    return _exported(runner, await probe.version(), source, data, results, files)
+    return _exported(runner, await probe.version(), source, data, results, files, checked=checked)
 
 
 def _held(output: Output, folder: Path, pairs: list[tuple[Path, Path]]) -> Output:
     """The same output, whose files are kept in ``folder`` until every run has succeeded."""
+    if output.publish_to is None:  # kept in memory
+        return output
 
     def keep(staged: Mapping[str, Path]) -> dict[str, Path]:
         held: dict[str, Path] = {}
@@ -310,15 +356,27 @@ def _exported(
     data: bytes,
     results: Sequence[CliResult],
     files: tuple[Path, ...],
+    *,
+    checked: CheckedBoard | None = None,
 ) -> Exported:
     warnings = [w for result in results for w in result.warnings]
-    if kicad_lock_path(source).exists():
+    message = None
+    if checked is not None:
+        message = checked.open_in_kicad()
+        shown = checked.shown
+        warnings = [{**w, "message": shown(str(w["message"]))} for w in warnings]
+    elif kicad_lock_path(source).exists():
         hint = " with save_board" if source.suffix == ".kicad_pcb" else ""
         message = (
             f"KiCad has {source.name} open. The saved file was exported, without any unsaved "
             f"changes. Save{hint} first to include them."
         )
+    if message is not None:
         warnings.insert(0, {"code": "open_in_kicad", "message": message})
+
+    def show(text: str) -> str:
+        return text if checked is None else checked.shown(text)
+
     return Exported(
         files=files,
         source={"path": str(source), "revision": file_revision(data)},
@@ -326,15 +384,20 @@ def _exported(
             {
                 "path": runner.path,
                 "version": version,
-                "argv": list(result.argv),
+                "argv": [show(arg) for arg in result.argv],
                 "exit_code": result.exit_code,
                 "duration_ms": round(result.duration_s * 1000),
             }
             for result in results
         ),
-        contents={name: data for result in results for name, data in result.contents.items()},
+        contents={
+            name: data if checked is None else checked.shown_bytes(data)
+            for result in results
+            for name, data in result.contents.items()
+        },
         warnings=tuple(warnings),
-        log="\n".join(part for r in results for part in (r.stdout, r.stderr_tail)),
+        log=show("\n".join(part for r in results for part in (r.stdout, r.stderr_tail))),
+        checked_source=None if checked is None else checked.source,
     )
 
 

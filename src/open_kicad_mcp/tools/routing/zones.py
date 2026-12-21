@@ -18,7 +18,8 @@ from open_kicad_mcp.kicad.board import (
     item_id,
     read_board,
 )
-from open_kicad_mcp.kicad.board.access import board_path, route_board
+from open_kicad_mcp.kicad.board.access import LiveBoard, board_path, route_board
+from open_kicad_mcp.kicad.board.actions import ZONE_FILL, require_measured, run_on_items
 from open_kicad_mcp.kicad.board.contact import reference_of
 from open_kicad_mcp.kicad.board.routing import (
     HATCH,
@@ -48,6 +49,7 @@ from open_kicad_mcp.kicad.board.zones import (
     simplify,
     take_fills,
 )
+from open_kicad_mcp.kicad.ipc import outcome_uncertain
 from open_kicad_mcp.kicad.netclasses import read_project
 from open_kicad_mcp.kicad.schematic.hierarchy import walk_hierarchy
 from open_kicad_mcp.kicad.sexpr import Node
@@ -510,7 +512,11 @@ class RefillZonesInput(BoardEditInput):
     ] = "fill"
     zone_uuids: Annotated[
         list[str] | None,
-        Field(min_length=1, description="Only these zones; only for unfill. Default: all."),
+        Field(
+            min_length=1,
+            description="Only these zones. To fill, the board must be open in KiCad 10. "
+            "Default: all.",
+        ),
     ] = None
     timeout_seconds: Annotated[int, Field(ge=10, le=1800)] = 120
 
@@ -528,11 +534,11 @@ async def refill_zones(args: RefillZonesInput, ctx: ToolContext) -> RefillZonesO
     route = await route_board(ctx.kicad.ipc(), path)
     if route.refusal is not None:
         raise route.refusal
-    if args.zone_uuids is not None:
+    if args.zone_uuids is not None and route.write != "live":
         raise OkmError(
             ErrorKind.UNSUPPORTED_CAPABILITY,
-            "KiCad 9 and 10 can only refill all zones together.",
-            hint="Leave out zone_uuids.",
+            "Only KiCad 10 with the board open can refill some zones and not others.",
+            hint="Leave out zone_uuids, or open the board in KiCad 10.",
             capability="zone_subset_refill",
         )
     read = await read_board(ctx, args.board)
@@ -545,6 +551,9 @@ async def refill_zones(args: RefillZonesInput, ctx: ToolContext) -> RefillZonesO
             current_revision=read.board.revision,
         )
     copper = [n for n in read.board.root.find_all("zone") if facts_of(n)["keepouts"] is None]
+    if route.write == "live" and args.zone_uuids is not None:
+        assert read.live is not None
+        return await _refill_some(read.board, read.live, args, ctx)
     if route.write == "live":
         assert read.live is not None
         board = await refill_live(read.live, args.timeout_seconds, "refill_zones")
@@ -572,6 +581,62 @@ async def refill_zones(args: RefillZonesInput, ctx: ToolContext) -> RefillZonesO
         method="kicad_cli",
         zones_refilled=len(copper),
         **{**result.fields(), "saved": True},
+    )
+
+
+async def _refill_some(
+    before: BoardDoc, live: LiveBoard, args: RefillZonesInput, ctx: ToolContext
+) -> RefillZonesOutput:
+    """Fill only the named zones: KiCad's zone fill action on them, selected (P3)."""
+    try:
+        await require_measured(live, "refill some zones and not others")
+    except OkmError as exc:
+        exc.fields["capability"] = "zone_subset_refill"
+        exc.hint = "Leave out zone_uuids to refill every zone."
+        raise
+    zones = _zones(before, args.zone_uuids or [])
+    if rules := [item_id(z) for z in zones if facts_of(z)["keepouts"] is not None]:
+        raise bad(
+            "zone_uuids", "rule_area", f"Rule areas have no fill: {', '.join(map(str, rules))}."
+        )
+    uuids = [item_id(z) or "" for z in zones]
+    await run_on_items(
+        live,
+        uuids,
+        ZONE_FILL,
+        operation="refill_zones",
+        warn=ctx.warn,
+        timeout_s=args.timeout_seconds,
+    )
+    after = await live.snapshot()
+    found = {item_id(z): z for z in after.root.find_all("zone")}
+    if any(u not in found for u in uuids):
+        raise outcome_uncertain("refill_zones", "zones_missing")
+    empty = [u for u in uuids if not facts_of(found[u])["filled"]]
+    changed = after.revision != before.revision
+    if empty and not changed:
+        raise OkmError(
+            ErrorKind.UNSUPPORTED_CAPABILITY,
+            "KiCad took the zone fill but left the zones without copper.",
+            capability="zone_subset_refill",
+            reason="fill_not_applied",
+            zones=empty,
+            hint="Refill every zone by leaving out zone_uuids.",
+        )
+    if empty:
+        ctx.warn(
+            "zone_not_filled",
+            f"KiCad left {len(empty)} of the zones without copper (no room for any): "
+            + ", ".join(empty),
+        )
+    return RefillZonesOutput(
+        action="fill",
+        method="ipc",
+        zones_refilled=len(uuids),
+        source="live",
+        revision=after.revision,
+        changed=changed,
+        saved=False,
     )
 
 

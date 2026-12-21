@@ -25,10 +25,11 @@ from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput
 
 from .boards import (
+    BOARD,
     SavedBoard,
+    board_export,
     destination,
     invalid,
-    open_board,
     use_variant,
     warn_unfilled_zones,
 )
@@ -42,7 +43,7 @@ Scale = Annotated[float, Field(gt=0)]
 class BoardPlotInput(ToolInput):
     """The options that every board plot has (E9)."""
 
-    board: str = Field(description="The saved .kicad_pcb.")
+    board: str = Field(description=BOARD)
     common_layers: list[str] | None = Field(None, description="Layers to draw into every plot.")
     drawing_sheet: str | None = Field(None, description="A .kicad_wks file to use instead.")
     define_vars: dict[str, str] | None = Field(None, description="Project variables to override.")
@@ -337,101 +338,105 @@ async def export_gerbers(args: GerbersInput, ctx: ToolContext) -> GerbersOutput:
         kind="file" if single else "directory",
         overwrite=args.overwrite,
     )
-    board = open_board(args.board, ctx)
-    runner = ctx.kicad.cli_runner()
-    probe = CliProbe(runner.path)
-    merged = single and await probe.has_subcommand("pcb export gerber")
-    command = "pcb export gerber" if merged else "pcb export gerbers"
+    async with board_export(args.board, ctx) as board:
+        runner = ctx.kicad.cli_runner()
+        probe = CliProbe(runner.path)
+        merged = single and await probe.has_subcommand("pcb export gerber")
+        command = "pcb export gerber" if merged else "pcb export gerbers"
 
-    wanted = args.layers
-    if wanted is None and args.layer_selection == "fabrication":
-        wanted = [la.name for la in board.layers if la.copper or la.name in FABRICATION]
-        if not wanted:
-            raise invalid("layers", "The board has no layers to fabricate.", "no_layers")
-    layers, common = _layers(args, board, wanted)
-    options = _flags(args, ctx)
-    options.switch("--no-protel-ext", not args.protel_extensions)
-    options.switch("--no-x2", not args.x2)
-    options.switch("--no-netlist", not args.netlist_attributes)
-    options.switch("--disable-aperture-macros", not args.aperture_macros)
-    options.switch("--use-drill-file-origin", args.use_drill_file_origin)
-    options.number("--precision", args.precision)
-    if args.plot_invisible_text:
-        await _require_invisible_text(command, ctx)
-        options.switch("--plot-invisible-text", True)
-    await use_variant(args.variant, command, board, options, ctx)
-    if saved_settings:
-        options.switch("--board-plot-params", True)
-    elif merged:
-        both = board.in_order([*layers, *common])
-        options.joined("--layers", both, field="layers")
-    elif single:
-        options.joined("--layers", layers[:1], field="layers")
-        rest = board.in_order([x for x in (*layers, *common) if x != layers[0]])
-        options.joined("--common-layers", rest or None, field="layers")
-    else:
-        options.joined("--layers", layers, field="layers")
-        options.joined("--common-layers", common or None, field="common_layers")
+        wanted = args.layers
+        if wanted is None and args.layer_selection == "fabrication":
+            wanted = [la.name for la in board.layers if la.copper or la.name in FABRICATION]
+            if not wanted:
+                raise invalid("layers", "The board has no layers to fabricate.", "no_layers")
+        layers, common = _layers(args, board, wanted)
+        options = _flags(args, ctx)
+        options.switch("--no-protel-ext", not args.protel_extensions)
+        options.switch("--no-x2", not args.x2)
+        options.switch("--no-netlist", not args.netlist_attributes)
+        options.switch("--disable-aperture-macros", not args.aperture_macros)
+        options.switch("--use-drill-file-origin", args.use_drill_file_origin)
+        options.number("--precision", args.precision)
+        if args.plot_invisible_text:
+            await _require_invisible_text(command, ctx)
+            options.switch("--plot-invisible-text", True)
+        await use_variant(args.variant, command, board, options, ctx)
+        if saved_settings:
+            options.switch("--board-plot-params", True)
+        elif merged:
+            both = board.in_order([*layers, *common])
+            options.joined("--layers", both, field="layers")
+        elif single:
+            options.joined("--layers", layers[:1], field="layers")
+            rest = board.in_order([x for x in (*layers, *common) if x != layers[0]])
+            options.joined("--common-layers", rest or None, field="layers")
+        else:
+            options.joined("--layers", layers, field="layers")
+            options.joined("--common-layers", common or None, field="common_layers")
 
-    gerbers: list[str] = []
-    job: list[str] = []
+        gerbers: list[str] = []
+        job: list[str] = []
 
-    def place(staged: Mapping[str, Path]) -> dict[str, Path]:
-        plots = [name for name in staged if not name.endswith(".gbrjob")]
-        expected = 1 if single else len(layers)
-        if not plots or (len(plots) != expected and not saved_settings):
-            raise _unexpected_count(expected, plots)
-        if single:
-            gerbers.append(str(target))
-            return {plots[0]: target}
-        gerbers.extend(str(target / name) for name in sorted(plots))
-        job.extend(str(target / name) for name in staged if name not in plots)
-        return {name: target / name for name in staged}
-
-    if merged:
-        gerbers.append(str(target))
-        steps = [Step(command, Output("plot.gbr", target), options)]
-    else:
-        steps = [Step(command, Output("gerbers", place, "directory"), options)]
-    drills: list[str] = []
-    drill = None
-    if args.include_drill and not single:
-        shifted = args.use_drill_file_origin or (saved_settings and _saved_aux_origin(board))
-        drill = DrillFacts(origin="plot" if shifted else "absolute")
-        drill_options = (
-            Options()
-            .value("--format", "excellon", field="include_drill")
-            .value("--drill-origin", drill.origin, field="use_drill_file_origin")
-            .value("--excellon-units", "mm", field="include_drill")
-            .switch("--excellon-separate-th", True)
-        )
-
-        def place_drills(staged: Mapping[str, Path]) -> dict[str, Path]:
-            drills.extend(str(target / name) for name in sorted(staged))
+        def place(staged: Mapping[str, Path]) -> dict[str, Path]:
+            plots = [name for name in staged if not name.endswith(".gbrjob")]
+            expected = 1 if single else len(layers)
+            if not plots or (len(plots) != expected and not saved_settings):
+                raise _unexpected_count(expected, plots)
+            if single:
+                gerbers.append(str(target))
+                return {plots[0]: target}
+            gerbers.extend(str(target / name) for name in sorted(plots))
+            job.extend(str(target / name) for name in staged if name not in plots)
             return {name: target / name for name in staged}
 
-        output = Output("drill", place_drills, "directory")
-        steps.append(Step("pcb export drill", output, drill_options))
+        if merged:
+            gerbers.append(str(target))
+            steps = [Step(command, Output("plot.gbr", target), options)]
+        else:
+            steps = [Step(command, Output("gerbers", place, "directory"), options)]
+        drills: list[str] = []
+        drill = None
+        if args.include_drill and not single:
+            shifted = args.use_drill_file_origin or (saved_settings and _saved_aux_origin(board))
+            drill = DrillFacts(origin="plot" if shifted else "absolute")
+            drill_options = (
+                Options()
+                .value("--format", "excellon", field="include_drill")
+                .value("--drill-origin", drill.origin, field="use_drill_file_origin")
+                .value("--excellon-units", "mm", field="include_drill")
+                .switch("--excellon-separate-th", True)
+            )
 
-    done = await export_all(runner, steps, board.path, overwrite=args.overwrite)
-    if saved_settings:
-        layers = _plotted_layers(board, gerbers)
-        if len(layers) != len(gerbers):
-            ctx.warn("layers_not_identified", "Some plot files could not be matched to a layer.")
-    warn_unfilled_zones(board, layers, ctx, checked=args.check_zones)
-    return GerbersOutput.model_validate(
-        {
-            **export_facts(done, target, ctx),
-            "mode": args.mode,
-            "layers": layers,
-            "gerber_files": gerbers,
-            "drill_files": drills if drill else None,
-            "job_file": job[0] if job else None,
-            "emulated_single_file": not merged if single else None,
-            "drill": drill,
-            "zones_checked": args.check_zones,
-        }
-    )
+            def place_drills(staged: Mapping[str, Path]) -> dict[str, Path]:
+                drills.extend(str(target / name) for name in sorted(staged))
+                return {name: target / name for name in staged}
+
+            output = Output("drill", place_drills, "directory")
+            steps.append(Step("pcb export drill", output, drill_options))
+
+        done = await export_all(
+            runner, steps, board.path, overwrite=args.overwrite, checked=board.checked
+        )
+        if saved_settings:
+            layers = _plotted_layers(board, gerbers)
+            if len(layers) != len(gerbers):
+                ctx.warn(
+                    "layers_not_identified", "Some plot files could not be matched to a layer."
+                )
+        warn_unfilled_zones(board, layers, ctx, checked=args.check_zones)
+        return GerbersOutput.model_validate(
+            {
+                **export_facts(done, target, ctx),
+                "mode": args.mode,
+                "layers": layers,
+                "gerber_files": gerbers,
+                "drill_files": drills if drill else None,
+                "job_file": job[0] if job else None,
+                "emulated_single_file": not merged if single else None,
+                "drill": drill,
+                "zones_checked": args.check_zones,
+            }
+        )
 
 
 def _saved_aux_origin(board: SavedBoard) -> bool:
@@ -486,54 +491,62 @@ async def _plot(
     await probe.require(command, *options.flags)
     directory = per_layer or (output_kind(command, await probe.major(), [mode_flag]) == "directory")
     output = Output("plots", place, "directory") if directory else Output(f"plot{suffix}", target)
-    done = await export(runner, command, board.path, output, options, overwrite=args.overwrite)
+    done = await export(
+        runner,
+        command,
+        board.path,
+        output,
+        options,
+        overwrite=args.overwrite,
+        checked=board.checked,
+    )
     warn_unfilled_zones(board, [*plotted, *common], ctx, checked=args.check_zones)
     return done, {**export_facts(done, target, ctx), "layers": plotted}
 
 
 async def export_pcb_pdf(args: PdfInput, ctx: ToolContext) -> LookOutput:
-    board = open_board(args.board, ctx)
-    options = _flags(args, ctx)
-    options.value("--bg-color", args.background_color, field="background_color")
-    options.switch("--no-property-popups", args.exclude_property_popups)
-    _, facts = await _plot(
-        args,
-        ctx,
-        board,
-        "pcb export pdf",
-        args.output,
-        _layers(args, board, args.layers),
-        options,
-        f"--mode-{args.mode}",
-        per_layer=args.mode == "separate",
-    )
-    return LookOutput.model_validate(
-        {**facts, "mode": args.mode, "black_and_white": args.black_and_white}
-    )
+    async with board_export(args.board, ctx) as board:
+        options = _flags(args, ctx)
+        options.value("--bg-color", args.background_color, field="background_color")
+        options.switch("--no-property-popups", args.exclude_property_popups)
+        _, facts = await _plot(
+            args,
+            ctx,
+            board,
+            "pcb export pdf",
+            args.output,
+            _layers(args, board, args.layers),
+            options,
+            f"--mode-{args.mode}",
+            per_layer=args.mode == "separate",
+        )
+        return LookOutput.model_validate(
+            {**facts, "mode": args.mode, "black_and_white": args.black_and_white}
+        )
 
 
 async def export_pcb_svg(args: SvgInput, ctx: ToolContext) -> LookOutput:
-    board = open_board(args.board, ctx)
-    options = _flags(args, ctx)
-    if args.page_size is not None:
-        sizes = ("page_with_frame", "page", "board_only")
-        options.number("--page-size-mode", sizes.index(args.page_size))
-    options.switch("--fit-page-to-board", args.fit_page_to_board)
-    options.switch("--exclude-drawing-sheet", args.exclude_drawing_sheet)
-    _, facts = await _plot(
-        args,
-        ctx,
-        board,
-        "pcb export svg",
-        args.output,
-        _layers(args, board, args.layers),
-        options,
-        f"--mode-{args.mode}",
-        per_layer=args.mode == "multi",
-    )
-    return LookOutput.model_validate(
-        {**facts, "mode": args.mode, "black_and_white": args.black_and_white}
-    )
+    async with board_export(args.board, ctx) as board:
+        options = _flags(args, ctx)
+        if args.page_size is not None:
+            sizes = ("page_with_frame", "page", "board_only")
+            options.number("--page-size-mode", sizes.index(args.page_size))
+        options.switch("--fit-page-to-board", args.fit_page_to_board)
+        options.switch("--exclude-drawing-sheet", args.exclude_drawing_sheet)
+        _, facts = await _plot(
+            args,
+            ctx,
+            board,
+            "pcb export svg",
+            args.output,
+            _layers(args, board, args.layers),
+            options,
+            f"--mode-{args.mode}",
+            per_layer=args.mode == "multi",
+        )
+        return LookOutput.model_validate(
+            {**facts, "mode": args.mode, "black_and_white": args.black_and_white}
+        )
 
 
 async def export_pcb_dxf(args: DxfInput, ctx: ToolContext) -> DxfOutput:
@@ -544,58 +557,60 @@ async def export_pcb_dxf(args: DxfInput, ctx: ToolContext) -> DxfOutput:
             capability="cli_dxf_kicad_font",
             detected=await CliProbe(ctx.kicad.cli_runner().path).version(),
         )
-    board = open_board(args.board, ctx)
-    options = _flags(args, ctx)
-    options.value("--output-units", args.output_units, field="output_units")
-    options.switch("--use-contours", args.use_contours)
-    options.switch("--use-drill-origin", args.use_drill_origin)
-    done, facts = await _plot(
-        args,
-        ctx,
-        board,
-        "pcb export dxf",
-        args.output,
-        _layers(args, board, args.layers),
-        options,
-        f"--mode-{args.mode}",
-        per_layer=args.mode == "multi",
-    )
-    if not all(b"$INSUNITS" in path.read_bytes() for path in done.files):
-        ctx.warn(
-            "dxf_units_not_stated",
-            "This KiCad does not write the unit into a DXF file. Import it as "
-            f"{args.output_units}.",
+    async with board_export(args.board, ctx) as board:
+        options = _flags(args, ctx)
+        options.value("--output-units", args.output_units, field="output_units")
+        options.switch("--use-contours", args.use_contours)
+        options.switch("--use-drill-origin", args.use_drill_origin)
+        done, facts = await _plot(
+            args,
+            ctx,
+            board,
+            "pcb export dxf",
+            args.output,
+            _layers(args, board, args.layers),
+            options,
+            f"--mode-{args.mode}",
+            per_layer=args.mode == "multi",
         )
-    return DxfOutput.model_validate({**facts, "mode": args.mode, "output_units": args.output_units})
+        if not all(b"$INSUNITS" in path.read_bytes() for path in done.files):
+            ctx.warn(
+                "dxf_units_not_stated",
+                "This KiCad does not write the unit into a DXF file. Import it as "
+                f"{args.output_units}.",
+            )
+        return DxfOutput.model_validate(
+            {**facts, "mode": args.mode, "output_units": args.output_units}
+        )
 
 
 async def export_pcb_ps(args: PsInput, ctx: ToolContext) -> PsOutput:
-    board = open_board(args.board, ctx)
-    given = args.model_fields_set
-    options = _flags(args, ctx)
-    options.number("--x-scale-factor", args.x_scale if "x_scale" in given else None)
-    options.number("--y-scale-factor", args.y_scale if "y_scale" in given else None)
-    correction = args.track_width_correction if "track_width_correction" in given else None
-    options.number("--track-width-correction", correction)
-    options.switch("--force-a4", args.force_a4)
-    # Checked first, because KiCad 9 lacks the whole command and not only some of its options.
-    await CliProbe(ctx.kicad.cli_runner().path).require("pcb export ps")
-    _, facts = await _plot(
-        args,
-        ctx,
-        board,
-        "pcb export ps",
-        args.output,
-        _layers(args, board, args.layers),
-        options,
-        "--mode-multi" if args.mode == "separate" else "--mode-single",
-        per_layer=args.mode == "separate",
-    )
-    return PsOutput.model_validate(
-        {
-            **facts,
-            "mode": args.mode,
-            "scale": ScaleFacts(x=args.x_scale, y=args.y_scale),
-            "track_width_correction": args.track_width_correction,
-        }
-    )
+    async with board_export(args.board, ctx) as board:
+        given = args.model_fields_set
+        options = _flags(args, ctx)
+        options.number("--x-scale-factor", args.x_scale if "x_scale" in given else None)
+        options.number("--y-scale-factor", args.y_scale if "y_scale" in given else None)
+        correction = args.track_width_correction if "track_width_correction" in given else None
+        options.number("--track-width-correction", correction)
+        options.switch("--force-a4", args.force_a4)
+        # Checked first, because KiCad 9 lacks the whole command and not only some of its options.
+        await CliProbe(ctx.kicad.cli_runner().path).require("pcb export ps")
+        _, facts = await _plot(
+            args,
+            ctx,
+            board,
+            "pcb export ps",
+            args.output,
+            _layers(args, board, args.layers),
+            options,
+            "--mode-multi" if args.mode == "separate" else "--mode-single",
+            per_layer=args.mode == "separate",
+        )
+        return PsOutput.model_validate(
+            {
+                **facts,
+                "mode": args.mode,
+                "scale": ScaleFacts(x=args.x_scale, y=args.y_scale),
+                "track_width_correction": args.track_width_correction,
+            }
+        )

@@ -313,10 +313,12 @@ async def test_scn_inv_rte_026_open_files(live_r2: Path, kicad_install: SandboxI
         ("create_netclass", {"name": "Power"}),
         ("assign_net_to_class", {"net": "GND", "netclass": "Default"}),
         ("set_net_color", {"net": "GND", "color": "#FF0000"}),
-        ("add_net", {"net": "VCC"}),
     ]
     for name, args in calls:
         error = await tools.fail(name, board=str(live_r2), **args)
         assert (error["kind"], error["reason"]) == ("not_permitted", "file_open_in_kicad"), name
         assert error["path"].startswith(str(live_r2.with_suffix("")))
+    # A KiCad 10 board has no net table, open or closed, so add_net says that instead.
+    error = await tools.fail("add_net", board=str(live_r2), net="VCC")
+    assert (error["kind"], error["capability"]) == ("unsupported_capability", "board_net_table")
     assert digest(live_r2) == before

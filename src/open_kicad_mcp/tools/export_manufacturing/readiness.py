@@ -17,6 +17,7 @@ from open_kicad_mcp.kicad import fab_houses
 from open_kicad_mcp.kicad.board.model import BoardDoc
 from open_kicad_mcp.kicad.drc import BoardCheck, check_board
 from open_kicad_mcp.kicad.export import input_path
+from open_kicad_mcp.kicad.live_copy import CheckedBoard, board_for_check
 from open_kicad_mcp.kicad.safety import kicad_lock_path
 from open_kicad_mcp.kicad.sexpr import read_bytes
 from open_kicad_mcp.server import ToolContext
@@ -86,6 +87,10 @@ class ReadinessOutput(ToolOutput):
     drc: DrcSummary | None
     issues: list[Issue]
     summary: str
+    checked_source: Literal["saved_file", "live_copy"] = Field(
+        "saved_file",
+        description="live_copy: a copy of the board open in KiCad, unsaved changes included.",
+    )
 
 
 def _issue(severity: Severity, code: str, message: str, fix: str) -> Issue:
@@ -194,20 +199,22 @@ def _drc_issues(result: BoardCheck) -> tuple[DrcSummary, list[Issue]]:
     return summary, issues
 
 
-async def validate_for_manufacturing(args: ReadinessInput, ctx: ToolContext) -> ReadinessOutput:
-    path = input_path(args.board, "board", ".kicad_pcb", ctx.settings)
-    fab, source = resolve_fab_house(args.fab_house, path, ctx)
-    if kicad_lock_path(path).exists():
-        ctx.warn("open_in_kicad", f"KiCad has {path.name} open; the saved file was checked.")
-    board = BoardDoc.parse(read_bytes(path), file_revision, path=str(path))
-    audit = manufacturing(path, board, fab, source)
+async def _check(
+    args: ReadinessInput,
+    ctx: ToolContext,
+    checked: CheckedBoard,
+    fab: fab_houses.FabHouse,
+    source: str,
+) -> tuple[BoardDoc, BoardAudit, DrcSummary | None, list[Issue]]:
+    """The board audit and the DRC, on the file that ``checked`` names."""
+    board = BoardDoc.parse(read_bytes(checked.board), file_revision, path=str(checked.original))
+    audit = manufacturing(checked.board, board, fab, source)
     issues = _board_issues(audit)
-
     drc = None
     try:
         result = await check_board(
             ctx.kicad.cli_runner(),
-            path,
+            checked.board,
             parity=True,
             refill=args.refill_zones,
             allowed_roots=ctx.settings.allowed_roots,
@@ -217,14 +224,26 @@ async def validate_for_manufacturing(args: ReadinessInput, ctx: ToolContext) -> 
             _issue(
                 "blocked",
                 "drc_not_run",
-                f"DRC could not run: {exc.message}",
+                f"DRC could not run: {checked.shown(exc.message)}",
                 "Make kicad-cli available and check again.",
             )
         )
     else:
+        result.gaps[:] = [(code, checked.shown(text)) for code, text in result.gaps]
         drc, found_issues = _drc_issues(result)
         issues += found_issues
+    return board, audit, drc, issues
 
+
+async def validate_for_manufacturing(args: ReadinessInput, ctx: ToolContext) -> ReadinessOutput:
+    path = input_path(args.board, "board", ".kicad_pcb", ctx.settings)
+    fab, source = resolve_fab_house(args.fab_house, path, ctx)
+    async with board_for_check(ctx, path) as checked:
+        if not checked.live and (checked.unsaved or kicad_lock_path(path).exists()):
+            why = f" {checked.unsaved}" if checked.unsaved else ""
+            message = f"KiCad has {path.name} open; the saved file was checked.{why}"
+            ctx.warn("open_in_kicad", message)
+        board, audit, drc, issues = await _check(args, ctx, checked, fab, source)
     if any(i.blocked for i in issues):
         verdict, gate = "INCOMPLETE", "blocked"
     elif any(i.severity == "error" for i in issues):
@@ -260,4 +279,5 @@ async def validate_for_manufacturing(args: ReadinessInput, ctx: ToolContext) -> 
         drc=drc,
         issues=issues,
         summary=summary,
+        checked_source=checked.source,
     )

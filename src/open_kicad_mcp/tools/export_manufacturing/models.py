@@ -21,7 +21,9 @@ from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput
 
 from .boards import (
+    BOARD,
     SavedBoard,
+    checked_board,
     destination,
     invalid,
     open_board,
@@ -33,13 +35,16 @@ from .common import ExportOutput, export_facts
 Format = Literal["step", "stpz", "brep", "xao", "glb", "stl", "ply", "vrml", "u3d", "pdf3d"]
 
 
+_ABOVE_PROJECT = re.compile(r"^(\$[{(]KIPRJMOD[})]/)?(\./)*\.\./")
+
+
 class Origin(Record):
     x: float
     y: float
 
 
 class Export3dInput(ToolInput):
-    board: str = Field(description="The saved .kicad_pcb.")
+    board: str = Field(description=BOARD)
     output: str = Field(description="File.")
     format: Format = Field("step", description="stpz, u3d and pdf3d need KiCad 10.")
     include_unspecified: bool = Field(
@@ -173,51 +178,54 @@ async def export_3d(args: Export3dInput, ctx: ToolContext) -> Export3dOutput:
         destination(args.output, args.variant), ctx.settings, overwrite=args.overwrite
     )
     models_dir = _models_dir(args, target, ctx)
-    board = open_board(args.board, ctx)
-    command = f"pcb export {'3dpdf' if args.format == 'pdf3d' else args.format}"
-    runner = ctx.kicad.cli_runner()
-    probe = CliProbe(runner.path)
-    await probe.require(command)
-    await use_variant(args.variant, command, board, options, ctx)
+    saved = open_board(args.board, ctx)
+    # A model above the project folder would be missing beside a copy, so the saved file is used.
+    async with checked_board(saved, ctx, live=not models_leave_project(saved)) as board:
+        command = f"pcb export {'3dpdf' if args.format == 'pdf3d' else args.format}"
+        runner = ctx.kicad.cli_runner()
+        probe = CliProbe(runner.path)
+        await probe.require(command)
+        await use_variant(args.variant, command, board, options, ctx)
 
-    def place(staged: Mapping[str, Path]) -> dict[str, Path]:
-        """Publish the model with its folder of part models."""
-        model = staged[target.name]
-        if not args.vrml_models_relative:  # it then names the parts by their staged paths
-            here, there = (os.fsencode(p.parent) for p in (model, target))
-            model.write_bytes(model.read_bytes().replace(here, there))
-        return {name: target.parent / name for name in staged}
+        def place(staged: Mapping[str, Path]) -> dict[str, Path]:
+            """Publish the model with its folder of part models."""
+            model = staged[target.name]
+            if not args.vrml_models_relative:  # it then names the parts by their staged paths
+                here, there = (os.fsencode(p.parent) for p in (model, target))
+                model.write_bytes(model.read_bytes().replace(here, there))
+            return {name: target.parent / name for name in staged}
 
-    if models_dir is None:
-        output = Output(f"model{_SUFFIXES.get(args.format, f'.{args.format}')}", target)
-    else:
-        output = Output("model", place, "directory", entry=target.name)
-    major = await probe.major()
-    paths = find_paths(runner.path, major)
-    done = await export(
-        runner,
-        command,
-        board.path,
-        output,
-        options,
-        overwrite=args.overwrite,
-        timeout_s=MODEL_TIMEOUT_S,
-    )
-    skipped = _skipped_models(args, board, paths, major, done.log)
-    if skipped:
-        names = ", ".join(dict.fromkeys(s.reference for s in skipped))
-        ctx.warn("models_skipped", f"The 3D models of these parts are missing: {names}.")
-    if args.include_zones:
-        outer = [x for x in board.layers.copper if args.include_inner_copper or x[:2] != "In"]
-        warn_unfilled_zones(board, outer, ctx, checked=False)
-    return Export3dOutput.model_validate(
-        {
-            **export_facts(done, target, ctx),
-            "format": args.format,
-            "complete": not skipped,
-            "skipped_models": skipped,
-        }
-    )
+        if models_dir is None:
+            output = Output(f"model{_SUFFIXES.get(args.format, f'.{args.format}')}", target)
+        else:
+            output = Output("model", place, "directory", entry=target.name)
+        major = await probe.major()
+        paths = find_paths(runner.path, major)
+        done = await export(
+            runner,
+            command,
+            board.path,
+            output,
+            options,
+            overwrite=args.overwrite,
+            timeout_s=MODEL_TIMEOUT_S,
+            checked=board.checked,
+        )
+        skipped = _skipped_models(args, board, paths, major, done.log)
+        if skipped:
+            names = ", ".join(dict.fromkeys(s.reference for s in skipped))
+            ctx.warn("models_skipped", f"The 3D models of these parts are missing: {names}.")
+        if args.include_zones:
+            outer = [x for x in board.layers.copper if args.include_inner_copper or x[:2] != "In"]
+            warn_unfilled_zones(board, outer, ctx, checked=False)
+        return Export3dOutput.model_validate(
+            {
+                **export_facts(done, target, ctx),
+                "format": args.format,
+                "complete": not skipped,
+                "skipped_models": skipped,
+            }
+        )
 
 
 def _models_dir(args: Export3dInput, target: Path, ctx: ToolContext) -> Path | None:
@@ -269,6 +277,15 @@ def _resolve(uri: str, board: SavedBoard, paths: KiCadPaths) -> Path | None:
     stock = paths.stock.get("3DMODEL")
     bases = [folder, *([stock] if stock else [])]
     return next((base / text for base in bases if (base / text).is_file()), None)
+
+
+def models_leave_project(board: SavedBoard) -> bool:
+    """Whether a model path climbs above the project folder (``${KIPRJMOD}/..`` or ``../``)."""
+    return any(
+        _ABOVE_PROJECT.match((model.get(0) or "").replace("\\", "/"))
+        for footprint in board.root.find_all("footprint")
+        for model in footprint.find_all("model")
+    )
 
 
 def _skipped_models(

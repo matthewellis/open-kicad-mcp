@@ -90,10 +90,10 @@ TOOLSETS: list[Toolset] = [
             ),
             ToolSpec(
                 name="run_drc",
-                description="Run KiCad's design rules check on a saved board, with unconnected "
-                "items "
-                "and schematic parity. It never calls a board clean when something was left "
-                "unchecked; the warnings say what.",
+                description="Run KiCad's design rules check on a board, with unconnected items "
+                "and schematic parity. A board open in KiCad is checked with its unsaved changes. "
+                "It never calls a board clean when something was left unchecked; the warnings "
+                "say what.",
                 input=RunDrcInput,
                 output=DrcOutput,
                 handler=run_drc,

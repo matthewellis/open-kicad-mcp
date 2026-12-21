@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the exports of a saved board share: layers, variants and the check for unfilled zones."""
+"""What the exports of a board share: the board read, layers, variants and unfilled zones."""
 
 from __future__ import annotations
 
+import contextlib
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -13,10 +14,14 @@ from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.kicad.board.layers import LayerTable, is_copper
 from open_kicad_mcp.kicad.cli import CliProbe
 from open_kicad_mcp.kicad.export import Options, input_path
+from open_kicad_mcp.kicad.live_copy import CheckedBoard, board_for_check
 from open_kicad_mcp.kicad.sexpr import Node, parse, read_bytes
 from open_kicad_mcp.server import ToolContext
 
 from .variants import require_registered
+
+#: The ``board`` input of a board export.
+BOARD = "The .kicad_pcb. When KiCad has it open, the board as shown there is exported."
 
 
 def invalid(field: str, message: str, reason: str, **fields: Any) -> OkmError:
@@ -25,8 +30,12 @@ def invalid(field: str, message: str, reason: str, **fields: Any) -> OkmError:
 
 @dataclass(frozen=True)
 class SavedBoard:
+    """A board to export: the user's path, and what kicad-cli will read."""
+
     path: Path
     root: Node
+    #: The file kicad-cli reads (:func:`board_export`), or None before the choice is made.
+    checked: CheckedBoard | None = None
 
     @property
     def layers(self) -> LayerTable:
@@ -56,6 +65,29 @@ def open_board(raw: str, ctx: ToolContext) -> SavedBoard:
     if root.head != "kicad_pcb":
         raise invalid("board", f"{path.name} is not a KiCad board.", "wrong_file_type")
     return SavedBoard(path, root)
+
+
+@contextlib.asynccontextmanager
+async def board_export(
+    raw: str, ctx: ToolContext, *, live: bool = True
+) -> AsyncIterator[SavedBoard]:
+    """The board to export, for the length of the block: a copy of the board open in KiCad,
+    unsaved changes included, or the saved file (verification convention 8)."""
+    async with checked_board(open_board(raw, ctx), ctx, live=live) as board:
+        yield board
+
+
+@contextlib.asynccontextmanager
+async def checked_board(
+    board: SavedBoard, ctx: ToolContext, *, live: bool = True
+) -> AsyncIterator[SavedBoard]:
+    """``board`` as :func:`board_export` gives it, once its path has been checked."""
+    async with board_for_check(ctx, board.path, live=live) as checked:
+        if checked.live:
+            root = parse(read_bytes(checked.board), path=board.path).root
+            yield SavedBoard(board.path, root, checked)
+        else:
+            yield replace(board, checked=checked)
 
 
 async def use_variant(
@@ -92,6 +124,8 @@ def warn_unfilled_zones(
                 missing[_net(zone), layer] += 1
     if not missing:
         return
+    live = board.checked is not None and board.checked.live
+    where, save = ("board open in KiCad", "") if live else ("saved board", " and save")
     lines = [
         f"{net} on {layer}" + (f" ({count} zones)" if count > 1 else "")
         for (net, layer), count in missing.items()
@@ -100,8 +134,8 @@ def warn_unfilled_zones(
         lines = [*lines[:10], f"{len(lines) - 10} more"]
     ctx.warn(
         "zones_not_filled",
-        f"These copper zones are not filled in the saved board, so they were exported without "
-        f"copper: {', '.join(lines)}. Fill all zones in KiCad and save, then export again. With "
+        f"These copper zones are not filled in the {where}, so they were exported without "
+        f"copper: {', '.join(lines)}. Fill all zones in KiCad{save}, then export again. With "
         "KiCad 10, check_zones fills them for the tools that have that option.",
     )
 

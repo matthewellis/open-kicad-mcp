@@ -20,12 +20,13 @@ from open_kicad_mcp.kicad.board import BoardDoc, board_path, item_id
 from open_kicad_mcp.kicad.board.items import point_of
 from open_kicad_mcp.kicad.board.schemas import BoardPath
 from open_kicad_mcp.kicad.git import Git
+from open_kicad_mcp.kicad.live_copy import board_for_check
 from open_kicad_mcp.kicad.sexpr import read_bytes
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
 from .common import Point
-from .drc import unsaved_work
+from .drc import CheckedSource
 
 GIT_TIMEOUT_S = 60
 _NO_NET = "<no net>"
@@ -71,6 +72,10 @@ class AuditViaNetsOutput(ToolOutput):
     removed_count: int
     removed: list[ViaRecord]
     summary: str
+    checked_source: CheckedSource = Field(
+        "saved_file",
+        description="live_copy: a copy of the board open in KiCad, unsaved changes included.",
+    )
 
 
 @dataclass(frozen=True)
@@ -201,9 +206,10 @@ async def audit_via_nets(args: AuditViaNetsInput, ctx: ToolContext) -> AuditViaN
         data, label = read_bytes(file), str(file)
     else:
         data, label = await _from_git(path, wanted)
-    old, new = _vias(data, label), _vias(read_bytes(path), path.name)
-    if unsaved := await unsaved_work(ctx, path):
-        ctx.warn("unsaved_editor_changes_not_checked", unsaved)
+    old = _vias(data, label)
+    async with board_for_check(ctx, path) as source:
+        new = _vias(read_bytes(source.board), path.name)
+    source.warn(ctx)
     pairs, removed, added = _match(old, new)
     changed = [
         NetChange(
@@ -248,4 +254,5 @@ async def audit_via_nets(args: AuditViaNetsInput, ctx: ToolContext) -> AuditViaN
         removed_count=len(removed),
         removed=[v.record() for v in removed],
         summary=summary,
+        checked_source=source.source,
     )

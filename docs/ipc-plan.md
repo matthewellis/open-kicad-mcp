@@ -122,6 +122,8 @@ The phases split into small, independent pieces of work. The main session acts a
 
 ### Waves
 
+**Status (2026-12-21):** Waves 1 and 2 are done and merged. The probes (P1 to P3), schematic messages (S1), live net rename (N1), live tuning rebuild and zone subset refill (T1), and live copies for checks (L1) and exports (L2) are in; C1 and C2 were cancelled by P1's finding. The decision log has an entry for each. Wave 3 waits for Phase 0 (a newer 10.0.x installed and measured).
+
 Work runs in waves. Inside a wave every agent runs at the same time; a wave starts when the probes it depends on have reported.
 
 **Wave 1: probes and small fixes (4 agents, all at once)**

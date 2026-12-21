@@ -4,7 +4,9 @@
 The file route writes KiCad 10's ``(generated (type tuning_pattern) ...)`` object, in the token
 form that a sandboxed KiCad 10.0.6 loads and writes back (docs/decision-log.md, 2026-12-18), with
 the meander's tracks and arcs as its members. KiCad's API has no tuning-pattern type, so live the
-tracks are created in a plain group instead (warning ``generator_not_created``).
+tracks are created in a plain group instead (warning ``generator_not_created``). Live,
+``rebuild_all`` selects the generators and runs KiCad's ``regenerateSelected`` action on them, then
+reads the patterns back (docs/decision-log.md, 2026-12-19).
 """
 
 from __future__ import annotations
@@ -17,8 +19,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from kipy.errors import ApiError
-from kipy.proto.common.commands import editor_commands_pb2 as commands
 from pydantic import Field
 
 from open_kicad_mcp.errors import ErrorKind, OkmError
@@ -31,7 +31,9 @@ from open_kicad_mcp.kicad.board import (
     item_id,
     read_board,
 )
-from open_kicad_mcp.kicad.board.access import board_path, edit_board, open_live_board
+from open_kicad_mcp.kicad.board.access import BoardRead, board_path, edit_board
+from open_kicad_mcp.kicad.board.actions import REGENERATE_SELECTED as REGENERATE
+from open_kicad_mcp.kicad.board.actions import require_measured, run_on_items
 from open_kicad_mcp.kicad.board.contact import (
     CopperMap,
     Shape,
@@ -48,7 +50,6 @@ from open_kicad_mcp.kicad.board.routing import create
 from open_kicad_mcp.kicad.board.schemas import BoardEditInput, BoardEditOutput
 from open_kicad_mcp.kicad.custom_rules import Constraint, parse_rules
 from open_kicad_mcp.kicad.documents import new_uuid
-from open_kicad_mcp.kicad.ipc import IpcTransportError
 from open_kicad_mcp.kicad.netclasses import NetClasses
 from open_kicad_mcp.kicad.sexpr import Node, build, sym
 from open_kicad_mcp.server import ToolContext
@@ -63,7 +64,6 @@ MODES: dict[str, Kind] = {"single": "single", "diff_pair": "diff_pair", "diff_pa
 MODE_OF = {kind: mode for mode, kind in MODES.items()}
 #: Suffixes of the two nets of a differential pair, positive first.
 PAIRS = (("_P", "_N"), ("+", "-"), ("P", "N"))
-REGENERATE = "pcbnew.Generator.regenerateAllTuning"
 GROUP_NAME = "Tuning Pattern"
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
@@ -1072,7 +1072,7 @@ async def _rebuild_all(
 ) -> SetTuningPatternOutput:
     read = await read_board(ctx, args.board)
     if read.source == "live":
-        return await _regenerate_live(ctx, args, read.board.revision)
+        return await _regenerate_live(ctx, args, read)
     context = Context.of(path, read.board)
 
     def plan(edit: BoardEdit) -> list[Pattern]:
@@ -1115,34 +1115,165 @@ def _skipped(gen: Node) -> Pattern:
 
 
 async def _regenerate_live(
-    ctx: ToolContext, args: SetTuningPatternInput, revision: str
+    ctx: ToolContext, args: SetTuningPatternInput, read: BoardRead
 ) -> SetTuningPatternOutput:
-    live = await open_live_board(ctx, args.board)
-    request = commands.RunAction(action=REGENERATE)
-    try:
-        reply: Any = await live.ipc.call(lambda c: c.send(request, commands.RunActionResponse), 30)
-    except (IpcTransportError, ApiError) as exc:
+    """Let KiCad rebuild every tuning pattern from its stored parameters, then read them back."""
+    live = read.live
+    assert live is not None
+    await require_measured(live, "rebuild tuning patterns")
+    before = read.board
+    if args.expected_revision not in (None, before.revision):
         raise OkmError(
-            ErrorKind.OUTCOME_UNCERTAIN,
-            "KiCad may have rebuilt the tuning patterns, but its reply was lost.",
-            operation="set_tuning_pattern",
-            reason="reply_lost",
-        ) from exc
-    if reply.status != commands.RunActionStatus.RAS_OK:
-        raise OkmError(
-            ErrorKind.UNSUPPORTED_CAPABILITY,
-            "This KiCad cannot rebuild tuning patterns through its API.",
-            capability="ipc_run_action",
-            kicad_response=commands.RunActionStatus.Name(reply.status),
+            ErrorKind.CONFLICT,
+            f"{live.path.name} changed since it was read.",
+            reason="revision_mismatch",
+            expected_revision=args.expected_revision,
+            current_revision=before.revision,
         )
-    ctx.warn(
-        "outcome_uncertain",
-        f"KiCad took {REGENERATE} but does not say what it rebuilt; read the board to see.",
+    wanted = [g for g in before.root.find_all("generated") if _is_tuning(g)]
+    if not wanted:
+        return SetTuningPatternOutput(
+            rebuilt=[], source="live", revision=before.revision, changed=False
+        )
+    uuids = [item_id(g) or "" for g in wanted]
+    was = {uuid: _signature(before, g) for uuid, g in zip(uuids, wanted, strict=True)}
+    stale = [uuid for uuid, g in zip(uuids, wanted, strict=True) if _stale(g)]
+    await run_on_items(
+        live, uuids, REGENERATE, operation="set_tuning_pattern", warn=ctx.warn, timeout_s=60
     )
-    after = await read_board(ctx, args.board)
+    after = await live.snapshot()
+    found = {item_id(g): g for g in after.root.find_all("generated") if _is_tuning(g)}
+    missing = [uuid for uuid in uuids if uuid not in found]
+    same = [uuid for uuid in uuids if uuid in found and _signature(after, found[uuid]) == was[uuid]]
+    moved = len(same) + len(missing) < len(uuids)
+    if missing or set(stale) & set(same):
+        error = OkmError(
+            ErrorKind.OUTCOME_UNCERTAIN if moved or missing else ErrorKind.UNSUPPORTED_CAPABILITY,
+            "KiCad took the rebuild but left out-of-date tuning patterns as they were."
+            if not missing
+            else "Tuning patterns are missing from the board after KiCad's rebuild.",
+            reason="patterns_missing" if missing else "rebuild_not_applied",
+            operation="set_tuning_pattern",
+            capability="ipc_run_action",
+            board_state="changed" if moved or missing else "unchanged",
+            not_rebuilt=sorted(set(stale) & set(same)),
+            missing=missing,
+            hint=f"Check the patterns in KiCad, or close {live.path.name} and retry so that this "
+            "server rebuilds them in the file.",
+        )
+        raise error
+    measure = Measure(after, ctx)
+    rebuilt = [_read_back(after, found[uuid], measure) for uuid in uuids]
+    changed = len(same) < len(uuids)
+    if changed:
+        ctx.warn(
+            "kicad_drew_pattern",
+            "KiCad rebuilt the meanders in its own shape, which can differ from what this "
+            "server draws for the same parameters.",
+        )
+        ctx.warn(
+            "redo_loses_pattern",
+            "Undo in KiCad takes the rebuild back in one step, but a redo after that loses the "
+            "tuning pattern (a KiCad issue): rebuild again instead of redoing.",
+        )
     return SetTuningPatternOutput(
-        rebuilt=[],
-        source="live",
-        revision=after.board.revision,
-        changed=after.board.revision != revision,
+        rebuilt=rebuilt, source="live", revision=after.revision, changed=changed
+    )
+
+
+def _is_tuning(gen: Node) -> bool:
+    return gen.value_of("type") == "tuning_pattern" and bool(item_id(gen))
+
+
+def _signature(board: BoardDoc, gen: Node) -> tuple[Any, ...]:
+    """What a rebuild can change: the member copper and KiCad's record of the result."""
+    pieces = []
+    for node in _members(board, gen):
+        ends = tuple(_key(point_of(node, h)) for h in ("start", "mid", "end") if node.find(h))
+        pieces.append((node.head, node.value_of("layer") or "", board.net_of(node) or "", ends))
+    recorded = tuple(gen.value_of(h) for h in ("last_status", "last_tuning_length"))
+    return tuple(sorted(pieces)), recorded
+
+
+def _stale(gen: Node) -> bool:
+    """A length pattern that KiCad last recorded as tuned, at a length its target now rules out."""
+    if gen.value_of("is_time_domain") == "yes" or gen.value_of("tuning_mode") == "diff_pair_skew":
+        return False
+    values = [
+        gen.value_of(h) for h in ("last_tuning_length", "target_length_min", "target_length_max")
+    ]
+    try:
+        last, low, high = (float(v) for v in values if v is not None)
+    except ValueError:
+        return False
+    return gen.value_of("last_status") == "tuned" and not low - 1e-6 <= last <= high + 1e-6
+
+
+def _shape(members: Sequence[Node], origin: Point | None, end: Point | None) -> tuple[float, int]:
+    """How far the copper strays from the base line, and how many loops reach out from it.
+
+    A loop is counted by its top: the connected pieces that lie in the outer half of the
+    amplitude, whatever shape KiCad gave the corners.
+    """
+    if origin is None or end is None or math.dist(origin, end) == 0:
+        return 0.0, 0
+    axis = mm.unit(mm.sub(end, origin))
+
+    def off(p: Point) -> float:
+        return abs(mm.cross(axis, mm.sub(p, origin)))
+
+    ends = [(point_of(n, "start"), point_of(n, "end")) for n in members]
+    amplitude = max((off(p) for pair in ends for p in pair), default=0.0)
+    if amplitude <= 0:
+        return 0.0, 0
+    parent: dict[tuple[int, int], tuple[int, int]] = {}
+
+    def root(k: tuple[int, int]) -> tuple[int, int]:
+        while parent.setdefault(k, k) != k:
+            k = parent[k]
+        return k
+
+    for a, b in ends:
+        if min(off(a), off(b)) > amplitude / 2:
+            parent[root(_key(a))] = root(_key(b))
+    return amplitude, len({root(k) for k in list(parent)})
+
+
+_STATUS: dict[str, Literal["tuned", "too_short", "too_long"]] = {
+    "tuned": "tuned",
+    "too_long": "too_long",
+    "too long": "too_long",
+    "too_short": "too_short",
+    "too short": "too_short",
+}
+
+
+def _read_back(board: BoardDoc, gen: Node, measure: Measure) -> Pattern:
+    """A pattern as KiCad left it: its stored target, and the copper measured on the board."""
+    stored = _stored(gen)
+    members = _members(board, gen)
+    nets = list(dict.fromkeys(board.net_of(n) or "" for n in members))
+    if not nets:
+        nets = [gen.value_of("last_netname") or ""]
+    achieved = sum(_net_length(measure, n) for n in nets) / len(nets)
+    target: Row = stored["target"]
+    error = achieved - target["length"] if "length" in target else None
+    origin = _origin(gen)
+    end_node = gen.find("end")
+    end_xy = end_node.find("xy") if end_node is not None else None
+    end = (end_xy.get_float(0) or 0.0, end_xy.get_float(1) or 0.0) if end_xy else None
+    amplitude, tops = _shape(members, origin, end)
+    points = [point_of(n, h) for n in members for h in ("start", "end")]
+    box = Box.around(points)
+    return Pattern(
+        uuid=item_id(gen),
+        kind=stored["kind"],
+        nets=nets,
+        target=target,
+        achieved_length=round(achieved, 6),
+        error=None if error is None else round(error, 6),
+        status=_STATUS.get(gen.value_of("last_status") or "", "blocked"),
+        meander_count=tops // len(nets),
+        amplitude=round(amplitude, 6),
+        bbox=None if box is None else box.to_dict(),
     )

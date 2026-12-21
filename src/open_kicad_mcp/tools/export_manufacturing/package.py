@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import io
 import os
@@ -22,6 +23,7 @@ from open_kicad_mcp.kicad.board.access import open_live_board
 from open_kicad_mcp.kicad.board.model import BoardDoc
 from open_kicad_mcp.kicad.cli import CliProbe, Output, publish_files
 from open_kicad_mcp.kicad.export import Exported, Options, export, input_path, output_path
+from open_kicad_mcp.kicad.live_copy import CheckedBoard, board_for_check
 from open_kicad_mcp.kicad.netlist import natural_key
 from open_kicad_mcp.kicad.schematic import Hierarchy
 from open_kicad_mcp.kicad.schematic.variants import resolve
@@ -91,7 +93,9 @@ class PackageInput(ToolInput):
         "<project>/.okm/cpl-corrections.json when it exists.",
     )
     expected_revision: str | None = Field(
-        None, description="The saved board's revision must be this one."
+        None,
+        description="The saved board's revision must be this one. The saved board is then "
+        "exported, even when KiCad has unsaved changes.",
     )
     overwrite: bool = True
 
@@ -161,7 +165,10 @@ class PackageOutput(ToolOutput):
     output_dir: str
     files: list[str] = Field(description="Relative to output_dir, sorted.")
     parts: list[PackagePart]
-    board_source: Literal["live_snapshot", "saved_file"]
+    board_source: Literal["live_snapshot", "live_copy", "saved_file"] = Field(
+        description="live_snapshot for JLCPCB assembly; otherwise live_copy when a copy of the "
+        "board open in KiCad was exported, unsaved changes included."
+    )
     board_revision: str
     schematic_source: SchematicSource | None
     designator_check: DesignatorReport | None
@@ -338,12 +345,25 @@ async def export_manufacturing_package(args: PackageInput, ctx: ToolContext) -> 
     )
     dnp = _variant_dnp(design, args.variant)
 
-    with tempfile.TemporaryDirectory(prefix="okm-package-") as private:
-        # 2. JLCPCB assembly works from one capture of the open board.
+    async with contextlib.AsyncExitStack() as stack:
+        private = stack.enter_context(tempfile.TemporaryDirectory(prefix="okm-package-"))
+        # 2. JLCPCB assembly works from one capture of the open board, the others from a copy of
+        # the board open in KiCad, unless the saved revision was asked for.
         source = board_path
         captured = None
+        checked: CheckedBoard | None = None
         board = BoardDoc.parse(saved_data, file_revision, path=str(board_path))
         revision = saved_revision
+        if not jlc_assembly:
+            live = args.expected_revision is None
+            checked = await stack.enter_async_context(board_for_check(ctx, board_path, live=live))
+            if checked.live:
+                board = BoardDoc.parse(
+                    read_bytes(checked.board), file_revision, path=str(board_path)
+                )
+                revision = board.revision
+            elif message := checked.open_in_kicad():
+                ctx.warn("open_in_kicad", message)
         if jlc_assembly:
             live = await open_live_board(ctx, str(board_path))
             captured = await capture(live, dnp)
@@ -365,7 +385,12 @@ async def export_manufacturing_package(args: PackageInput, ctx: ToolContext) -> 
         layers = _gerber_layers(args, board)
         options = Options().joined("--layers", layers, field="gerber_layers")
         done = await export(
-            runner, "pcb export gerbers", source, Output("gerbers", None, "directory"), options
+            runner,
+            "pcb export gerbers",
+            source,
+            Output("gerbers", None, "directory"),
+            options,
+            checked=checked,
         )
         gerbers = package.add(done, "gerbers", "gerbers/")
         parts.append(PackagePart(kind="gerbers", paths=gerbers, details={"layers": layers}))
@@ -379,7 +404,12 @@ async def export_manufacturing_package(args: PackageInput, ctx: ToolContext) -> 
             .switch("--excellon-separate-th", True)
         )
         done = await export(
-            runner, "pcb export drill", source, Output("drill", None, "directory"), options
+            runner,
+            "pcb export drill",
+            source,
+            Output("drill", None, "directory"),
+            options,
+            checked=checked,
         )
         drills = package.add(done, "drill", "gerbers/")
         parts.append(PackagePart(kind="drill", paths=drills, details={"separate_plated": True}))
@@ -401,7 +431,9 @@ async def export_manufacturing_package(args: PackageInput, ctx: ToolContext) -> 
             if args.variant is not None:
                 await CliProbe(runner.path).require("pcb export pos", "--variant")
                 options.value("--variant", args.variant, field="variant")
-            done = await export(runner, "pcb export pos", source, Output("pos", None), options)
+            done = await export(
+                runner, "pcb export pos", source, Output("pos", None), options, checked=checked
+            )
             positions = done.contents["pos"].decode("utf-8", "replace")
             if captured is not None:
                 rows = [r for r in _position_rows(positions) if r.get("Ref") not in dnp]
@@ -515,7 +547,11 @@ async def export_manufacturing_package(args: PackageInput, ctx: ToolContext) -> 
         output_dir=str(target),
         files=sorted(package.files),
         parts=parts,
-        board_source="live_snapshot" if captured is not None else "saved_file",
+        board_source="live_snapshot"
+        if captured is not None
+        else checked.source
+        if checked
+        else "saved_file",
         board_revision=revision,
         schematic_source=_schematic_source(design),
         designator_check=None if check is None else _report(check),

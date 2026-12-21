@@ -18,15 +18,23 @@ from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.handles import file_revision
 from open_kicad_mcp.kicad.cli import CliProbe, Output, publish_data
 from open_kicad_mcp.kicad.export import Options, export, input_path, output_path
+from open_kicad_mcp.kicad.live_copy import board_for_check
 from open_kicad_mcp.kicad.netlist import natural_key
-from open_kicad_mcp.kicad.safety import kicad_lock_path
 from open_kicad_mcp.kicad.schematic.hierarchy import load_project, node_property, walk_hierarchy
 from open_kicad_mcp.kicad.sexpr import Node, parse, read_bytes
 from open_kicad_mcp.projects import resolve_project
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import ToolInput, ToolOutput
 
-from .common import CliRun, SourceFile, WrittenFile, export_facts, read_design
+from .common import (
+    CHECKED_SOURCE,
+    CheckedSource,
+    CliRun,
+    SourceFile,
+    WrittenFile,
+    export_facts,
+    read_design,
+)
 from .variants import require_registered, require_trustworthy
 
 
@@ -79,6 +87,9 @@ class ExportBomOutput(ToolOutput):
     row_count: int
     designator_count: int | None = Field(description="Null when no column holds references.")
     excluded_from_bom: list[str] | None = Field(None, description="For source board.")
+    checked_source: CheckedSource | None = Field(
+        default=None, description=f"For source board. {CHECKED_SOURCE}"
+    )
 
 
 _EITHER = {"source", "output", "exclude_dnp", "overwrite", "format"}
@@ -100,7 +111,7 @@ async def export_bom(args: ExportBomInput, ctx: ToolContext) -> ExportBomOutput:
     raw = args.output.replace("${VARIANT}", args.variant or "${VARIANT}")
     target = output_path(raw, ctx.settings, overwrite=args.overwrite)
     if args.source == "board":
-        return _board_bom(args, target, ctx)
+        return await _board_bom(args, target, ctx)
     return await _schematic_bom(args, target, ctx)
 
 
@@ -306,12 +317,13 @@ def _part(node: Node) -> _Part:
     )
 
 
-def _board_bom(args: ExportBomInput, target: Path, ctx: ToolContext) -> ExportBomOutput:
+async def _board_bom(args: ExportBomInput, target: Path, ctx: ToolContext) -> ExportBomOutput:
     """A-EXP-06."""
     path = input_path(args.board or "", "board", ".kicad_pcb", ctx.settings)
-    data = read_bytes(path)
-    if kicad_lock_path(path).exists():
-        ctx.warn("open_in_kicad", f"KiCad has {path.name} open. The saved file was read.")
+    async with board_for_check(ctx, path) as checked:
+        data = read_bytes(checked.board)
+    if message := checked.open_in_kicad("read"):
+        ctx.warn("open_in_kicad", message)
     found = (_part(n) for n in parse(data, path=path).root.find_all("footprint"))
     parts = sorted(found, key=lambda p: natural_key(p.reference))
     excluded = [p.reference for p in parts if "exclude_from_bom" in p.flags]
@@ -358,4 +370,5 @@ def _board_bom(args: ExportBomInput, target: Path, ctx: ToolContext) -> ExportBo
         row_count=len(rows),
         designator_count=len(parts),
         excluded_from_bom=excluded,
+        checked_source=checked.source,
     )
