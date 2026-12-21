@@ -715,3 +715,10 @@ The owner approved working through M1 to M14 without stopping after each one, wi
 - Zones whose net changes lose their fill (`zone_unfilled`): KiCad keeps the old fill otherwise, and the file route already dropped it.
 - Copper graphics now follow the net on both routes (before, they kept the old net, which left it alive on KiCad 10 boards). On delete they stay, with no net.
 - `add_net` on a board open in KiCad 10 answers `unsupported_capability` (`board_net_table`) instead of asking to close a board that has no net table either.
+
+### 2026-12-21: tuning patterns rebuilt and chosen zones refilled live (IPC plan, T1)
+- On KiCad 10, `set_tuning_pattern` `rebuild_all` on an open board selects every tuning generator (found in `SaveDocumentToString`), runs `pcbnew.Generator.regenerateSelected`, and gives back the user's selection (warning `selection_not_restored` if it cannot). The helper is `kicad/board/actions.py` (`run_on_items`).
+- Results are read back. `changed` means a pattern's copper or KiCad's recorded `last_status` / `last_tuning_length` changed. A stale pattern (`tuned`, but `last_tuning_length` outside `target_length_min..max`; delay and skew patterns are never judged stale) unchanged afterwards is never reported as rebuilt: `unsupported_capability` (`rebuild_not_applied`) when nothing changed, `outcome_uncertain` otherwise. Warnings: `kicad_drew_pattern`, `redo_loses_pattern`.
+- `refill_zones` with `zone_uuids` on an open KiCad 10 board selects the zones and runs `pcbnew.ZoneFiller.zoneFill`, then checks they hold fill. Keepouts are refused (`rule_area`).
+- KiCad 9 keeps the refusals (`ipc_run_action` with required version 10, and `zone_subset_refill`): the actions were measured only on 10.0.6, and selecting zones leaves KiCad 9's API busy.
+- These actions stay inside the tools, out of `run_editor_action`. A live `update` still makes plain grouped tracks unless `require_generator` refuses it, since generator parameters cannot be set through the API.
