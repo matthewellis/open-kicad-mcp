@@ -365,6 +365,13 @@ async def test_create_netclass_live(
     again = await tools.ok("create_netclass", board=str(live_r2), name="LiveHS", track_width=0.32)
     assert (again["changed"], again["revision"]) == (False, body["revision"])
     assert digest(live_r2) == before
+    # Checks and exports of the open board leave the project alone, though KiCad's project now
+    # holds an unsaved class (KiCad's own save-a-copy would write it into the .kicad_pro).
+    drc = await tools.ok("run_drc", board=str(live_r2))
+    assert drc["checked_source"] == "live_copy"
+    gerbers = await tools.ok("export_gerbers", board=str(live_r2), output=str(tmp_path / "g"))
+    assert gerbers["checked_source"] == "live_copy"
+    assert digest(live_r2) == before
     # A copy with the project shows what a save in KiCad would write.
     client = KiCadIpc(resolve_endpoint(), latch=SeenLiveLatch())
     (document,) = await client.open_documents("pcb")
