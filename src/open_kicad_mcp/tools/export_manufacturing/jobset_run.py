@@ -2,16 +2,21 @@
 """``run_jobset``: run a jobset with kicad-cli and report each job (A-INV-EXP-05).
 
 KiCad runs a private copy of the jobset. The copy holds only the jobs that are wanted, and its
-destinations lead to a staging folder, so a failed run leaves nothing in the real ones.
+destinations lead to a staging folder, so a failed run leaves nothing in the real ones. When a
+board job runs and KiCad has the board open, the jobset runs on a copy of that board and its
+project (verification convention 8); schematic jobs then read the saved schematic, linked beside it.
 """
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import os
 import re
+import shutil
+import zipfile
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -37,6 +42,7 @@ from open_kicad_mcp.kicad.jobset import (
     relative_output,
     to_bytes,
 )
+from open_kicad_mcp.kicad.live_copy import CheckedBoard, board_for_check
 from open_kicad_mcp.kicad.safety import kicad_lock_path
 from open_kicad_mcp.kicad.schematic.hierarchy import load_project
 from open_kicad_mcp.server import ToolContext
@@ -45,7 +51,7 @@ from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
 from ...kicad.process import scratch_dir
 from .boards import invalid
-from .common import CliRun, SourceFile, WrittenFile
+from .common import CHECKED_SOURCE, CheckedSource, CliRun, SourceFile, WrittenFile
 from .jobset_commands import command_problem, safe_command
 
 JobStatus = Literal["ok", "failed", "skipped", "not_run"]
@@ -117,6 +123,10 @@ class RunJobsetOutput(ToolOutput):
     )
     outcome: RunOutcome
     kicad_cli: CliRun
+    checked_source: CheckedSource | None = Field(
+        default=None,
+        description="For the board, when a board job ran. " + CHECKED_SOURCE.split(". ")[0] + ".",
+    )
 
 
 @dataclass
@@ -172,25 +182,35 @@ async def run_jobset(args: RunJobsetInput, ctx: ToolContext) -> RunJobsetOutput:
     await probe.require("jobset run", "--file", *options.flags)
     jobs = _check_jobs(data, plans, project, variables, await probe.major(), ctx)
 
-    if any(data["jobs"][index]["type"] == "pcb_drc" for index in jobs):
+    runs_command = any(data["jobs"][index]["type"] == "special_execute" for index in jobs)
+    async with contextlib.AsyncExitStack() as stack:
         board = project.with_suffix(".kicad_pcb")
+        checked: CheckedBoard | None = None
+        if board.is_file() and any(str(data["jobs"][i]["type"]).startswith("pcb_") for i in jobs):
+            # A command may use the project's folder, so it gets the saved files.
+            found = board_for_check(ctx, board, live=not runs_command)
+            checked = await stack.enter_async_context(found)
         try:
-            await refuse_creepage_crash(runner, board)
+            if any(data["jobs"][index]["type"] == "pcb_drc" for index in jobs):
+                await refuse_creepage_crash(runner, board if checked is None else checked.board)
         except OkmError as exc:
             drc = next(i for i in jobs if data["jobs"][i]["type"] == "pcb_drc")
             exc.fields.update(job=data["jobs"][drc]["id"], job_index=drc)
-            raise
-    runs_command = any(data["jobs"][index]["type"] == "special_execute" for index in jobs)
-    with scratch_dir("okm-jobset-") as tmp:
-        work = Path(tmp)
+            raise exc if checked is None else checked.shown_error(exc) from None
+        work = Path(stack.enter_context(scratch_dir("okm-jobset-")))
         copy = work / path.name
         copy.write_bytes(to_bytes(_private_copy(data, jobs, plans, work)))
-        result = await runner.run(
-            ["jobset", "run", "--file", copy, *options.args, project],
-            timeout_s=args.timeout_seconds,
-            env=_command_env() if runs_command else None,
-            check=False,
-        )
+        try:
+            result = await runner.run(
+                ["jobset", "run", "--file", copy, *options.args, _project_of(project, checked)],
+                timeout_s=args.timeout_seconds,
+                env=_command_env() if runs_command else None,
+                check=False,
+            )
+        except OkmError as exc:
+            raise exc if checked is None else checked.shown_error(exc) from None
+        if checked is not None:
+            result = _shown(result, checked)
         _read_statuses(result, plans)
         if result.exit_code != 0 and not any(plan.status for plan in plans):
             raise OkmError(
@@ -227,9 +247,13 @@ async def run_jobset(args: RunJobsetInput, ctx: ToolContext) -> RunJobsetOutput:
                 outcome=outcome.model_dump(mode="json"),
                 jobs=[job.model_dump(mode="json") for job in records],
             )
+        if checked is not None:
+            for plan in done:
+                for held, _ in staged[plan.row["id"]] or ():
+                    show_in_file(held, checked)
         _publish(done, staged)
 
-    _warn(project, path, complete, result, ctx)
+    _warn(project, path, complete, result, checked, ctx)
     return RunJobsetOutput(
         project=str(project),
         jobset=SourceFile(path=str(path), revision=file_revision(raw)),
@@ -257,14 +281,66 @@ async def run_jobset(args: RunJobsetInput, ctx: ToolContext) -> RunJobsetOutput:
             exit_code=result.exit_code,
             duration_ms=round(result.duration_s * 1000),
         ),
+        checked_source=None if checked is None else checked.source,
     )
 
 
-def _warn(project: Path, jobset: Path, complete: bool, result: CliResult, ctx: ToolContext) -> None:
+def _project_of(project: Path, checked: CheckedBoard | None) -> Path:
+    """The project for kicad-cli: beside the copy of the board when there is one."""
+    if checked is None or not checked.live:
+        return project
+    copied = checked.board.with_suffix(".kicad_pro")
+    if not copied.is_file():  # KiCad writes it with the copy; the saved one is next best
+        shutil.copyfile(project, copied)
+    return copied
+
+
+def _shown(result: CliResult, checked: CheckedBoard) -> CliResult:
+    """The run as the user would see it: paths name the user's folder, not the copy's."""
+    return replace(
+        result,
+        stdout=checked.shown(result.stdout),
+        stderr_tail=checked.shown(result.stderr_tail),
+        argv=tuple(checked.shown(arg) for arg in result.argv),
+        warnings=tuple({**w, "message": checked.shown(str(w["message"]))} for w in result.warnings),
+    )
+
+
+def show_in_file(path: Path, checked: CheckedBoard) -> None:
+    """Take the copy's folder out of a file the run wrote, or out of the files of an archive."""
+    data = path.read_bytes()
+    if not zipfile.is_zipfile(path):
+        if (shown := checked.shown_bytes(data)) != data:
+            path.write_bytes(shown)
+        return
+    with zipfile.ZipFile(path) as archive:
+        members = [(info, archive.read(info)) for info in archive.infolist()]
+    if all(checked.shown_bytes(content) == content for _, content in members):
+        return
+    with zipfile.ZipFile(path, "w") as archive:
+        for info, content in members:
+            archive.writestr(info, checked.shown_bytes(content))
+
+
+def _warn(
+    project: Path,
+    jobset: Path,
+    complete: bool,
+    result: CliResult,
+    checked: CheckedBoard | None,
+    ctx: ToolContext,
+) -> None:
     for warning in result.warnings:
         ctx.warn(warning["code"], warning["message"])
-    documents = [project.with_suffix(s) for s in (".kicad_pcb", ".kicad_sch")]
-    if held := [p.name for p in (*documents, jobset) if kicad_lock_path(p).exists()]:
+    board = project.with_suffix(".kicad_pcb")
+    held = [
+        p.name for p in (project.with_suffix(".kicad_sch"), jobset) if kicad_lock_path(p).exists()
+    ]
+    if checked is not None and (message := checked.open_in_kicad("used")):
+        ctx.warn("open_in_kicad", message)
+    elif checked is None and kicad_lock_path(board).exists():
+        held.insert(0, board.name)
+    if held:
         ctx.warn(
             "open_in_kicad",
             f"KiCad has {' and '.join(held)} open. The saved files were used, without any "

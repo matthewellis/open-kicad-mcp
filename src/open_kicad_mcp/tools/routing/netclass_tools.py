@@ -27,6 +27,7 @@ from open_kicad_mcp.kicad.netclasses import (
     SETTINGS,
     Json,
     NetClasses,
+    edit_class,
     edit_classes,
     pattern_matches,
     read_project,
@@ -185,6 +186,13 @@ class CreateNetclassOutput(_ProjectEditOutput):
     created: bool
     nets_assigned: list[str]
     nets_not_assigned: list[NotAssigned]
+    source: Annotated[
+        Literal["file", "live"],
+        Field(
+            description="live: changed in the project KiCad has open (KiCad 10.0.9 and later); "
+            "it reaches the file when the board is saved there. revision is then KiCad's."
+        ),
+    ] = "file"
 
 
 def _row(classes: NetClasses, row: Json) -> Json:
@@ -304,18 +312,37 @@ async def create_netclass(args: CreateNetclassInput, ctx: ToolContext) -> Create
             classes.assign(net, args.name)
         return shown, created
 
-    (shown, created), revision, changed = await edit_classes(
-        ctx, path, change, args.expected_revision
+    edited = await edit_class(
+        ctx, path, args.name, change, args.expected_revision, cannot=_not_live(args)
     )
+    shown, created = edited.value
     return CreateNetclassOutput(
         netclass=shown,
         created=created,
         nets_assigned=present,
         nets_not_assigned=absent,
         file=str(path),
-        revision=revision,
-        changed=changed,
+        revision=edited.revision,
+        changed=edited.changed,
+        source="live" if edited.source == "live" else "file",
     )
+
+
+def _not_live(args: CreateNetclassInput) -> str | None:
+    """Why KiCad's API cannot make this change in an open project, if it cannot."""
+    if args.nets:
+        return NO_LIVE_ASSIGNMENT
+    if args.microvia_diameter is not None or args.microvia_drill is not None:
+        return "KiCad's API cannot set microvia sizes"
+    if args.schematic is not None and args.schematic.line_style is not None:
+        return "KiCad's API cannot set the schematic line style"
+    return None
+
+
+#: Why net assignments are refused while KiCad has the project open.
+NO_LIVE_ASSIGNMENT = (
+    "KiCad's API cannot put nets in a class (patterns and assignments are kept only in the file)"
+)
 
 
 def _other(row: Json) -> bool:
@@ -377,6 +404,12 @@ async def get_netclasses(args: GetNetclassesInput, ctx: ToolContext) -> GetNetcl
             row["missing_fields"] = [n for n in SETTINGS if stored.get(n) is None]
         rows.append(row)
     known = {row["name"] for row in rows}
+    if source == "live":
+        ctx.warn(
+            "unsaved_editor_changes_not_included",
+            f"KiCad has the project open: the classes are read from {path.name}, without changes "
+            "made in KiCad since it was last saved.",
+        )
     return GetNetclassesOutput(
         file=str(path),
         revision=file_revision(data),
@@ -488,7 +521,7 @@ async def assign_net_to_class(
         return results, [PatternRow(netclass=args.netclass, pattern=r.pattern) for r in results]
 
     (results, patterns), revision, changed = await edit_classes(
-        ctx, path, change, args.expected_revision
+        ctx, path, change, args.expected_revision, cannot=NO_LIVE_ASSIGNMENT
     )
     names = sorted(board.net_names()) if board is not None else []
     matched = [n for n in names if any(pattern_matches(p.pattern, n) for p in patterns)]
@@ -548,7 +581,9 @@ async def set_net_color(args: SetNetColorInput, ctx: ToolContext) -> SetNetColor
         kept = {name: value for name, value in colors.items() if name != net}
         classes.settings()["net_colors"] = kept if color is None else {**colors, net: color}
 
-    _, revision, changed = await edit_classes(ctx, path, change, args.expected_revision)
+    _, revision, changed = await edit_classes(
+        ctx, path, change, args.expected_revision, cannot="KiCad's API cannot set net colours"
+    )
     return SetNetColorOutput(
         net=net, color=color, file=str(path), revision=revision, changed=changed
     )
@@ -575,6 +610,25 @@ class AddNetOutput(BoardEditOutput):
     ] = None
 
 
+def _no_net_table() -> OkmError:
+    return OkmError(
+        ErrorKind.UNSUPPORTED_CAPABILITY,
+        "KiCad 10 boards have no list of nets: a net exists when an item names it.",
+        hint="Use update_pcb_from_schematic to bring nets in from the schematic, or name the "
+        "net on copper (route_trace, add_zone) or with edit_board_net.",
+        capability="board_net_table",
+    )
+
+
+async def _live_table(ctx: ToolContext, args: AddNetInput) -> bool:
+    """Whether the board that KiCad holds has a net table; true when that cannot be read."""
+    try:
+        read = await read_board(ctx, args.board, "live")
+    except OkmError:
+        return True
+    return read.board.info.supports("net_table")
+
+
 async def add_net(args: AddNetInput, ctx: ToolContext) -> AddNetOutput:
     if not args.net.isprintable():
         raise bad("net", "invalid_net_name", "A net name cannot have control characters.")
@@ -585,25 +639,26 @@ async def add_net(args: AddNetInput, ctx: ToolContext) -> AddNetOutput:
     def plan(edit: BoardEdit) -> bool:
         board = edit.board
         if not board.info.supports("net_table"):
-            raise OkmError(
-                ErrorKind.UNSUPPORTED_CAPABILITY,
-                "KiCad 10 boards have no list of nets: a net exists when an item names it.",
-                hint="Use update_pcb_from_schematic to bring nets in from the schematic.",
-                capability="board_net_table",
-            )
+            raise _no_net_table()
         new = args.net not in board.net_names()
         if new:
             edit.set(lambda b: b.net_node(args.net), read=lambda b: args.net in b.net_names())
         return new
 
-    result = await edit_board(
-        ctx,
-        args.board,
-        plan,
-        operation="add_net",
-        expected_revision=args.expected_revision,
-        file_only=True,
-    )
+    try:
+        result = await edit_board(
+            ctx,
+            args.board,
+            plan,
+            operation="add_net",
+            expected_revision=args.expected_revision,
+            file_only=True,
+        )
+    except OkmError as exc:
+        # Closing the board only helps when it has a net table: a KiCad 10 board has none.
+        if exc.reason == "file_open_in_kicad" and not await _live_table(ctx, args):
+            raise _no_net_table() from exc
+        raise
     assignment, outcome = None, None
     if args.netclass is not None:
         try:

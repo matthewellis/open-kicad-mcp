@@ -12,7 +12,7 @@ from open_kicad_mcp.kicad import board_report
 from open_kicad_mcp.kicad.board.model import BoardDoc
 from open_kicad_mcp.kicad.cli import publish_data
 from open_kicad_mcp.kicad.export import input_path, output_path
-from open_kicad_mcp.kicad.safety import kicad_lock_path
+from open_kicad_mcp.kicad.live_copy import board_for_check
 from open_kicad_mcp.kicad.sexpr import read_bytes
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput
@@ -33,7 +33,7 @@ class HyperlynxOptions(Record):
 
 
 class BoardReportInput(ToolInput):
-    board: str = Field(description="The saved .kicad_pcb.")
+    board: str = Field(description="The .kicad_pcb. KiCad's open board is read when it has one.")
     format: Literal["footprint_rpt", "cmp", "hyperlynx"]
     output: str = Field(description="The file to write.")
     units: Literal["mm", "in"] | None = Field(None, description="footprint_rpt only. Default mm.")
@@ -65,7 +65,8 @@ async def export_board_report(args: BoardReportInput, ctx: ToolContext) -> Board
         )
     path = input_path(args.board, "board", ".kicad_pcb", ctx.settings)
     target = output_path(args.output, ctx.settings, overwrite=args.overwrite)
-    board = BoardDoc.parse(read_bytes(path), file_revision, path=str(path))
+    async with board_for_check(ctx, path) as checked:
+        board = BoardDoc.parse(read_bytes(checked.board), file_revision, path=str(path))
     if args.format == "cmp":
         report = board_report.write_cmp(board)
     elif args.format == "footprint_rpt":
@@ -80,16 +81,13 @@ async def export_board_report(args: BoardReportInput, ctx: ToolContext) -> Board
         report = board_report.write_hyperlynx(board, options)
         board_report.read_hyperlynx(report.text)  # what we write must read back
     publish_data(report.text.encode("utf-8"), target, overwrite=args.overwrite)
-    if kicad_lock_path(path).exists():
-        ctx.warn(
-            "open_in_kicad",
-            f"KiCad has {path.name} open. The saved file was used, without any unsaved "
-            "changes. Save first to include them.",
-        )
+    if message := checked.open_in_kicad("used"):
+        ctx.warn("open_in_kicad", message)
     return BoardReportOutput(
         output=str(target),
         files=[WrittenFile(path=str(target), bytes=target.stat().st_size)],
         source=SourceFile(path=str(path), revision=board.revision),
+        checked_source=checked.source,
         format=args.format,
         footprint_count=report.footprint_count,
         net_count=report.net_count if args.format == "hyperlynx" else None,

@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 
 ## Purpose
 
-These tools turn saved KiCad designs into fabrication and documentation outputs. They cover plots, Gerbers, drill files, 3D models, BOMs, netlists and the exchange formats (IPC-D-356, GenCAD, IPC-2581, ODB++). They also assemble a fab-ready package, give a manufacturing readiness verdict and produce a rough cost estimate. Every output is produced by `kicad-cli`. OKM never uses pcbnew SWIG plotting. One exception is the JLCPCB assembly package, which takes its board geometry from a live KiCad over IPC (see `export_manufacturing_package`).
+These tools turn KiCad designs (saved schematics, and boards as KiCad has them open) into fabrication and documentation outputs. They cover plots, Gerbers, drill files, 3D models, BOMs, netlists and the exchange formats (IPC-D-356, GenCAD, IPC-2581, ODB++). They also assemble a fab-ready package, give a manufacturing readiness verdict and produce a rough cost estimate. Every output is produced by `kicad-cli`. OKM never uses pcbnew SWIG plotting. One exception is the JLCPCB assembly package, which takes its board geometry from a live KiCad over IPC (see `export_manufacturing_package`).
 
 | Toolset | Active | Pending | Tools |
 |---|---|---|---|
@@ -17,10 +17,12 @@ These tools turn saved KiCad designs into fabrication and documentation outputs.
 
 General rules (paths, allowed roots, error model, revisions) are in `README.md`, `../02-behaviours.md` and `../00-architecture.md`. This section covers only what is specific to exports.
 
-### E1. Source state: saved files
+### E1. Source state: live copies of boards, saved schematics
 
-- `kicad-cli` reads the files **on disk**. Unsaved edits held by a running KiCad are not included.
-- Before an export, the tool checks for KiCad's lock file next to the input (`~<name>.lck`). If it is present, the export still runs, and the result carries the warning `open_in_kicad`: unsaved editor changes are not included, so the caller should save first (`save_board` for boards).
+- **Boards.** When KiCad's PCB editor holds the board, every tool here that reads a `.kicad_pcb` (the board exports, `source: board` BOMs, board reports, the board jobs of `run_jobset`, and `export_manufacturing_package` outside JLCPCB assembly) reads a copy of the open board, unsaved changes included, made as in verification.md convention 8 (KiCad's board as text in a private temporary folder, the project's saved `.kicad_pro` and `.kicad_dru` copied and its other inputs linked beside it, the folder removed when the call ends; nothing in the project folder is written). The result reports `checked_source: live_copy` (E6). Otherwise, and in every fallback that convention 8 lists, the saved file is read and `checked_source` is `saved_file`.
+- Paths of the copy never appear in results, errors or outputs: kicad-cli is given the copy, whose file name is the user's, and any output, message, `argv` or log that names the copy's folder names the user's folder instead (GenCAD, for example, writes the board's full path).
+- **Schematics** are read from the files **on disk**: the schematic editor has no copy command. Unsaved schematic edits are not included.
+- The warning `open_in_kicad` says that unsaved editor changes may be missing, so the caller should save first (`save_board` for boards). For a board it is given only when the saved file was read and KiCad may hold more: KiCad's board differs from the file (convention 8 says why in the message), or KiCad's lock file (`~<name>.lck`) is present. For a schematic, a project or a jobset it is given when the lock file is present. The export still runs.
 - No export modifies an input design file.
 - The only tool that reads live state is `export_manufacturing_package` with `fab_house: jlcpcb` and assembly enabled. It captures a stable live snapshot (A-EXP-11).
 
@@ -70,7 +72,8 @@ General rules (paths, allowed roots, error model, revisions) are in `README.md`,
 Every export result includes:
 - `output`: absolute path of the file or directory written.
 - `files`: array of `{path (absolute), bytes}` for every file published by this call, sorted by path.
-- `source`: `{path, revision}`, the input file that was read and its revision (00-architecture §6).
+- `source`: `{path, revision}`, the input file that was read and its revision (00-architecture §6). `path` is always the user's file; with a live copy, `revision` is the copy's.
+- `checked_source`: `live_copy` | `saved_file` for a board input (E1); null for other inputs.
 - `kicad_cli`: `{path, version, argv (array, input path included), exit_code, duration_ms}`. When a tool runs several invocations (for example Gerbers plus drill), this is an array.
 - `warnings`: array of `{code, message}`.
 
@@ -114,7 +117,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 ## Toolset: `export`
 
 ### `export_gerbers`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (reads the saved `.kicad_pcb` through kicad-cli)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint true, openWorldHint false
 - **Purpose:** Plot Gerber files for a board, by default one file per layer of the standard fabrication set plus Excellon drill files. It can instead merge chosen layers into a single Gerber file.
 - **Input:**
@@ -170,7 +173,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-001, SC-EXP-002, SC-EXP-003, SC-EXP-004, SC-EXP-005, SC-EXP-006, SC-EXP-007, SC-EXP-040
 
 ### `export_drill`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Write drill files, and optionally drill maps, using `kicad-cli pcb export drill`.
 - **Input:**
@@ -203,7 +206,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-008
 
 ### `export_pcb_pdf`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Plot board layers to PDF.
 - **Input:**
@@ -233,7 +236,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-009, SC-EXP-010
 
 ### `export_pcb_svg`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Plot board layers to SVG.
 - **Input:**
@@ -262,7 +265,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-009, SC-EXP-011
 
 ### `export_pcb_dxf`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Plot board layers to DXF, for mechanical CAD.
 - **Input:**
@@ -288,7 +291,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-012
 
 ### `export_3d`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Export a 3D model of the board in any format kicad-cli offers.
 - **Input:**
@@ -344,7 +347,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-013, SC-EXP-014, SC-EXP-015, SC-EXP-016
 
 ### `export_bom`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved files; `source: board` reads a live copy when KiCad holds the board, E1)
 - **Annotations:** E8
 - **Purpose:** Write a bill of materials. The default builds it from the schematic using `kicad-cli sch export bom`, optionally for one KiCad 10 design variant. For a board with no schematic, it can be built from the board's footprints instead.
 - **Input:**
@@ -393,7 +396,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Aliases:** `export_sch_bom`, `export_variant_bom`.
 - **Notes:**
   - The schematic BOM through kicad-cli is the main path.
-  - `source: board` builds a BOM from the footprints of the saved board file, for boards that have no schematic. It writes CSV and JSON only.
+  - `source: board` builds a BOM from the footprints of the board (a live copy when KiCad holds it, E1; the result then has `checked_source`), for boards that have no schematic. It writes CSV and JSON only.
   - An empty `ref_range_delimiter` can be passed.
   - Variants are validated before running.
 - **Scenarios:** SC-EXP-017, SC-EXP-018, SC-EXP-019, SC-EXP-020, SC-EXP-021
@@ -413,7 +416,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
   | `overwrite` | bool | no | true | |
 
 - **Output:**
-  - File mode: E6, plus `format`.
+  - File mode: E6, plus `format`. With `board`, the board is read as E1 says (`checked_source`).
   - Inline mode, from a temporary `kicadxml` export (A-EXP-07):
     - `components[]`: `{reference, value, footprint, lib_id, sheet_path, dnp, exclude_from_bom}`;
     - `nets[]`: `{name, code, nodes[]: {reference, pin, pin_name, pin_type}}`;
@@ -440,7 +443,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-022, SC-EXP-023, SC-EXP-024, SC-EXP-025
 
 ### `export_ipcd356`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Write the IPC-D-356 netlist that a fab uses for the bare-board electrical test, with `kicad-cli pcb export ipcd356`.
 - **Input:** `board` (string, required), `output` (string, required, file), `overwrite` (bool, default true).
@@ -452,7 +455,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-025
 
 ### `export_position_file`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Write KiCad's pick-and-place file, with footprint anchor positions, using `kicad-cli pcb export pos`. For JLCPCB's pad-centroid CPL, use `export_manufacturing_package` instead.
 - **Input:**
@@ -486,7 +489,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-026, SC-EXP-027
 
 ### `export_gencad`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Write a GenCAD file with `kicad-cli pcb export gencad`.
 - **Input:**
@@ -511,7 +514,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-028
 
 ### `export_ipc2581`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Write an IPC-2581 XML file with `kicad-cli pcb export ipc2581`.
 - **Input:**
@@ -540,7 +543,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-028, SC-EXP-029
 
 ### `export_odb`
-- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Write an ODB++ job with `kicad-cli pcb export odb`.
 - **Input:**
@@ -666,7 +669,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - Fab capability numbers live in one table (A-EXP-09).
 
 ### `export_manufacturing_package`
-- **Toolset:** manufacturing · **Access:** write-file · **Board access class:** n/a (saved file). `live_only` for the board geometry when `fab_house` is `jlcpcb` and `include_assembly` is true.
+- **Toolset:** manufacturing · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise or with `expected_revision`). `live_only` for the board geometry when `fab_house` is `jlcpcb` and `include_assembly` is true.
 - **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint true, openWorldHint false
 - **Purpose:** Produce a complete, internally consistent package to upload to a fab house: Gerbers, drill files and, for assembly, a BOM plus a placement file. For JLCPCB assembly the placement file is a CPL with pad-centroid positions and rotation corrections.
 - **Input:**
@@ -684,7 +687,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
   | `position_side` | enum `front`\|`back`\|`both` | no | `both` | |
   | `position_units` | enum `mm`\|`in` | no | `mm` | Must be `mm` for JLCPCB assembly |
   | `cpl_corrections` | string (path) | no | `<project dir>/.okm/cpl-corrections.json` if that file exists, else none | Project CPL correction policy (A-EXP-12). JLCPCB assembly only. |
-  | `expected_revision` | string | no | | When given, the saved board's revision must match, or `conflict`. |
+  | `expected_revision` | string | no | | When given, the saved board's revision must match, or `conflict`, and the saved board is exported even when KiCad holds unsaved changes. |
   | `overwrite` | bool | no | true | |
 
 - **Output:**
@@ -693,8 +696,8 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
   - `output_dir`.
   - `files`: sorted paths relative to `output_dir`, each verified to exist and be non-empty.
   - `parts[]`: `{kind: gerbers|drill|bom|placement, paths[], details}`. Gerber details: `layers`. Drill details: `separate_plated: true`. BOM details: `columns`, `row_count`, `designator_count`, `variant`. Placement details: `format` (`jlcpcb_cpl`|`kicad_csv`), `units`, `side`, `row_count`.
-  - `board_source`: `live_snapshot` or `saved_file`. The live snapshot is used for JLCPCB assembly.
-  - `board_revision`: the revision of the snapshot or of the saved file.
+  - `board_source`: `live_snapshot`, `live_copy` or `saved_file`. The live snapshot is used for JLCPCB assembly; otherwise a live copy when KiCad holds the board (E1).
+  - `board_revision`: the revision of the snapshot, the copy or the saved file.
   - `schematic_source`: `{path, revision}` or null.
   - `designator_check`: `{bom_only: [], placement_only_excluded_from_bom: [], matched: n}`.
   - `placement_evidence`: null unless JLCPCB assembly. Otherwise:
@@ -713,6 +716,7 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
     - For the other fabs: `bom.csv` and `positions.csv`.
   - The whole package is assembled in staging and published only if every part succeeds and every consistency check passes. Otherwise nothing is published (E2).
   - JLCPCB assembly reads the live board over IPC and never saves it. The BOM and the project settings come from the saved files.
+  - Otherwise a live copy (E1); nothing in the project folder is written.
 - **Errors:**
   - Common errors (E7).
   - `invalid_argument` in these cases:
@@ -744,9 +748,9 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-041 to SC-EXP-052
 
 ### `validate_for_manufacturing`
-- **Toolset:** manufacturing · **Access:** read · **Board access class:** n/a (saved file)
+- **Toolset:** manufacturing · **Access:** read · **Board access class:** n/a (saved file, or a live copy when KiCad holds the board)
 - **Annotations:** readOnlyHint true, destructiveHint false, idempotentHint true, openWorldHint false
-- **Purpose:** Give an evidence-gated readiness verdict for sending the saved board to a fab: outline, footprints, routing evidence, track widths against the fab's capability, and a full DRC.
+- **Purpose:** Give an evidence-gated readiness verdict for sending the board to a fab: outline, footprints, routing evidence, track widths against the fab's capability, and a full DRC.
 - **Input:**
 
   | Field | Type | Req | Default | Notes |
@@ -764,8 +768,9 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
   - `drc`: `{ran: bool, errors, warnings, unconnected_items, schematic_parity, categories_not_reported[]} | null`.
   - `issues[]`: `{severity: error|warning|info, code, message, fix}`.
   - `summary`.
-  - `warnings`.
-- **Side effects:** none. DRC runs on a temporary copy when `refill_zones` is set.
+  - `checked_source`: `saved_file` | `live_copy`. With KiCad holding the board, the board audit and the DRC read a copy of the open board, unsaved changes included (verification.md, convention 8: how the copy is made, linked, removed, and when the saved file is used instead).
+  - `warnings`: `open_in_kicad` only when KiCad holds the board and the saved file was checked (no copy could be made), with the reason.
+- **Side effects:** none on the board. DRC runs on a temporary copy when `refill_zones` is set. A live copy (E1) writes nothing in the project folder.
 - **Errors:**
   - `not_found` and `path_not_allowed`.
   - DRC failing to run is **not** an error. It produces the issue `drc_not_run` and verdict `INCOMPLETE`.
@@ -863,7 +868,7 @@ Domain conventions E1–E9 apply to every new `export`-class tool here. Addition
 - **Scenarios:** SC-INV-EXP-001, SC-INV-EXP-002
 
 ### `export_pcb_ps`
-- **Toolset:** export · **Mode class:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Mode class:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
 - **Purpose:** Plot board layers to PostScript with `kicad-cli pcb export ps` (KiCad 10), including the scale-adjust and track-width-correction options used for photoplotter calibration.
 - **Input:**
@@ -892,9 +897,9 @@ Domain conventions E1–E9 apply to every new `export`-class tool here. Addition
 - **Scenarios:** SC-INV-EXP-003, SC-INV-EXP-004
 
 ### `export_board_report`
-- **Toolset:** export · **Mode class:** export · **Access:** write-file · **Board access class:** n/a (saved file)
+- **Toolset:** export · **Mode class:** export · **Access:** write-file · **Board access class:** n/a (a live copy when KiCad holds the board, E1; the saved file otherwise)
 - **Annotations:** E8
-- **Purpose:** Write the board reports KiCad produces only from its GUI: the footprint report (`.rpt`), the footprint association file (`.cmp`), and a HyperLynx (`.hyp`) signal-integrity export. OKM writes them itself from the saved board.
+- **Purpose:** Write the board reports KiCad produces only from its GUI: the footprint report (`.rpt`), the footprint association file (`.cmp`), and a HyperLynx (`.hyp`) signal-integrity export. OKM writes them itself from the board (E1).
 - **Input:**
 
   | Field | Type | Req | Default | Notes |
@@ -907,7 +912,7 @@ Domain conventions E1–E9 apply to every new `export`-class tool here. Addition
   | `overwrite` | bool | no | true | |
 
 - **Output:** E6 (with `kicad_cli: null`), plus `format`, `footprint_count`, `net_count` (hyperlynx), `experimental` (true for `hyperlynx`), `omitted[]` (`{kind, count, reason}` for objects the format cannot express, e.g. custom pad shapes approximated in HYP).
-- **Side effects:** Writes `output` (E2). The board is read from the saved file only (E1 warning `open_in_kicad` applies).
+- **Side effects:** Writes `output` (E2). The board is read as E1 says: a live copy when KiCad holds it, else the saved file (with the E1 warning `open_in_kicad` when it applies).
 - **Errors:** E7 (no kicad-cli errors). `invalid_argument` (`reason: parse_failed`) for an unreadable board; `invalid_argument` for `units` with a format other than `footprint_rpt`.
 - **KiCad versions:** Pure-Python writer from the board file; no KiCad needed. Reads 9 and 10 boards (11 best effort; unknown tokens ignored and reported in `omitted`). KiCad 10 board features with no counterpart in the target format (backdrill, via protection, barcodes) are listed in `omitted`.
 - **Covers:** F-FAB-RPT-001, F-FAB-CMP-001, F-FAB-HYP-001, F-PCB-INSP-005
@@ -986,8 +991,8 @@ KiCad jobsets (`.kicad_jobset`, JSON) store an ordered list of output jobs plus 
   | `define_vars` | object string→string | no | | repeated `--define-var` |
   | `timeout_seconds` | integer | no | 1800 | whole run |
 
-- **Output:** `project`, `jobset {path, revision}`, `destinations[{id, type, output_path (resolved), status: ok\|failed\|skipped, files[{path, bytes}]}]`, `jobs[{id, type, description, status: ok\|failed\|skipped\|not_run, message}]`, `run_log` (path of KiCad's run log when present, 10), `kicad_cli` (E6), `warnings`.
-- **Side effects:** kicad-cli writes the destinations' outputs (folders or archives) where the jobset says. OKM checks before running that every resolved destination path lies within the allowed roots (`path_not_allowed` otherwise) and is not a design file (E2 rule). Outputs are not staged (kicad-cli owns the layout); `files` lists files whose modification time is after the run start inside each destination.
+- **Output:** `project`, `jobset {path, revision}`, `destinations[{id, type, output_path (resolved), status: ok\|failed\|skipped, files[{path, bytes}]}]`, `jobs[{id, type, description, status: ok\|failed\|skipped\|not_run, message}]`, `run_log` (path of KiCad's run log when present, 10), `kicad_cli` (E6), `checked_source` (`live_copy` | `saved_file` when a board job ran, else null), `warnings`.
+- **Side effects:** kicad-cli writes the destinations' outputs (folders or archives) where the jobset says. OKM checks before running that every resolved destination path lies within the allowed roots (`path_not_allowed` otherwise) and is not a design file (E2 rule). Outputs are staged: kicad-cli writes into a private copy of the jobset whose destinations lead to a staging folder, and each destination whose jobs succeeded is published as in E2 (kicad-cli still owns the layout inside it). A failed destination gets nothing; with `stop_on_error`, or when no destination succeeded, nothing is published at all. `files` lists the files published to each destination. When the run includes a board job (`pcb_*`) and KiCad holds the board, kicad-cli runs the jobset on a live copy of the board and of its project (E1); the destinations still resolve against the user's project folder, and paths of the copy are taken out of the outputs (archive members included) and of every message. Schematic jobs in such a run read the saved schematic, linked beside the copy. A jobset with an `execute_command` job reads the saved board, because a command may rely on the project's folder.
 - **Errors:** E7; `not_found` (project, jobset, destination id); `not_permitted` (`reason: command_not_allowlisted`, naming the job) when the jobset contains an `execute_command` job whose command is not on the `jobset_commands` allowlist (E12), checked before running; `external_tool_failed` when kicad-cli fails or a job fails with `stop_on_error` (partial results reported in `outcome`: `status: partial`, `failed_items` = failed jobs); `unsupported_capability` (`capability: cli_jobset_run`) when the subcommand is missing.
 - **KiCad versions:** 9 and 10: `kicad-cli jobset run` (`cli_jobset_run`). 10 adds `${JOBSET_OUTPUT_WORK_PATH}` and the per-job run log (`fmt_jobset_run_log`); on 9 per-job status is derived from kicad-cli's output lines and the presence of each job's outputs, and is marked `status_source: inferred`. 11: probe-driven.
 - **Covers:** F-PRJ-JOB-004, F-PRJ-JOB-005, F-PRJ-JOB-006, F-PRJ-JOB-007, F-PRJ-JOB-008

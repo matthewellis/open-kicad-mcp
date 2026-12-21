@@ -12,7 +12,9 @@ from pydantic import Field
 
 from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.handles import file_revision, plan_revision
-from open_kicad_mcp.kicad.board.access import open_live_board
+from open_kicad_mcp.kicad.board import variant_list
+from open_kicad_mcp.kicad.board.access import LiveBoard, open_live_board
+from open_kicad_mcp.kicad.board.variant_list import BoardVariant, LiveChange
 from open_kicad_mcp.kicad.formats import inspect
 from open_kicad_mcp.kicad.json_file import Json, dump_json, parse_json
 from open_kicad_mcp.kicad.schematic import variants
@@ -24,7 +26,14 @@ from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
 from ..edit.library import check_plan
-from .variants import Project, VariantName, _walk  # pyright: ignore[reportPrivateUsage]
+from .variants import (  # pyright: ignore[reportPrivateUsage]
+    LIVE_ONLY_BOARD,
+    Project,
+    VariantName,
+    _walk,
+    live_board_hint,
+    validate_live_name,
+)
 
 Action = Literal["rename", "copy", "delete", "describe", "set_current"]
 CAPABILITY = "ipc_current_variant"
@@ -42,7 +51,10 @@ class EditVariantInput(ToolInput):
     ] = None
     target: Annotated[
         Literal["project", "live_board"],
-        Field(description="set_current: 'live_board' switches KiCad's PCB editor."),
+        Field(
+            description="'live_board': change only the board open in KiCad's PCB editor, with "
+            "its variant commands (set_current always needs it)."
+        ),
     ] = "project"
     board: Annotated[
         str | None,
@@ -89,6 +101,8 @@ async def edit_variant(args: EditVariantInput, ctx: ToolContext) -> EditVariantO
         raise _bad(f"{args.action} needs new_name.", "missing_argument", "new_name")
     if args.action == "describe" and args.description is None:
         raise _bad("describe needs description.", "missing_argument", "description")
+    if args.target == "live_board":
+        return await _edit_live(args, ctx)
     files = resolve_project(args.project, ctx.settings)
     planned: list[PlanEntry] = []
     tokens: list[str] = []
@@ -107,20 +121,37 @@ async def edit_variant(args: EditVariantInput, ctx: ToolContext) -> EditVariantO
         rows.extend(_rows(project))
         revisions = {str(files.project_file): file_revision(data)}
         planned.append(PlanEntry(file=str(files.project_file), clauses_changed=0))
-        if args.action != "describe":
+        board = files.roles["board"]
+        if args.action == "describe":
+            if board.is_file():
+                before = read_bytes(board)
+                document = parse(before, path=board)
+                assert args.description is not None
+                if variant_list.change_list(
+                    document.root, "describe", args.variant, description=args.description
+                ):
+                    read[str(board)] = file_revision(before)
+                    planned.append(PlanEntry(file=str(board), clauses_changed=1))
+                    design.file(board, read[str(board)], document.to_bytes())
+        else:
             for path in tree.files:
                 edit = design.sheet(path, project=files.project_file)
                 revisions[str(path)] = edit.revision
                 count = sum(_rewrite(args, _entries(edit.root, tree.project_name)))
                 if count:
                     planned.append(PlanEntry(file=str(path), clauses_changed=count))
-            board = files.roles["board"]
             if board.is_file():
                 before = read_bytes(board)
                 revisions[str(board)] = file_revision(before)
                 document = parse(before, path=board)
                 footprints = document.root.find_all("footprint")
-                if count := sum(_rewrite(args, footprints)):
+                count = sum(_rewrite(args, footprints))
+                # The board's own list of variants, which KiCad's PCB editor reads.
+                action = cast(variant_list.Action, args.action)
+                count += variant_list.change_list(
+                    document.root, action, args.variant, new_name=args.new_name
+                )
+                if count:
                     planned.append(PlanEntry(file=str(board), clauses_changed=count))
                     design.file(board, revisions[str(board)], document.to_bytes())
             read.update(revisions)
@@ -132,7 +163,11 @@ async def edit_variant(args: EditVariantInput, ctx: ToolContext) -> EditVariantO
         read.setdefault(str(files.project_file), file_revision(data))
         design.file(files.project_file, file_revision(data), dump_json(project, like=data))
 
-    await edit_design(ctx, plan, dry_run=not applying)
+    try:
+        await edit_design(ctx, plan, dry_run=not applying)
+    except OkmError as exc:
+        live_board_hint(exc)
+        raise
     after = {p.file: file_revision(read_bytes(Path(p.file))) for p in planned}
     changed = applying and any(read.get(file) != revision for file, revision in after.items())
     return EditVariantOutput(
@@ -210,7 +245,84 @@ def _rewrite(args: EditVariantInput, holders: Iterable[Node]) -> Iterable[int]:
             yield 1
 
 
-# set_current ------------------------------------------------------------------------------------
+# The board in KiCad -----------------------------------------------------------------------------
+
+
+async def _live(args: EditVariantInput, ctx: ToolContext) -> LiveBoard:
+    board = args.board
+    if board is None:
+        board = str(resolve_project(args.project, ctx.settings).roles["board"])
+    return await open_live_board(ctx, board)
+
+
+def _known(known: list[BoardVariant], name: str) -> BoardVariant:
+    found = variant_list.find(known, name)
+    if found is None:
+        raise OkmError(
+            ErrorKind.NOT_FOUND,
+            f"The board in KiCad has no variant named {name!r}.",
+            what="variant",
+            name=name,
+            registered=[v.name for v in known],
+        )
+    return found
+
+
+def _live_rows(known: list[BoardVariant], current: str | None) -> list[VariantRow]:
+    return [
+        VariantRow(name=v.name, description=v.description, current=v.name == current) for v in known
+    ]
+
+
+async def _edit_live(args: EditVariantInput, ctx: ToolContext) -> EditVariantOutput:
+    """rename, copy, delete or describe the variant on the board in KiCad only (no file)."""
+    live = await _live(args, ctx)
+    action = cast(variant_list.Action, args.action)
+    async with variant_list.turn(live):
+        known = await variant_list.live_list(live)
+        variant = _known(known, args.variant)
+        if args.new_name is not None and action in ("rename", "copy"):
+            others = [v for v in known if not (action == "rename" and v is variant)]
+            validate_live_name(args.new_name, others, field="new_name")
+        before = await live.snapshot()
+        planned: list[PlanEntry] | None = None
+        token: str | None = None
+        if action != "describe":
+            count = variant_list.footprint_clauses(before.root, variant.name)
+            planned = [PlanEntry(file=str(live.path), clauses_changed=count)]
+            inputs = args.model_dump(exclude={"dry_run", "expected_plan_revision"})
+            rows = [p.model_dump() for p in planned]
+            token = plan_revision("edit_variant", inputs, {str(live.path): before.revision}, rows)
+        applying = action == "describe" or not args.dry_run
+        changed = False
+        if applying:
+            if token is not None:
+                check_plan(args.expected_plan_revision, token)
+            same = action == "describe" and variant.description == args.description
+            if not same:
+                description = args.description if action == "describe" else variant.description
+                change = LiveChange(action, variant.name, args.new_name, description)
+                known = await variant_list.apply_live(live, change, "edit_variant")
+                changed = True
+                ctx.warn(LIVE_ONLY_BOARD, _live_only_message(live))
+        current = await variant_list.live_current(live)
+    return EditVariantOutput(
+        variants=_live_rows(known, current),
+        plan=planned,
+        plan_revision=token,
+        dry_run=not applying,
+        revisions=None,
+        changed=changed,
+        current_variant=current or variants.DEFAULT_NAME,
+    )
+
+
+def _live_only_message(live: LiveBoard) -> str:
+    return (
+        f"Only the board in KiCad changed: the project file and the schematic did not, and "
+        f"{live.path.name} changes on disk when it is saved in KiCad. KiCad's PCB editor has no "
+        "undo step for a variant change."
+    )
 
 
 async def _set_current(args: EditVariantInput, ctx: ToolContext) -> EditVariantOutput:
@@ -222,34 +334,30 @@ async def _set_current(args: EditVariantInput, ctx: ToolContext) -> EditVariantO
             required_version=None,
             hint='Pass target: "live_board" to switch the variant of a board open in KiCad.',
         )
-    board = args.board
-    if board is None:
-        board = str(resolve_project(args.project, ctx.settings).roles["board"])
-    live = await open_live_board(ctx, board)
-    known = await live.query(lambda b: b.get_variants(), capability=CAPABILITY)
-    names = [v.name for v in known]
-    default = args.variant in ("", variants.DEFAULT_NAME)
-    if not default and args.variant not in names:
-        raise OkmError(
-            ErrorKind.NOT_FOUND,
-            f"The board in KiCad has no variant named {args.variant!r}.",
-            what="variant",
-            name=args.variant,
-            registered=names,
+    live = await _live(args, ctx)
+    async with variant_list.turn(live):
+        found = await live.query(lambda b: b.get_variants(), capability=CAPABILITY)
+        known = [BoardVariant(v.name, v.description) for v in found]
+        default = args.variant in ("", variants.DEFAULT_NAME)
+        # KiCad compares variant names without regard to case, and answers with its own spelling.
+        wanted = None if default else _known(known, args.variant).name
+        before = await live.query(lambda b: b.get_current_variant(), capability=CAPABILITY)
+        await live.command(
+            lambda b: b.set_current_variant(wanted),
+            operation="set_current_variant",
+            capability=CAPABILITY,
         )
-    wanted = None if default else args.variant
-    before = await live.query(lambda b: b.get_current_variant(), capability=CAPABILITY)
-    await live.command(
-        lambda b: b.set_current_variant(wanted),
-        operation="set_current_variant",
-        capability=CAPABILITY,
-    )
-    current = await live.query(lambda b: b.get_current_variant(), capability=CAPABILITY)
+        current = await live.query(lambda b: b.get_current_variant(), capability=CAPABILITY)
+    if current != wanted:
+        raise OkmError(
+            ErrorKind.READBACK_MISMATCH,
+            f"KiCad shows {current or variants.DEFAULT_NAME} as the current variant, "
+            f"not {wanted or variants.DEFAULT_NAME}.",
+            operation="set_current_variant",
+            details=[f"current variant is {current!r}"],
+        )
     return EditVariantOutput(
-        variants=[
-            VariantRow(name=v.name, description=v.description, current=v.name == current)
-            for v in known
-        ],
+        variants=_live_rows(known, current),
         plan=None,
         plan_revision=None,
         dry_run=False,

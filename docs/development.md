@@ -7,12 +7,16 @@ How open-kicad-mcp is put together, how to add a tool, and how it is tested. The
 ```sh
 uv sync --all-extras
 make test                         # tests that need no KiCad, in parallel (about 2 minutes)
-make test-kicad                   # KiCad-backed tests; they start their own sandboxed KiCad
+make test-kicad                   # KiCad-backed tests; they start their own sandboxed KiCad (WORKERS=4 for parallel)
 uv run ruff check . && uv run ruff format --check . && uv run pyright
 uv run python scripts/check_coverage.py
 ```
 
 `make help` lists every target. `make test` runs the unit tests on every CPU core (pytest-xdist; `WORKERS=4` to limit) and logs each test as it starts and finishes to `test-logs/unit.log`; it prints the `tail -f` command to watch it. `make test-running` lists the tests that have started but not finished, which shows a hang at once. Any pytest run logs the same way when `OKM_TEST_LOG` names a file. Tests taking 5 s or more are marked `SLOW` in the log.
+
+`make test-kicad` runs serially by default. `WORKERS=4` runs it on four workers (`--dist loadfile`, so each test file stays on one worker), each starting its own sandboxed KiCad; starts take turns under a lock, and every instance has its own config folder and socket. That takes about 15 minutes instead of 26 on the development Mac, but only on a quiet machine: with another KiCad test suite running alongside, KiCads starved of CPU stopped answering and 2 to 9 tests failed per run.
+
+To test against another KiCad release without installing it where the server looks (`/Applications`, `~/Applications`), unpack its `KiCad.app` anywhere and set `OKM_SANDBOX_EXTRA_KICAD=/path/to/KiCad.app` (several separated by `:`). Only the sandbox sees it; the newest release found is used first, and `OKM_TEST_KICADS` still picks the majors.
 
 ## Repository layout
 

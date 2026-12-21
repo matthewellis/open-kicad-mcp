@@ -273,6 +273,8 @@ async def test_live_current_variant_with_a_fake_kicad(
     board = FakeBoard()
 
     class Live:
+        path = tmp_path / "p" / "p.kicad_pcb"
+
         async def query(self, ask: Any, *, capability: str) -> Any:
             return ask(board)
 

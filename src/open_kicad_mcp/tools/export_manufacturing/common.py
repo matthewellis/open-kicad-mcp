@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 
@@ -31,10 +32,18 @@ class CliRun(Record):
     duration_ms: int
 
 
+CheckedSource = Literal["saved_file", "live_copy"]
+CHECKED_SOURCE = (
+    "For a board: live_copy when a copy of the board open in KiCad was read, unsaved changes "
+    "included; saved_file otherwise. Null for other inputs."
+)
+
+
 class ExportResult(ToolOutput):
     output: str
     files: list[WrittenFile] = Field(description="The files that this call wrote.")
     source: SourceFile
+    checked_source: CheckedSource | None = Field(default=None, description=CHECKED_SOURCE)
 
 
 class ExportOutput(ExportResult):
@@ -56,6 +65,7 @@ def export_facts(done: Exported, output: Path, ctx: ToolContext) -> dict[str, ob
         "output": str(output),
         "files": [WrittenFile(**f) for f in done.listing],
         "source": SourceFile(**done.source),
+        "checked_source": done.checked_source,
         "kicad_cli": runs if len(runs) > 1 else runs[0],
     }
 

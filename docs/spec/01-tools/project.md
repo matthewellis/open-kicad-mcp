@@ -246,7 +246,7 @@ For a project named `<n>` in directory `D`, the project file set is:
   - `files_written`: `[{path, revision}]`.
   - `format_version`, `format_upgraded`, `changed: true`, `warnings`.
 - **Side effects:**
-  - Live: KiCad's save-a-copy IPC command writes `output`. KiCad's open document stays `board`, so the editor does not switch files.
+  - Live: the server asks KiCad for its board as text (`SaveDocumentToString`) and writes `output` itself, atomically. KiCad's open document stays `board`, so the editor does not switch files. KiCad's save-a-copy command is not used, because it also writes KiCad's unsaved project settings into the source project's `.kicad_pro`. The text differs from a file KiCad saves only in layout (short lists on one line, a version line inside each footprint).
   - Saved: the server copies `board` byte for byte, keeping its format version, using atomic writes.
   - With `include_project`, the project files are written by the server. All targets are written as one multi-file transaction.
 - **Errors:**
