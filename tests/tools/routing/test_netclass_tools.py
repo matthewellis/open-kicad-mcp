@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from kipy.board import Board
 
+from open_kicad_mcp.kicad.ipc import KiCadIpc, SeenLiveLatch, resolve_endpoint
 from open_kicad_mcp.kicad.netclasses import NetClasses, read_project
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 from tests.helpers import Tools
@@ -305,15 +307,23 @@ async def test_kicad_agrees_on_classes(kicad_install: SandboxInstall, tmp_path: 
         assert theirs == mine, text
 
 
+def release(install: SandboxInstall) -> tuple[int, ...]:
+    return tuple(int(n) for n in install.version.split("."))
+
+
 @pytest.mark.kicad
 async def test_scn_inv_rte_026_open_files(live_r2: Path, kicad_install: SandboxInstall) -> None:
     """Neither the board nor its project is written while KiCad has the board open."""
     tools, before = Tools(live_r2.parent), digest(live_r2)
     calls: list[tuple[str, dict[str, Any]]] = [
-        ("create_netclass", {"name": "Power"}),
         ("assign_net_to_class", {"net": "GND", "netclass": "Default"}),
         ("set_net_color", {"net": "GND", "color": "#FF0000"}),
+        # Microvia sizes are not in KiCad's API, so this stays refused on every release.
+        ("create_netclass", {"name": "Power", "microvia_drill": 0.1}),
     ]
+    if release(kicad_install) < (10, 0, 9):
+        # Saving after SetNetClasses hung KiCad 10.0.6 (docs/decision-log.md, 2026-12-19).
+        calls.append(("create_netclass", {"name": "Power"}))
     for name, args in calls:
         error = await tools.fail(name, board=str(live_r2), **args)
         assert (error["kind"], error["reason"]) == ("not_permitted", "file_open_in_kicad"), name
@@ -322,3 +332,60 @@ async def test_scn_inv_rte_026_open_files(live_r2: Path, kicad_install: SandboxI
     error = await tools.fail("add_net", board=str(live_r2), net="VCC")
     assert (error["kind"], error["capability"]) == ("unsupported_capability", "board_net_table")
     assert digest(live_r2) == before
+
+
+@pytest.mark.kicad
+async def test_create_netclass_live(
+    live_r2: Path, kicad_install: SandboxInstall, tmp_path: Path
+) -> None:
+    """KiCad 10.0.9 and later take a class into the open project; a save writes it."""
+    if release(kicad_install) < (10, 0, 9):
+        pytest.skip(f"KiCad {kicad_install.version} refuses live net classes (see the test above)")
+    tools, before = Tools(tmp_path, allowed_roots=(tmp_path, live_r2.parent)), digest(live_r2)
+    args: dict[str, Any] = {
+        "board": str(live_r2),
+        "name": "LiveHS",
+        "clearance": 0.15,
+        "track_width": 0.3,
+        "via_diameter": 0.7,
+        "via_drill": 0.35,
+        "diff_pair_width": 0.21,
+        "diff_pair_gap": 0.26,
+        "diff_pair_via_gap": 0.31,
+        "pcb_color": "#00FF0080",
+        "schematic": {"wire_width": 0.3048, "bus_width": 0.381, "color": "#FF0000"},
+    }
+    body = await tools.ok("create_netclass", **args)
+    assert (body["source"], body["created"], body["changed"]) == ("live", True, True)
+    assert digest(live_r2) == before
+    # A second call edits the class in KiCad, and one that changes nothing sends nothing.
+    body = await tools.ok("create_netclass", board=str(live_r2), name="LiveHS", track_width=0.32)
+    assert (body["created"], body["netclass"]["track_width"]) == (False, 0.32)
+    assert body["netclass"]["clearance"] == 0.15
+    again = await tools.ok("create_netclass", board=str(live_r2), name="LiveHS", track_width=0.32)
+    assert (again["changed"], again["revision"]) == (False, body["revision"])
+    assert digest(live_r2) == before
+    # A copy with the project shows what a save in KiCad would write.
+    client = KiCadIpc(resolve_endpoint(), latch=SeenLiveLatch())
+    (document,) = await client.open_documents("pcb")
+    copy = tmp_path / "copy" / "copy.kicad_pcb"
+    copy.parent.mkdir()
+    await client.call(lambda c: Board(c, document.specifier).save_as(str(copy), overwrite=True))
+    await client.close()
+    saved = settings(copy)
+    (row,) = [c for c in saved["classes"] if c["name"] == "LiveHS"]
+    assert row["track_width"] == 0.32
+    assert (row["clearance"], row["via_diameter"], row["via_drill"]) == (0.15, 0.7, 0.35)
+    assert (row["diff_pair_width"], row["diff_pair_gap"], row["diff_pair_via_gap"]) == (
+        0.21,
+        0.26,
+        0.31,
+    )
+    assert (row["wire_width"], row["bus_width"]) == (12, 15)
+    assert (row["pcb_color"], row["schematic_color"]) == (
+        "rgba(0, 255, 0, 0.502)",
+        "rgb(255, 0, 0)",
+    )
+    # Measured on 10.0.9: a copy that includes the project also rewrites the project's own
+    # .kicad_pro from KiCad's settings, so the class reaches the file (docs/decision-log.md, L1).
+    assert "LiveHS" in {c["name"] for c in settings(live_r2)["classes"]}
