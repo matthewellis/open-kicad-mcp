@@ -1723,7 +1723,7 @@ All fixtures are generated fresh by the harness (or drawn by hand under Apache-2
 
 **SC-VER-009 DRC ownership** — tools: run_drc · board where a footprint's own Edge.Cuts cut-out violates edge clearance, and a board-outline violation · expect: first item `owner.kind: footprint` with its reference; second `owner.kind: board`.
 
-**SC-VER-010 DRC live sync** — tools: run_drc, add_via, delete_vias, save_board · F-R2 live · steps: add a via, save, delete it without saving; DRC without sync; with sync; sync on a board not open. · expect: without sync the via UUID appears in items (if it violates something; fixture places it in a clearance violation); with sync it is absent and `live_board_synced: true`; not open → `wrong_document`/`kicad_unavailable`, DRC not run.
+**SC-VER-010 DRC live sync** — tools: run_drc, add_via, delete_vias, save_board · F-R2 live · steps: add a via, save, delete it without saving; DRC without sync; with sync; sync on a board not open. · expect: without sync DRC checks a live copy (`checked_source: live_copy`, no `unsaved_editor_changes_not_checked`), so the deleted via is absent while the saved file still holds it; with sync it is absent, `live_board_synced: true` and `checked_source: saved_file`; not open → `wrong_document`/`kicad_unavailable`, DRC not run.
 
 **SC-VER-011 DRC refill and no sidecar** — tools: run_drc · F-R2 with an unfilled pour · expect: kicad-cli 10: `zones_refilled: true` and a note that fills were not saved; board file unchanged; no `<stem>_drc_violations.json` created.
 

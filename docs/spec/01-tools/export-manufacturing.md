@@ -744,9 +744,9 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
 - **Scenarios:** SC-EXP-041 to SC-EXP-052
 
 ### `validate_for_manufacturing`
-- **Toolset:** manufacturing · **Access:** read · **Board access class:** n/a (saved file)
+- **Toolset:** manufacturing · **Access:** read · **Board access class:** n/a (saved file, or a live copy when KiCad holds the board)
 - **Annotations:** readOnlyHint true, destructiveHint false, idempotentHint true, openWorldHint false
-- **Purpose:** Give an evidence-gated readiness verdict for sending the saved board to a fab: outline, footprints, routing evidence, track widths against the fab's capability, and a full DRC.
+- **Purpose:** Give an evidence-gated readiness verdict for sending the board to a fab: outline, footprints, routing evidence, track widths against the fab's capability, and a full DRC.
 - **Input:**
 
   | Field | Type | Req | Default | Notes |
@@ -764,8 +764,9 @@ These options belong to the board plot tools (Gerber, PCB PDF/SVG/DXF), each of 
   - `drc`: `{ran: bool, errors, warnings, unconnected_items, schematic_parity, categories_not_reported[]} | null`.
   - `issues[]`: `{severity: error|warning|info, code, message, fix}`.
   - `summary`.
-  - `warnings`.
-- **Side effects:** none. DRC runs on a temporary copy when `refill_zones` is set.
+  - `checked_source`: `saved_file` | `live_copy`. With KiCad holding the board, the board audit and the DRC read a copy of the open board, unsaved changes included (verification.md, convention 8: how the copy is made, linked, removed, and when the saved file is used instead).
+  - `warnings`: `open_in_kicad` only when KiCad holds the board and the saved file was checked (no copy could be made), with the reason.
+- **Side effects:** none on the board. DRC runs on a temporary copy when `refill_zones` is set. A live copy can make KiCad rewrite the project's `.kicad_prl` (and a `.kicad_pro` not yet in KiCad's form); the owner accepted this.
 - **Errors:**
   - `not_found` and `path_not_allowed`.
   - DRC failing to run is **not** an error. It produces the issue `drc_not_run` and verdict `INCOMPLETE`.

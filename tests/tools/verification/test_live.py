@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import tempfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +14,7 @@ from open_kicad_mcp.kicad.board import edit_board
 from open_kicad_mcp.kicad.discovery import private_env
 from open_kicad_mcp.kicad.ipc import KiCadIpc, SeenLiveLatch, resolve_endpoint
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall, SandboxUnavailable
+from open_kicad_mcp.kicad.sexpr import build
 from tests.fixtures.generator import write_divider_project
 from tests.helpers import Tools
 from tests.kicad.board_fakes import context
@@ -61,13 +64,15 @@ async def test_scn_sc_ver_010_and_sc_inv_ver_012(
         def delete(edit: Any) -> None:
             edit.delete([edit.board.item(uid("close"))])
 
-        await edit_board(context(sandbox.project_dir), board, delete, operation="delete_via")
-        result = await tools.ok("run_drc", board=board)
-        assert mentions(result, uid("close"))
-        assert result["status"] == "incomplete"
-        assert stale in {w["code"] for w in result["warnings"]}
-
         clash = next(v for v in result["violations"] if v["rule"] == "clearance")
+        await edit_board(context(sandbox.project_dir), board, delete, operation="delete_via")
+        # The check reads a copy of the board in KiCad, so the unsaved delete counts.
+        result = await tools.ok("run_drc", board=board)
+        assert result["checked_source"] == "live_copy"
+        assert not mentions(result, uid("close"))
+        assert stale not in {w["code"] for w in result["warnings"]}
+        assert uid("close").encode() in sandbox.board.read_bytes()
+
         found = {"rule": "clearance", "items": [{"uuid": i["uuid"]} for i in clash["items"]]}
 
         # Every writer stays out while KiCad could overwrite its work.
@@ -92,6 +97,7 @@ async def test_scn_sc_ver_010_and_sc_inv_ver_012(
 
         result = await tools.ok("run_drc", board=board, sync_live_board=True)
         assert result["live_board_synced"]
+        assert result["checked_source"] == "saved_file"
         assert not mentions(result, uid("close"))
         assert uid("close").encode() not in sandbox.board.read_bytes()
         assert stale not in {w["code"] for w in result["warnings"]}
@@ -166,6 +172,107 @@ async def test_readiness_reads_the_board_named_by_board_source(
         assert zones["evidence"]["counts"]["unfilled"] == 1
         assert outline["evidence"]["tool"] == zones["evidence"]["tool"] == "board_file"
         assert sandbox.board.read_bytes() == saved_before
+    finally:
+        sandbox.stop()
+
+
+def live_folders() -> set[Path]:
+    return set(Path(tempfile.gettempdir()).glob("okm-live-*"))
+
+
+@pytest.mark.kicad
+async def test_checks_read_a_copy_with_unsaved_changes(
+    kicad_install: SandboxInstall, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unsaved via that breaks a clearance is found by DRC, readiness and the fab check, from a
+    copy of the board in KiCad; the user's files stay as they were and no copy is left behind."""
+    major = int(kicad_install.version.split(".")[0])
+    project = write_pair_project(tmp_path / "p", major=major, gap=0.35)
+    for name, value in private_env(tmp_path / "env").items():
+        monkeypatch.setenv(name, value)
+    sandbox = KiCadSandbox(kicad_install, project.board)
+    board = str(sandbox.board)
+    pro = sandbox.board.with_suffix(".kicad_pro")
+    stale = "unsaved_editor_changes_not_checked"
+    try:
+        try:
+            sandbox.start()
+        except SandboxUnavailable as exc:
+            pytest.skip(str(exc))
+        for name, value in sandbox.client_env.items():
+            monkeypatch.setenv(name, value)
+        ipc = KiCadIpc(resolve_endpoint(), latch=SeenLiveLatch())
+        assert (await ipc.ping(30)).responsive
+        await ipc.close()
+        tools = Tools(
+            tmp_path,
+            allowed_roots=(tmp_path, sandbox.project_dir),
+            kicad_cli=str(kicad_install.cli),
+        )
+        first = await tools.ok("run_drc", board=board, limit=1000)
+        assert first["checked_source"] == "live_copy"
+        assert stale not in {w["code"] for w in first["warnings"]}
+
+        def add(edit: Any) -> None:
+            # Its edge is 0.1 mm from the track on net A.
+            node = build(
+                "via",
+                build("at", 115, 107.5),
+                build("size", 0.6),
+                build("drill", 0.3),
+                build("layers", "F.Cu", "B.Cu"),
+                edit.board.net_node("/GND"),
+                build("uuid", uid("close")),
+            )
+            edit.add(node)
+
+        await edit_board(context(sandbox.project_dir), board, add, operation="add_via")
+        saved = {p.name: p.read_bytes() for p in sandbox.project_dir.iterdir() if p.is_file()}
+        folders = live_folders()
+
+        out = tmp_path / "reports" / "drc.json"
+        result = await tools.ok("run_drc", board=board, limit=1000, output=str(out))
+        assert result["checked_source"] == "live_copy"
+        assert result["board"] == board
+        assert stale not in {w["code"] for w in result["warnings"]}
+        # KiCad pairs items differently from run to run, so the rules are counted.
+        before = Counter(v["rule"] for v in first["violations"])
+        after = Counter(v["rule"] for v in result["violations"])
+        assert after["clearance"] > before["clearance"], (before, after)
+        assert all(str(tempfile.gettempdir()) not in str(w) for w in result["warnings"])
+
+        # A report of a copy is compared with a new copy: nothing has changed since.
+        again = await tools.ok("get_drc_violations", board=board, from_report=str(out))
+        assert again["report_source"] == "report_file"
+        assert {"stale_report", stale}.isdisjoint(w["code"] for w in again["warnings"])
+
+        ready = await tools.ok("check_pcb_readiness", project=str(pro), checks=["drc"])
+        drc = next(c for c in ready["checks"] if c["id"] == "drc")
+        assert drc["evidence"]["checked_source"] == "live_copy"
+        assert drc["status"] == "fail"
+        saved_ready = await tools.ok(
+            "check_pcb_readiness", project=str(pro), checks=["drc"], board_source="saved"
+        )
+        drc = next(c for c in saved_ready["checks"] if c["id"] == "drc")
+        assert drc["evidence"]["checked_source"] == "saved_file"
+        assert drc["status"] == "blocked"
+        assert stale in {b["code"] for b in drc["blockers"]}
+
+        fab = await tools.ok("validate_for_manufacturing", board=board)
+        assert fab["checked_source"] == "live_copy"
+        assert "open_in_kicad" not in {w["code"] for w in fab["warnings"]}
+
+        audit = await tools.ok("audit_via_nets", board=board, reference=str(project.board))
+        assert audit["checked_source"] == "live_copy"
+        assert audit["added_count"] == 1
+
+        # The board file is untouched. KiCad may rewrite .kicad_prl (and an unformatted
+        # .kicad_pro), which the owner accepted.
+        now = {p.name: p.read_bytes() for p in sandbox.project_dir.iterdir() if p.is_file()}
+        assert now[sandbox.board.name] == saved[sandbox.board.name]
+        changed = {n for n in saved if now.get(n) != saved[n]}
+        assert changed <= {f"{sandbox.board.stem}.kicad_prl", pro.name}, changed
+        assert live_folders() <= folders
     finally:
         sandbox.stop()
 
