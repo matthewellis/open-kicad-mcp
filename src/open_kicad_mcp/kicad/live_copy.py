@@ -97,6 +97,41 @@ class CheckedBoard:
             return text
         return text.replace(str(self.board.parent), str(self.original.parent))
 
+    def open_in_kicad(self, used: str = "exported") -> str | None:
+        """The message of the ``open_in_kicad`` warning, when KiCad may hold this board but the
+        saved file was ``used``; None when there is no reason for the warning."""
+        if self.live or not (self.unsaved or kicad_lock_path(self.original).exists()):
+            return None
+        why = f" {self.unsaved}" if self.unsaved else ""
+        return (
+            f"KiCad has {self.original.name} open. The saved file was {used}, without any unsaved "
+            f"changes.{why} Save with save_board first to include them."
+        )
+
+    def shown_bytes(self, data: bytes) -> bytes:
+        """:meth:`shown` for the contents of a file a tool wrote from the copy."""
+        if not self.live:
+            return data
+        return data.replace(os.fsencode(self.board.parent), os.fsencode(self.original.parent))
+
+    def shown_error(self, exc: OkmError) -> OkmError:
+        """``exc``, with the copy's folder replaced in its message and fields."""
+        if self.live:
+            exc.message = self.shown(exc.message)
+            exc.args = (exc.message,)
+            exc.hint = None if exc.hint is None else self.shown(exc.hint)
+            exc.fields = {name: self._shown_value(value) for name, value in exc.fields.items()}
+        return exc
+
+    def _shown_value(self, value: Any) -> Any:
+        if isinstance(value, str):
+            return self.shown(value)
+        if isinstance(value, list | tuple):
+            return [self._shown_value(v) for v in value]  # pyright: ignore[reportUnknownVariableType]
+        if isinstance(value, dict):
+            return {k: self._shown_value(v) for k, v in value.items()}  # pyright: ignore[reportUnknownVariableType]
+        return value
+
 
 class CopyError(Exception):
     """No copy was made. ``timed_out`` when KiCad did not answer in time."""
