@@ -3,17 +3,20 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from typing import Any
 
 import pytest
+from kipy.proto.common.commands import editor_commands_pb2
 
+from open_kicad_mcp.kicad.ipc import KiCadIpc, SeenLiveLatch, resolve_endpoint
 from open_kicad_mcp.kicad.sandbox import SandboxInstall
 from tests.helpers import Tools
 
 from .boards import f_r2
 from .kicad import drc
-from .test_tracks import Scenario, revision, unchanged
+from .test_tracks import Scenario, at, revision, unchanged
 from .test_zones import listed, pour
 
 
@@ -127,14 +130,79 @@ async def test_renamed_board_loads_in_kicad(
     assert not [v for v in found if v.rule in ("shorting_items", "net_conflict")]
 
 
-async def live_refusal(tools: Tools, board: Path) -> None:
-    error = await tools.fail(
+async def live_rename_merge_delete(tools: Tools, board: Path) -> None:
+    """KiCad takes a pad's net only with its footprint; every item of the net in one commit."""
+    down = {"board": str(board), "net": "N1", "width": 0.25}
+    track = await tools.ok(
+        "route_trace", **down, layer="F.Cu", start=at(9.225, 30), end=at(9.225, 33)
+    )
+    await tools.ok("route_trace", **down, layer="B.Cu", start=at(9.225, 33), end=at(13.225, 33))
+    via = await tools.ok("add_via", board=str(board), net="N1", position=at(9.225, 33))
+    zone = await tools.ok("add_zone", board=str(board), net="N1", layer="In1.Cu")
+    plan = await tools.ok(
         "edit_board_net", board=str(board), action="rename", net="N1", new_name="DATA"
     )
-    assert (error["kind"], error["reason"]) == ("not_permitted", "file_open_in_kicad")
+    assert plan["source"] == "live"
+    assert plan["plan"]["affected"] == {"track": 2, "via": 1, "zone": 1, "pad": 2}
+    error = await tools.fail(
+        "edit_board_net", board=str(board), action="rename", net="N1", new_name="GND"
+    )
+    assert (error["kind"], error["reason"]) == ("conflict", "net_exists")
+
+    body = await apply(tools, board, action="rename", net="N1", new_name="DATA")
+    assert (body["source"], body["changed"], body["undo"]) == ("live", True, {"steps": 1})
+    names = await nets(tools, board)
+    assert "N1" not in names
+    assert "DATA" in names
+    assert await pad_nets(tools, board, "R2") == ["DATA"]
+    assert await pad_nets(tools, board, "R1") == ["DATA"]
+    traces = await tools.ok("query_traces", board=str(board), net="DATA")
+    assert track["track"]["uuid"] in [t["uuid"] for t in traces["tracks"]]
+    assert len(traces["tracks"]) == 2
+    vias = (await tools.ok("query_vias", board=str(board)))["vias"]
+    assert [(v["uuid"], v["net"]) for v in vias] == [(via["via"]["uuid"], "DATA")]
+    assert [(z["uuid"], z["net"]) for z in await listed(tools, board)] == [
+        (zone["zone"]["uuid"], "DATA")
+    ]
+
+    # One commit: one undo brings every item back to the old net.
+    await undo_once()
+    for _ in range(50):
+        if await nets(tools, board) >= {"N1"} and "DATA" not in await nets(tools, board):
+            break
+        await asyncio.sleep(0.1)
+    assert await pad_nets(tools, board, "R2") == ["N1"]
+    assert [z["net"] for z in await listed(tools, board)] == ["N1"]
+    traces = await tools.ok("query_traces", board=str(board), net="N1")
+    assert len(traces["tracks"]) == 2
+
+    await apply(tools, board, action="merge", net="N1", new_name="GND")
+    assert "N1" not in await nets(tools, board)
+    assert await pad_nets(tools, board, "R2") == ["GND"]
+    assert [z["net"] for z in await listed(tools, board)] == ["GND"]
+
+    await apply(tools, board, action="delete", net="GND", delete_copper=True)
+    assert "GND" not in await nets(tools, board)
+    assert await listed(tools, board) == []
+    assert await pad_nets(tools, board, "R2") == [None]
 
 
-LIVE: list[Scenario] = [live_refusal]
+async def undo_once() -> None:
+    """KiCad's own undo, sent to the sandboxed KiCad that the fixture points at."""
+    client = KiCadIpc(resolve_endpoint(), latch=SeenLiveLatch())
+    try:
+        reply = await client.call(
+            lambda c: c.send(
+                editor_commands_pb2.RunAction(action="common.Interactive.undo"),
+                editor_commands_pb2.RunActionResponse,
+            )
+        )
+        assert reply.status == editor_commands_pb2.RunActionStatus.RAS_OK
+    finally:
+        await client.close()
+
+
+LIVE: list[Scenario] = [live_rename_merge_delete]
 
 
 @pytest.mark.kicad

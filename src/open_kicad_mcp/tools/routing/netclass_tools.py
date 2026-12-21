@@ -575,6 +575,25 @@ class AddNetOutput(BoardEditOutput):
     ] = None
 
 
+def _no_net_table() -> OkmError:
+    return OkmError(
+        ErrorKind.UNSUPPORTED_CAPABILITY,
+        "KiCad 10 boards have no list of nets: a net exists when an item names it.",
+        hint="Use update_pcb_from_schematic to bring nets in from the schematic, or name the "
+        "net on copper (route_trace, add_zone) or with edit_board_net.",
+        capability="board_net_table",
+    )
+
+
+async def _live_table(ctx: ToolContext, args: AddNetInput) -> bool:
+    """Whether the board that KiCad holds has a net table; true when that cannot be read."""
+    try:
+        read = await read_board(ctx, args.board, "live")
+    except OkmError:
+        return True
+    return read.board.info.supports("net_table")
+
+
 async def add_net(args: AddNetInput, ctx: ToolContext) -> AddNetOutput:
     if not args.net.isprintable():
         raise bad("net", "invalid_net_name", "A net name cannot have control characters.")
@@ -585,25 +604,26 @@ async def add_net(args: AddNetInput, ctx: ToolContext) -> AddNetOutput:
     def plan(edit: BoardEdit) -> bool:
         board = edit.board
         if not board.info.supports("net_table"):
-            raise OkmError(
-                ErrorKind.UNSUPPORTED_CAPABILITY,
-                "KiCad 10 boards have no list of nets: a net exists when an item names it.",
-                hint="Use update_pcb_from_schematic to bring nets in from the schematic.",
-                capability="board_net_table",
-            )
+            raise _no_net_table()
         new = args.net not in board.net_names()
         if new:
             edit.set(lambda b: b.net_node(args.net), read=lambda b: args.net in b.net_names())
         return new
 
-    result = await edit_board(
-        ctx,
-        args.board,
-        plan,
-        operation="add_net",
-        expected_revision=args.expected_revision,
-        file_only=True,
-    )
+    try:
+        result = await edit_board(
+            ctx,
+            args.board,
+            plan,
+            operation="add_net",
+            expected_revision=args.expected_revision,
+            file_only=True,
+        )
+    except OkmError as exc:
+        # Closing the board only helps when it has a net table: a KiCad 10 board has none.
+        if exc.reason == "file_open_in_kicad" and not await _live_table(ctx, args):
+            raise _no_net_table() from exc
+        raise
     assignment, outcome = None, None
     if args.netclass is not None:
         try:

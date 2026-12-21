@@ -3082,11 +3082,13 @@ Each computed value is marked `computed: true` with the model name; a warning no
 Classes and rules are stored in the project file's component-class section (KiCad 10 key names from the version table). Evaluation for the `matches` report: for each footprint, a rule matches when its key matches the pattern (wildcards `*`/`?`, case-sensitive as KiCad's net-class patterns, OQ-59); `side` compares the footprint's layer side; `rotation` compares the normalised rotation within ±0.01°; `field` compares the named field's text; `sheet` compares the footprint's sheet path (from the `sheetfile`/`sheetname` properties KiCad writes); `expression` is parsed with the custom-rules parser and, when it uses only functions OKM evaluates (the subset of A-INV-VER-01), evaluated; otherwise the class's matches for that footprint are reported as `unknown`. `match: all` needs every rule to match, `any` at least one.
 
 ## A-INV-RTE-12 Board net rename, merge and delete
-1. Collect every item carrying the net: pads, tracks, arcs, vias, zones (and on KiCad 9 the net table entry).
+1. Collect every item carrying the net: pads, tracks, arcs, vias, zones, copper graphics (and on KiCad 9 the net table entry). Copper graphics follow the net on `rename` and `merge`; on `delete` they stay, with no net.
 2. `rename`: refuse when the new name exists (`conflict`). Rewrite names (KiCad 10: item net names; KiCad 9: net table name, items keep their code). Net-class patterns that matched the old name are listed but not edited.
 3. `merge`: rewrite all items to the target net; on KiCad 9 rewrite codes to the target's code and drop the old table entry.
 4. `delete`: without `delete_copper`, refuse if any non-pad copper carries the net; otherwise delete those items and set pads to no net; on KiCad 9 remove the table entry.
-5. If a schematic is found for the board (A-PRJ-01), `schematic_mismatch` is true for any action, since the next `update_pcb_from_schematic` or DRC parity check will disagree.
+5. Zones whose net changes lose their fill (warning `zone_unfilled`); `refill_zones` fills them again.
+6. Live (KiCad 10, board open in KiCad): one commit. Tracks, arcs, vias, zones and graphics go through `UpdateItems` with the new net name; KiCad creates a net when an item names it. KiCad refuses a pad sent alone (`ISC_INVALID_TYPE`), so each footprint with a pad on the net is sent whole with its pads' new nets in the same request (footprints the API cannot carry are refused as for other footprint edits). Read back: every changed item carries the new net, and no item carries the old name. A live board with a net table (KiCad 9) is refused (`not_permitted`, `file_open_in_kicad`): the API cannot change the table.
+7. If a schematic is found for the board (A-PRJ-01), `schematic_mismatch` is true for any action, since the next `update_pcb_from_schematic` or DRC parity check will disagree.
 
 # Part 10.6. Verification (inventory-derived)
 
