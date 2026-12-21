@@ -122,7 +122,7 @@ The phases split into small, independent pieces of work. The main session acts a
 
 ### Waves
 
-**Status (2026-12-21):** Waves 1 and 2 are done and merged. The probes (P1 to P3), schematic messages (S1), live net rename (N1), live tuning rebuild and zone subset refill (T1), and live copies for checks (L1) and exports (L2) are in; C1 and C2 were cancelled by P1's finding. The decision log has an entry for each. Phase 0 is done (10.0.9 measured, decision log 2026-12-21): Wave 3 runs K2 (net classes, gated on 10.0.9) and K4 (variants); K1 (stackup) and K3 (text variables) stay blocked, since 10.0.9 still has no handler for their commands.
+**Status (2026-12-21):** Waves 1 and 2 are done and merged. The probes (P1 to P3), schematic messages (S1), live net rename (N1), live tuning rebuild and zone subset refill (T1), and live copies for checks (L1) and exports (L2) are in; C1 and C2 were cancelled by P1's finding. The decision log has an entry for each. Phase 0 is done (10.0.9 measured, decision log 2026-12-21). Wave 3 is done as far as 10.0.9 allows: K2 (`create_netclass` live from 10.0.9; assignments, net colours and tuning profiles have no API) and K4 (board variants live from 10.0.9 with `target: live_board`; the project's list stays file-only) are merged. K1 (stackup) and K3 (text variables) stay blocked: 10.0.9 has no handler for their commands. Found on the way: KiCad's save-a-copy also writes unsaved project settings into the user's `.kicad_pro`, so live copies now take the board as text (decision log). Next: Wave 4 starts with a probe of the 10.0.9 schematic editor, whose item commands now answer.
 
 Work runs in waves. Inside a wave every agent runs at the same time; a wave starts when the probes it depends on have reported.
 
