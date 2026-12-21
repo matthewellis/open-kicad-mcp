@@ -1560,7 +1560,8 @@ All before anything changes:
 - Command: `kicad-cli pcb drc --format json --units mm --output <temp> [--schematic-parity] [--refill-zones] [--all-track-errors when needed] <board>`. Option support is probed once per kicad-cli executable from `--help` and cached.
 - Always request parity when `schematic_parity` is true; without it, KiCad still writes an empty parity list that would read as "checked, nothing found", so when parity is not requested report it as null.
 - Sync matrix:
-  - No sync: saved-file DRC only; no IPC contact except a read-only check whether KiCad holds the board (for the `unsaved_editor_changes_not_checked` warning).
+  - No sync, board not held by KiCad: saved-file DRC; no IPC contact except a read-only check whether KiCad holds the board.
+  - No sync, board held by KiCad: DRC on a live copy (`SaveCopyOfDocument` into a private temporary folder with the project's inputs linked; verification.md convention 8), `checked_source: live_copy`. When no copy can be made, saved-file DRC with `unsaved_editor_changes_not_checked` when KiCad's board differs from the file (or could not be compared).
   - `sync_live_board`: bind the exact open board (pcb.md); ask KiCad to save it; verify the saved file equals KiCad's own serialisation (S-expression comparison ignoring footprint `version`/`generator`/`generator_version` metadata); run DRC; verify the file did not change during DRC (else `stale_target`). One save, no retries of mutating steps.
 - Failure handling: wrong/ambiguous target before mutation → structured error, no DRC; save not provable → `outcome_uncertain`, DRC not run; DRC failure after save → error carrying `source_evidence` (the save happened). This is a barrier, not a lock: callers finish other edits first.
 - `output`: refuse aliases of design files and directories before any mutation; write atomically; on failure after a completed run, return the error with `source_evidence`.

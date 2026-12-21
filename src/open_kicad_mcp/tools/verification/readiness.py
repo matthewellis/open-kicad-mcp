@@ -29,7 +29,7 @@ from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
 from .common import CheckTimeout, report_path
-from .drc import check
+from .drc import CheckedSource, check
 from .erc import RunErcInput, RunErcOutput, run_erc
 
 CheckId = Literal[
@@ -77,6 +77,10 @@ class Evidence(Record):
     counts: dict[str, int | None] = Field(default_factory=dict[str, "int | None"])
     report_kicad_version: str | None = None
     revision: str | None = None
+    checked_source: CheckedSource | None = Field(
+        default=None,
+        description="DRC checks: live_copy when a copy of the board open in KiCad was checked.",
+    )
 
 
 class CheckResult(Record):
@@ -234,7 +238,7 @@ def _sync(plan: SyncPlan) -> CheckResult:
     return _result("schematic_board_sync", evidence, failures, [], minor)
 
 
-def _drc(found: BoardCheck) -> list[CheckResult]:
+def _drc(found: BoardCheck, source: CheckedSource) -> list[CheckResult]:
     results: list[CheckResult] = []
     plan: tuple[tuple[CheckId, Category], ...] = (
         ("drc", "violations"),
@@ -273,6 +277,7 @@ def _drc(found: BoardCheck) -> list[CheckResult]:
             counts={category: None if rows is None else len(rows), "errors": len(bad)},
             report_kicad_version=found.report.kicad_version,
             revision=found.revisions["board"],
+            checked_source=source,
         )
         results.append(_result(name, evidence, failures, gaps, minor))
     return results
@@ -327,8 +332,8 @@ def _source(read: BoardRead) -> tuple[str, list[str]]:
     if read.source == "live":
         return "kicad_ipc", [
             (
-                "Read from the board open in KiCad, with its unsaved changes; ERC and DRC check "
-                "the saved files."
+                "Read from the board open in KiCad, with its unsaved changes; ERC checks the "
+                "saved schematic."
             )
         ]
     return "board_file", []
@@ -467,8 +472,17 @@ async def check_pcb_readiness(
             done["schematic_board_sync"] = _blocked("schematic_board_sync", exc)
     if names := family("drc", "unconnected", "schematic_parity"):
         try:
-            found = await check(ctx, path, parity=True, refill=True, timeout=args.timeout_seconds)
-            done |= {r.id: r for r in _drc(found)}
+            # The DRC honours board_source too: a copy of the board open in KiCad, unless the
+            # saved file is asked for.
+            found, source = await check(
+                ctx,
+                path,
+                parity=True,
+                refill=True,
+                timeout=args.timeout_seconds,
+                live=args.board_source != "saved",
+            )
+            done |= {r.id: r for r in _drc(found, source.source)}
         except OkmError as exc:
             done |= {name: _blocked(name, exc) for name in names}
     if names := family("board_outline", "zones_filled"):
