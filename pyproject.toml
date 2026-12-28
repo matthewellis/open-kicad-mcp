@@ -33,6 +33,8 @@ dependencies = [
 xslt = ["lxml>=5,<7"]
 # DXF files for import_graphics. Without it a DXF source is refused.
 dxf = ["ezdxf>=1.4,<1.5"]
+# Fast copper current solving (solve_copper_current). Without it a slow pure-Python solver runs.
+solver = ["numpy>=1.26", "scipy>=1.11"]
 
 [project.scripts]
 open-kicad-mcp = "open_kicad_mcp.__main__:main"
