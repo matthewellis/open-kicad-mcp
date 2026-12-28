@@ -316,6 +316,9 @@ FLAGS = (
     "allow_missing_courtyard",
 )
 CONNECTIONS = {"none": 0, "thermal": 1, "solid": 2}
+#: The symbol's footprint filters, which KiCad keeps as a property without a layer or a position.
+#: It is not a field: KiCad's API carries it as ``symbol_footprint_filters``.
+FOOTPRINT_FILTERS = "ki_fp_filters"
 
 
 def field_node(footprint: Node, name: str) -> Node | None:
@@ -365,7 +368,7 @@ def fields_of(footprint: Node) -> dict[str, Facts]:
     return {
         name: _read_field(footprint, node)
         for name in dict.fromkeys(names)
-        if (node := field_node(footprint, name)) is not None
+        if name != FOOTPRINT_FILTERS and (node := field_node(footprint, name)) is not None
     }
 
 

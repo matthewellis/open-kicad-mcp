@@ -415,6 +415,46 @@ async def test_text_glyph_width(tools: Tools, rect: Path) -> None:
     assert error["kind"] == "invalid_argument"
 
 
+async def test_update_text_mirror_and_justify(tools: Tools, rect: Path) -> None:
+    """Back-layer text must read mirrored, or KiCad's DRC reports it."""
+    board = str(rect)
+    text = await tools.ok(
+        "add_board_text", board=board, text="M", x=5, y=5, layer="B.SilkS", mirror=False
+    )
+    assert text["mirrored"] is False
+
+    async def update(uuid: str, **changes: Any) -> dict[str, Any]:
+        return await tools.ok("update_board_graphic", board=board, uuid=uuid, **changes)
+
+    body = await update(text["uuid"], mirrored=True)
+    assert (body["graphic"]["mirrored"], body["changed_fields"]) == (True, ["mirrored"])
+    assert "(justify mirror)" in rect.read_text()
+    body = await update(text["uuid"], justify="left")
+    assert (body["graphic"]["mirrored"], body["graphic"]["justify"]) == (True, "left")
+    assert "(justify left mirror)" in rect.read_text()
+    body = await update(text["uuid"], mirrored=False, justify="center")
+    assert (body["graphic"]["mirrored"], body["graphic"]["justify"]) == (False, "center")
+    assert "(justify" not in rect.read_text()
+    box = await tools.ok(
+        "add_board_text",
+        board=board,
+        kind="textbox",
+        text="T",
+        start={"x": 10, "y": 10},
+        end={"x": 20, "y": 14},
+        layer="B.SilkS",
+        mirror=False,
+    )
+    body = await update(box["uuid"], mirrored=True, justify="right")
+    assert (body["graphic"]["mirrored"], body["graphic"]["justify"]) == (True, "right")
+    line = (await tools.ok("list_board_graphics", board=board, types=["line"]))["graphics"][0]
+    before = rect.read_bytes()
+    for change in ({"mirrored": True}, {"justify": "left"}):
+        error = await tools.fail("update_board_graphic", board=board, uuid=line["uuid"], **change)
+        assert (error["reason"], error["properties"]) == ("property_not_applicable", [*change])
+    assert rect.read_bytes() == before
+
+
 # --- Reads --------------------------------------------------------------------------------------
 
 

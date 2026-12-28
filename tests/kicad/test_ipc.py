@@ -53,6 +53,8 @@ class FakeKiCad:
         self.path, self.board = path, board
         self.log: list[str] = []
         self.handlers: dict[str, Handler] = {}
+        #: When set, KiCad's session token: a request with another token is refused unhandled.
+        self.token = ""
         self._socket = pynng.Rep0(listen=f"ipc://{path}", recv_timeout=100)
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._serve, daemon=True)
@@ -92,12 +94,20 @@ class FakeKiCad:
                 end = editor_commands_pb2.EndCommit()
                 request.message.Unpack(end)
                 entry = "Commit" if end.action == 1 else "Drop"
+            if self.token and request.header.kicad_token not in ("", self.token):
+                self.log.append(f"Mismatch {entry}")
+                reply = ApiResponse()
+                reply.status.status = ApiStatusCode.AS_TOKEN_MISMATCH
+                reply.status.error_message = "the provided kicad_token did not match"
+                self._socket.send(reply.SerializeToString())
+                continue
             self.log.append(entry)
             handler = self.handlers.get(entry)
             answer = handler(request) if handler else self._default(name)
             if answer is LOST:
                 continue
             reply = ApiResponse()
+            reply.header.kicad_token = self.token
             if isinstance(answer, Message):
                 reply.status.status = ApiStatusCode.AS_OK
                 reply.message.Pack(answer)
@@ -122,9 +132,9 @@ def fake(short_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeKiCad
     server.close()
 
 
-def client(path: Path, **options: float) -> KiCadIpc:
+def client(path: Path, token: str | None = None, **options: float) -> KiCadIpc:
     endpoint = Endpoint(str(path), "environment", None, str(path))
-    return KiCadIpc(endpoint, latch=SeenLiveLatch(), **options)  # type: ignore[arg-type]
+    return KiCadIpc(endpoint, token=token, latch=SeenLiveLatch(), **options)  # type: ignore[arg-type]
 
 
 # --- Endpoints and the sandbox -------------------------------------------------------------
@@ -520,4 +530,49 @@ async def test_real_commit_and_drop(kicad_sandbox: KiCadSandbox) -> None:
     async with ipc.commit(document, "removed", "test") as live:
         await live.run(lambda board: board.remove_items(added))
     assert await shapes() == []
+    await ipc.close()
+
+
+# --- A restarted KiCad ----------------------------------------------------------------------
+
+
+async def test_a_restarted_kicad_is_answered_with_its_new_token(fake: FakeKiCad) -> None:
+    """KiCad keeps its socket path across restarts but makes a new token."""
+    fake.token = "first"
+    ipc = client(fake.path, token="")
+    assert (await ipc.ping()).responsive
+    before = await ipc.capabilities()
+    assert not before["ipc_inject_drc_error"].available
+    fake.token = "second"  # KiCad was closed and opened again
+    fake.handlers["InjectDrcError"] = lambda _: ApiStatusCode.AS_BAD_REQUEST
+    fake.log.clear()
+    assert (await ipc.ping()).responsive
+    assert fake.log == ["Mismatch Ping", "Ping"]
+    # What the old KiCad could do is no guide to the new one.
+    assert (await ipc.capabilities())["ipc_inject_drc_error"].available
+    assert "Mismatch" not in " ".join(fake.log[2:])
+    await ipc.close()
+
+
+async def test_a_token_the_user_set_is_never_replaced(fake: FakeKiCad) -> None:
+    fake.token = "kicad"
+    ipc = client(fake.path, token="mine")
+    ping = await ipc.ping()
+    assert not ping.responsive
+    assert fake.log
+    assert set(fake.log) == {"Mismatch Ping"}
+    await ipc.close()
+
+
+async def test_a_change_refused_for_its_token_runs_once(fake: FakeKiCad) -> None:
+    fake.token = "first"
+    ipc = client(fake.path, token="")
+    assert (await ipc.ping()).responsive
+    document = await _document(ipc)
+    fake.token = "second"
+    fake.handlers["CreateItems"] = lambda _: editor_commands_pb2.CreateItemsResponse()
+    fake.log.clear()
+    async with ipc.commit(document, "m", "op") as live:
+        await live.run(_edit)
+    assert fake.log == ["Mismatch BeginCommit", "BeginCommit", "CreateItems", "Commit"]
     await ipc.close()

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from kipy.proto.board import board_commands_pb2
+from kipy.proto.board import board_commands_pb2, board_types_pb2
 from kipy.proto.common import ApiStatusCode
 from kipy.proto.common.commands import base_commands_pb2, editor_commands_pb2
 
@@ -23,9 +23,10 @@ from open_kicad_mcp.kicad.board import (
     item_id,
     read_board,
 )
-from open_kicad_mcp.kicad.board.footprint_messages import lost_by_api
+from open_kicad_mcp.kicad.board.footprint_messages import build_message, lost_by_api
 from open_kicad_mcp.kicad.board.footprint_model import (
     field_node,
+    fields_of,
     flip,
     flip_layer,
     flip_problem,
@@ -530,3 +531,20 @@ def test_the_api_loses_the_fabrication_property_of_a_pad(version: tuple[int, ...
     assert lost_by_api(plain, version) is None
     next(plain.find_all("pad")).append(build("property", sym("pad_prop_castellated")))
     assert lost_by_api(plain, version) == "the fabrication property of its pads"
+
+
+@pytest.mark.parametrize("board", [10], indirect=True)
+def test_footprint_filters_are_not_a_field(board: Path) -> None:
+    """KiCad keeps a symbol's filters as a property without a layer; the API has its own slot."""
+    node = placed()
+    attr = node.find("attr")
+    assert attr is not None
+    node.insert_before(attr, build("property", sym("ki_fp_filters"), "R_* Pin*"))
+    assert "ki_fp_filters" not in fields_of(node)
+    doc = BoardDoc.parse(board.read_bytes(), lambda _: "r")
+    message = build_message(node, read_footprint(node), doc)
+    assert message.symbol_footprint_filters == "R_* Pin*"  # pyright: ignore[reportAttributeAccessIssue]
+    items = message.definition.items  # pyright: ignore[reportAttributeAccessIssue]
+    assert not [p for p in items if p.Is(board_types_pb2.Field.DESCRIPTOR)]
+    assert lost_by_api(node, (9, 0, 6)) == "its symbol's footprint filters"
+    assert lost_by_api(node, (9, 0, 7)) is None

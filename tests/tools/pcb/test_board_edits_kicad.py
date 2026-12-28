@@ -166,6 +166,42 @@ async def test_live_update_of_a_default_stroke(live: Tools, live_board: Path) ->
     assert moved["source"] == "live"
 
 
+async def test_mirroring_back_text_clears_kicads_drc(
+    tools: Tools, tmp_path: Path, major: int
+) -> None:
+    path = write_inventory_board(tmp_path, major)
+    board = str(path)
+    runner = tools.server.kicad.cli_runner()
+
+    async def rules() -> set[str]:
+        report, _ = await run_drc(runner, path)
+        return {v.rule for v in report.violations or ()}
+
+    text = await tools.ok(
+        "add_board_text", board=board, text="BACK", x=25, y=20, layer="B.SilkS", mirror=False
+    )
+    assert "nonmirrored_text_on_back_layer" in await rules()
+    await tools.ok("update_board_graphic", board=board, uuid=text["uuid"], mirrored=True)
+    assert "nonmirrored_text_on_back_layer" not in await rules()
+
+
+async def test_live_text_mirror_and_justify(live: Tools, live_board: Path) -> None:
+    """The shared sandbox board has only copper and Edge.Cuts, so B.Cu stands for a back layer."""
+    board = str(live_board)
+    text = await live.ok(
+        "add_board_text", board=board, text="M", x=5, y=5, layer="B.Cu", mirror=False
+    )
+    body = await live.ok(
+        "update_board_graphic", board=board, uuid=text["uuid"], mirrored=True, justify="left"
+    )
+    assert body["source"] == "live"
+    assert (body["graphic"]["mirrored"], body["graphic"]["justify"]) == (True, "left")
+    assert sorted(body["changed_fields"]) == ["justify", "mirrored"]
+    listed = await live.ok("list_board_graphics", board=board, uuids=[text["uuid"]])
+    assert (listed["graphics"][0]["mirrored"], listed["graphics"][0]["justify"]) == (True, "left")
+    await live.ok("delete_board_graphics", board=board, uuids=[text["uuid"]])
+
+
 async def test_reannotation_keeps_parity_and_netlist(
     tools: Tools, tmp_path: Path, major: int
 ) -> None:

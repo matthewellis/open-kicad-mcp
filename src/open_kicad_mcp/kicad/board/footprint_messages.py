@@ -22,6 +22,7 @@ from ..documents import new_uuid
 from ..sexpr import Node
 from .footprint_model import (
     FLAGS,
+    FOOTPRINT_FILTERS,
     copper_shapes,
     field_node,
     fields_of,
@@ -129,6 +130,10 @@ def lost_by_api(footprint: Node, version: tuple[int, ...] | None) -> str | None:
         ),
         (bool(heads & {"dimension", "point", "barcode", "image", "table"}), "its annotations"),
         (bool(old_paths), "its link to the schematic"),
+        (
+            field_node(footprint, FOOTPRINT_FILTERS) is not None and release < (9, 0, 7),
+            "its symbol's footprint filters",
+        ),
         (release[0] < 10 and _has_custom_fields(footprint), "its custom fields"),
         (release[0] < 10 and _has_slots(footprint), "the shape of its slotted holes"),
         (release[0] < 10 and "allow_soldermask_bridges" in _attr(footprint), "its attributes"),
@@ -418,6 +423,8 @@ def build_message(footprint: Node, facts: Facts, board: BoardDoc) -> Message:
         message.symbol_path.path.add().value = part
     message.symbol_sheet_name = footprint.value_of("sheetname") or ""
     message.symbol_sheet_filename = footprint.value_of("sheetfile") or ""
+    if (filters := field_node(footprint, FOOTPRINT_FILTERS)) is not None:
+        message.symbol_footprint_filters = filters.get(1) or ""
 
     numbers = (1, 2, 4, 5) if modern else (0, 1, 3, 4)
     for (name, attribute), number in zip(_FIELDS.items(), numbers, strict=True):
@@ -446,7 +453,7 @@ _SILENT = frozenset(
 
 def _build_item(footprint: Node, child: Node, board: BoardDoc, user: int) -> Message | None:
     if child.head == "property":
-        if child.get(0) in _FIELDS:
+        if child.get(0) in _FIELDS or child.get(0) == FOOTPRINT_FILTERS:
             return None
         field = types.Field()
         _build_field(field, footprint, child, user)

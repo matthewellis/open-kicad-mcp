@@ -238,6 +238,11 @@ class _Client(KiCadClient):
         super().__init__(f"ipc://{path}", name, token, int(recv_timeout_s * 1000))
         self.path = path
         self.connect_failure: tuple[float, IpcTransportError] | None = None
+        # A token from KICAD_API_TOKEN is the user's choice; one learned from a reply belongs to
+        # the KiCad that sent it and is given up when another KiCad answers on the socket.
+        self._token_learned = not token
+        #: Counts the KiCads met on this socket, so caches of what one KiCad can do are dropped.
+        self.instance = 0
         self._send_ms = int(send_timeout_s * 1000)
         self._recv_ms = int(recv_timeout_s * 1000)
 
@@ -279,6 +284,19 @@ class _Client(KiCadClient):
         self._connected = True
 
     def send(self, command: Message, response_type: type[R]) -> R:  # pyright: ignore[reportIncompatibleMethodOverride]
+        try:
+            return self._send(command, response_type)
+        except ApiError as exc:
+            if exc.code != ApiStatusCode.AS_TOKEN_MISMATCH or not self._token_learned:
+                raise
+        # KiCad was restarted: the socket is the same but the token is new. KiCad checks the
+        # token before it handles a request, so the refused request did nothing and sending it
+        # once more, without a token, cannot apply it twice.
+        self._kicad_token = ""
+        self.instance += 1
+        return self._send(command, response_type)
+
+    def _send(self, command: Message, response_type: type[R]) -> R:
         if not self._connected:
             self._connect()
         envelope = ApiRequest()
@@ -509,6 +527,7 @@ class KiCadIpc:
         self.latch = latch
         self._commit_lock = asyncio.Lock()
         self._capabilities: dict[str, IpcCapability] | None = None
+        self._probed = 0  # the client's KiCad instance that the capabilities came from
         self._client: _Client | None = None
         self._lock = threading.Lock()
         if endpoint.path is not None:
@@ -642,7 +661,8 @@ class KiCadIpc:
         """One undo step: committed when the block ends, dropped when it raises.
 
         If KiCad may have acted on a request whose reply was lost, or the drop fails, the error
-        is ``outcome_uncertain``. Nothing is ever retried.
+        is ``outcome_uncertain``. Nothing is ever retried, except a request that KiCad refused
+        for its token before acting on it (``_Client.send``).
         """
         async with self._commit_lock:
             spec = document.specifier
@@ -723,7 +743,8 @@ class KiCadIpc:
         Editing commands are addressed to a board that is not open. A KiCad that knows the
         command answers "not open"; one that does not answers "unhandled".
         """
-        if self._capabilities is not None and not refresh:
+        instance = self._client.instance if self._client else 0
+        if self._capabilities is not None and not refresh and self._probed == instance:
             return self._capabilities
         try:
             documents = await self.open_documents("pcb")
@@ -804,5 +825,5 @@ class KiCadIpc:
         await probe(
             "ipc_inject_drc_error", marker, board_commands_pb2.InjectDrcErrorResponse, False
         )
-        self._capabilities = result
+        self._capabilities, self._probed = result, instance
         return result

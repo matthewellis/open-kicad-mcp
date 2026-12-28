@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from itertools import combinations
 from typing import Annotated, Literal
 
 from pydantic import Field
@@ -15,13 +14,22 @@ from open_kicad_mcp.kicad.board.contact import gap
 from open_kicad_mcp.kicad.board.footprint_geometry import Extents, extents_of
 from open_kicad_mcp.kicad.board.routing import zone_layers
 from open_kicad_mcp.kicad.board.schemas import BoardReadInput, BoardReadOutput
-from open_kicad_mcp.kicad.placement.parts import Part, area, kicad_overlap, overlap, overlaps
+from open_kicad_mcp.kicad.placement.parts import Part, area, kicad_overlap, overlap, yard_overlap
 from open_kicad_mcp.kicad.placement.ratsnest import End, ratsnest
 from open_kicad_mcp.kicad.placement.score import board_region
 from open_kicad_mcp.server import ToolContext
 from open_kicad_mcp.toolsets import Record, ToolInput
 
-from .common import BoxRecord, Region, XYPoint, box_record, pick, read_layout, selected
+from .common import (
+    BoxRecord,
+    Region,
+    XYPoint,
+    box_record,
+    pairs_with,
+    pick,
+    read_layout,
+    selected,
+)
 
 Side = Literal["left", "right", "top", "bottom"]
 Margin = Annotated[float, Field(ge=0, le=100, allow_inf_nan=False)]
@@ -40,7 +48,13 @@ class CheckCourtyardOverlapsInput(BoardReadInput):
     positions: dict[str, VirtualPlace] | None = Field(
         None, description="Check these parts as if they were here. The board is not changed."
     )
-    references: Annotated[list[str] | None, Field(min_length=1)] = None
+    references: Annotated[
+        list[str] | None,
+        Field(
+            min_length=1,
+            description="Check only these parts, against every part on the board. Default: all.",
+        ),
+    ] = None
     margin: Margin = Field(0, description="Grow every courtyard box by this much, in mm.")
     include_boundary: bool = True
     outline: Region | None = Field(None, description="Default: the board, if it is a rectangle.")
@@ -95,9 +109,12 @@ async def check_courtyard_overlaps(
             for part, p in zip(parts, places.values(), strict=True)
         }
     )
+    everything = [p for p in layout.parts if not p.is_point]
     parts = [p for p in selected(layout, args.references) if not p.is_point]
     found: list[CourtyardOverlap] = []
-    for a, b, shared in overlaps(parts, args.margin):
+    for a, b in pairs_with(everything, parts):
+        if (shared := yard_overlap(a, b, args.margin)) is None:
+            continue
         found.append(
             CourtyardOverlap(
                 a=a.reference,
@@ -171,7 +188,13 @@ CHECKS: tuple[Check, ...] = (
 
 
 class CheckPlacementClearanceInput(BoardReadInput):
-    references: Annotated[list[str] | None, Field(min_length=1)] = None
+    references: Annotated[
+        list[str] | None,
+        Field(
+            min_length=1,
+            description="Check only these parts, against every part on the board. Default: all.",
+        ),
+    ] = None
     margin: Margin = Field(0, description="Grow body, courtyard, silk, text and keep-out boxes.")
     pad_clearance: Margin = Field(0, description="Grow each part's box around its pads.")
     checks: Annotated[list[Check], Field(min_length=1)] = list(CHECKS)
@@ -207,10 +230,13 @@ async def check_placement_clearance(
     read, layout = await read_layout(ctx, args.board, args.board_source)
     parts = selected(layout, args.references)
     layers = read.board.layers
-    extents = {id(p): extents_of(p.node, layers) for p in parts}
+    extents: dict[int, Extents] = {}
     wanted = set(args.checks)
     found: list[ClearanceViolation] = []
-    for a, b in combinations(parts, 2):
+    for a, b in pairs_with(layout.parts, parts):
+        for part in (a, b):
+            if id(part) not in extents:
+                extents[id(part)] = extents_of(part.node, layers)
         same = a.side == b.side
         if args.same_side_only and not same:
             through = any(pad.through for p in (a, b) for pad in p.pads)

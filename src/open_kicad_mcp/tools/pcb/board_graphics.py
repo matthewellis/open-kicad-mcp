@@ -126,6 +126,17 @@ class UpdateBoardGraphicInput(BoardEditInput):
     glyph_width: Annotated[
         PositiveMm | None, Field(description="Text glyph width, when it differs from the height.")
     ] = None
+    mirrored: Annotated[
+        bool | None,
+        Field(
+            description="Text and text boxes: read mirrored. Text on a back layer must be "
+            "mirrored; changing the layer does not change it."
+        ),
+    ] = None
+    justify: Annotated[
+        Literal["left", "center", "right"] | None,
+        Field(description="Text and text boxes: horizontal alignment."),
+    ] = None
 
 
 class UpdateBoardGraphicOutput(BoardEditOutput):

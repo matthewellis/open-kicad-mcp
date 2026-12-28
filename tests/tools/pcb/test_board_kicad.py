@@ -356,8 +356,12 @@ async def live(
     )
     yield tools
     ctx = context(folder)
+    # The board is shared and starts empty: leave no graphics or footprints for the next test.
     await edit_board(
-        ctx, str(live_board), lambda e: e.delete(e.board.graphics()), operation="clean_up"
+        ctx,
+        str(live_board),
+        lambda e: e.delete([*e.board.graphics(), *e.board.footprints()]),
+        operation="clean_up",
     )
     await tools.ok("set_board_origin", board=str(live_board), type="both", x=0, y=0)
     assert live_board.read_bytes() == before

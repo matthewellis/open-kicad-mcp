@@ -139,7 +139,7 @@ Tools that judge or propose footprint placement. They read the board (live snaps
 - **Toolset:** `placement` · **Access:** read · **Board access class:** `n/a`
 - **Annotations:** readOnlyHint true, destructiveHint false, idempotentHint true, openWorldHint false
 - **Purpose:** Fast pairwise classification of placement conflicts by geometry domain (not copper DRC).
-- **Input:** `board` (req); `references` (string[], opt; default all); `margin` (number ≥ 0, default 0: inflation for body, courtyard, silk, text and keepout checks, mm); `pad_clearance` (number ≥ 0, default 0, mm); `checks` (array of `body_overlap|courtyard_overlap|silk_overlap|text_overlap|keepout_violation|pad_clearance`, default all); `same_side_only` (bool, default true: ignore pairs on opposite sides except for through-hole bodies and keepouts); `board_source` (default `auto`).
+- **Input:** `board` (req); `references` (string[], opt; default all; each listed part is checked against every part on the board); `margin` (number ≥ 0, default 0: inflation for body, courtyard, silk, text and keepout checks, mm); `pad_clearance` (number ≥ 0, default 0, mm); `checks` (array of `body_overlap|courtyard_overlap|silk_overlap|text_overlap|keepout_violation|pad_clearance`, default all); `same_side_only` (bool, default true: ignore pairs on opposite sides except for through-hole bodies and keepouts); `board_source` (default `auto`).
 - **Output:** `clear` (bool), `violation_count`, `summary {type: count}`, `violations[]` each `{type, a, b, intersection {x_min, y_min, x_max, y_max}}` (pairs ordered a < b by natural reference order), P6 fields.
 - **Side effects:** none.
 - **Errors:** `not_found`; `invalid_argument`; P6 refusals.
@@ -151,7 +151,7 @@ Tools that judge or propose footprint placement. They read the board (live snaps
 - **Toolset:** `placement` · **Access:** read · **Board access class:** `n/a`
 - **Annotations:** readOnlyHint true, destructiveHint false, idempotentHint true, openWorldHint false
 - **Purpose:** Pre-DRC courtyard collision and outline-containment check, optionally for hypothetical positions, without changing the board.
-- **Input:** `board` (req); `positions` (object: reference → `{x, y, rotation?}` mm/deg, opt; virtual placements; other parts use their real positions; unknown references are `not_found`); `references` (opt; limit the check set); `margin` (number ≥ 0, default 0, mm); `include_boundary` (bool, default true); `outline` (`{x1, y1, x2, y2}` mm, opt; default: the proven rectangular outline); `board_source` (default `auto`).
+- **Input:** `board` (req); `positions` (object: reference → `{x, y, rotation?}` mm/deg, opt; virtual placements; other parts use their real positions; unknown references are `not_found`); `references` (opt; check only these parts, each against every part on the board); `margin` (number ≥ 0, default 0, mm); `include_boundary` (bool, default true); `outline` (`{x1, y1, x2, y2}` mm, opt; default: the proven rectangular outline); `board_source` (default `auto`).
 - **Output:** `overlaps[]` each `{a, b, overlap_x, overlap_y, overlap_area, intersection {x_min, y_min, x_max, y_max}}`, `boundary_violations[]` each `{reference, bbox, exceeds {left?, right?, top?, bottom?}}`, `summary {checked, overlap_count, boundary_violation_count, margin, virtual_placements, outline (box or null), outline_shape, boundary_checked (bool)}`, P6 fields.
 - **Side effects:** none.
 - **Errors:** `invalid_argument` (malformed `positions` entry); `not_found`; P6 refusals.

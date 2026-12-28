@@ -156,7 +156,7 @@ A single table maps each file type's `version` stamp to a KiCad major version an
 Wraps the kicad-python package (KiCad's public IPC API client). No other module talks to KiCad.
 
 - **Endpoint resolution** (no connection made): config `ipc_endpoint` → env `KICAD_API_SOCKET` (set by KiCad for plugins it launches) → platform default socket path, adopted only if it exists, is a socket (or named pipe on Windows) and belongs to the current user. Discovery must never open the socket, because a half-completed handshake can stall KiCad's API server. When nothing was found at startup, discovery is retried on each call that needs IPC; explicitly configured endpoints are not re-probed.
-- **Token:** `KICAD_API_TOKEN` when set. Client name: `okm-<pid>`.
+- **Token:** `KICAD_API_TOKEN` when set; otherwise the token in KiCad's first reply. A learned token that KiCad refuses (`AS_TOKEN_MISMATCH`, a restarted KiCad on the same socket) is dropped, the request is sent once more without one, and cached capabilities are probed again; a token from `KICAD_API_TOKEN` is never replaced. Client name: `okm-<pid>`.
 - **Liveness:** a bounded ping (2 s) before the first command of a call. Failures are classified as `ipc_failure.kind` ∈ `not_configured | no_listener | access_denied | handshake_failed | transport_error | request_failed` (02-behaviours §9.2).
 - **Board identity:** every board command first matches the requested path against KiCad's open documents (pcb.md §P2). Commands are always addressed to a document; OKM never sends a command that acts on "whatever is open".
 - **Seen-live latch:** process-lifetime set of boards observed open in KiCad (pcb.md §P3).

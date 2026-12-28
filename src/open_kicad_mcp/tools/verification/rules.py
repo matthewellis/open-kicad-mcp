@@ -110,7 +110,12 @@ async def set_layer_constraints(
                 text, action = remove_rule(file, old), "removed"
         else:
             limit = f"(constraint {kind} {limit_text('min', value, 'mm')})"
-            block = render_rule(name, [limit], layer=layer)
+            if kind == "via_diameter":
+                # KiCad 10.0.9 measures a via's diameter on its first layer only, so a layer
+                # clause naming any other layer never applies. The condition holds on all.
+                block = render_rule(name, [limit], condition=f"A.existsOnLayer('{layer}')")
+            else:
+                block = render_rule(name, [limit], layer=layer)
             if old is None:
                 base = parse_rules(with_version(text))
                 text, action = insert_rules(base, [block]), "inserted"

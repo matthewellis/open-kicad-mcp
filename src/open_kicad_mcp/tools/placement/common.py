@@ -7,6 +7,7 @@ import shutil
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field, is_dataclass
+from itertools import combinations
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -70,6 +71,12 @@ def pick(layout: Layout, references: Sequence[str], field: str = "references") -
 
 def selected(layout: Layout, references: Sequence[str] | None) -> list[Part]:
     return layout.parts if references is None else pick(layout, references)
+
+
+def pairs_with(parts: Sequence[Part], chosen: Sequence[Part]) -> list[tuple[Part, Part]]:
+    """The pairs of ``parts`` that include a chosen part: the rest of the board is in the way."""
+    ids = {id(p) for p in chosen}
+    return [(a, b) for a, b in combinations(parts, 2) if id(a) in ids or id(b) in ids]
 
 
 async def read_layout(ctx: ToolContext, board: str, source: Any) -> tuple[BoardRead, Layout]:

@@ -297,12 +297,20 @@ def _shown_error(exc: OkmError, source: CheckedBoard) -> None:
 
 @asynccontextmanager
 async def checked(
-    ctx: ToolContext, path: Path, *, parity: bool, refill: bool, timeout: int, live: bool = True
+    ctx: ToolContext,
+    path: Path,
+    *,
+    parity: bool,
+    refill: bool,
+    timeout: int,
+    live: bool = True,
+    synced: bool = False,
 ) -> AsyncIterator[tuple[BoardCheck, CheckedBoard]]:
     """One guarded DRC with its gaps as warnings, on a copy of the board open in KiCad when there
-    is one. The copy's files stay there until the block ends."""
+    is one. The copy's files stay there until the block ends. ``synced``: the caller has just
+    proved that the saved file holds what KiCad shows, so it is checked as it is."""
     runner = ctx.kicad.cli_runner()
-    async with board_for_check(ctx, path, live=live) as source:
+    async with _just_saved(path) if synced else board_for_check(ctx, path, live=live) as source:
         try:
             result = await check_board(
                 runner,
@@ -321,6 +329,13 @@ async def checked(
         result.gaps[:] = [(code, source.shown(text)) for code, text in result.gaps]
         result.notes[:] = [(code, source.shown(text)) for code, text in result.notes]
         yield result, source
+
+
+@asynccontextmanager
+async def _just_saved(path: Path) -> AsyncIterator[CheckedBoard]:
+    # Comparing with KiCad once more would only repeat the proof, and could fail on a slow reply.
+    real = path.resolve()
+    yield CheckedBoard(real, real, "saved_file")
 
 
 async def check(
@@ -346,7 +361,7 @@ async def _fresh(args: _DrcOptions, ctx: ToolContext, exclusions: bool = False) 
             parity=args.schematic_parity,
             refill=args.refill_zones,
             timeout=args.timeout_seconds,
-            live=evidence is None,
+            synced=evidence is not None,
         ) as (result, source):
             return _present(result, source, ctx, evidence, exclusions)
     except OkmError as exc:

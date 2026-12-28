@@ -473,6 +473,17 @@ async def test_scn_sc_plc_020_courtyards(tools: Tools, tmp_path: Path) -> None:
     )
     assert moved["overlaps"] == []
     assert moved["summary"]["virtual_placements"] == 1
+    # references chooses the parts to check, not the parts that can be in their way.
+    alone = await tools.ok("check_courtyard_overlaps", board=path, references=["R2"])
+    assert [(o["a"], o["b"]) for o in alone["overlaps"]] == [("R1", "R2")]
+    assert alone["summary"]["checked"] == 1
+    virtual = {"R3": {"x": 10.5, "y": 10}}
+    alone = await tools.ok(
+        "check_courtyard_overlaps", board=path, references=["R3"], positions=virtual
+    )
+    assert sorted((o["a"], o["b"]) for o in alone["overlaps"]) == [("R1", "R3"), ("R2", "R3")]
+    clearance = await tools.ok("check_placement_clearance", board=path, references=["R2"])
+    assert {(v["a"], v["b"]) for v in clearance["violations"]} == {("R1", "R2")}
     body = await tools.ok("check_courtyard_overlaps", board=path, include_boundary=False)
     assert body["boundary_violations"] == []
     assert body["summary"]["boundary_checked"] is False
@@ -532,14 +543,13 @@ async def test_scn_sc_plc_021_clearance(tools: Tools, tmp_path: Path) -> None:
     body = await tools.ok(
         "check_placement_clearance",
         board=path,
-        references=["R1", "R3"],
+        references=["R3"],
         same_side_only=False,
         margin=10,
     )
     assert body["violation_count"] > 0
-    body = await tools.ok(
-        "check_placement_clearance", board=path, references=["R1", "R3"], margin=10
-    )
+    # R3 is on the back, so every part that could be in its way is on the other side.
+    body = await tools.ok("check_placement_clearance", board=path, references=["R3"], margin=10)
     assert body["clear"] is True
 
 

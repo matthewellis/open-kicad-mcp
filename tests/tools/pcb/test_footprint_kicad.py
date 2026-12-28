@@ -19,7 +19,7 @@ from open_kicad_mcp.kicad.board.layers import layer_to_ipc
 from open_kicad_mcp.kicad.cli import run_drc
 from open_kicad_mcp.kicad.discovery import private_env
 from open_kicad_mcp.kicad.sandbox import KiCadSandbox, SandboxInstall
-from open_kicad_mcp.kicad.sexpr import Node, build, parse_file
+from open_kicad_mcp.kicad.sexpr import Node, build, parse_file, sym
 from tests.fixtures.generator import write_divider_project
 from tests.helpers import Tools
 from tests.kicad.board_fakes import context
@@ -138,12 +138,17 @@ async def ready() -> None:
 
 
 def prepare(board: Path, major: int) -> None:
-    """On KiCad 9 the API loses schematic links, so take them away to have something to edit."""
+    """On KiCad 9 the API loses schematic links, so take them away to have something to edit.
+
+    On KiCad 10 every footprint gets its symbol's filters, as a schematic update gives them.
+    """
     document = parse_file(board)
-    if major == 9:
-        for node in document.root.find_all("footprint"):
+    for node in document.root.find_all("footprint"):
+        if major == 9:
             for part in [n for n in node.nodes() if n.head in ("path", "sheetname", "sheetfile")]:
                 node.remove(part)
+        elif (anchor := node.find("path")) is not None:
+            node.insert_before(anchor, build("property", sym("ki_fp_filters"), "R_* Conn*"))
     board.write_bytes(document.to_bytes())
 
 
