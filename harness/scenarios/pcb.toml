@@ -1025,6 +1025,7 @@ expect.unchanged = true
 id = "SC-INV-PCB-014"
 title = "Dimensions, graphics and barcodes"
 fixture = "F-DIVIDER"
+min_kicad = "10"  # barcodes
 
 [[scenario.step]]
 tool = "add_board_dimension"
@@ -1130,6 +1131,7 @@ expect.unchanged = true
 id = "SC-INV-PCB-031"
 title = "Post-machining of a pad"
 fixture = "F-DIVIDER"
+min_kicad = "10"  # via post-machining
 
 [[scenario.step]]
 tool = "edit_placed_pad"
@@ -1464,6 +1466,7 @@ expect.unchanged = true
 id = "SC-INV-PCB-017"
 title = "Generated stackup and drill tables"
 fixture = "F-4L"
+min_kicad = "10"  # board tables
 
 [[scenario.step]]
 tool = "set_board_table"
@@ -1486,6 +1489,7 @@ expect.values = { changed = false, output = "{work}/out/drills.csv" }
 id = "SC-INV-PCB-018"
 title = "Custom table edit and merge"
 fixture = "F-DIVIDER"
+min_kicad = "10"  # board tables
 
 [[scenario.step]]
 name = "made"
@@ -1631,6 +1635,7 @@ expect.values = { "plan.modified.0.area" = 375.0 }
 id = "HX-PCB-003"
 title = "Footprint edits on a live board"
 fixture = "F-DIVIDER"
+min_kicad = "10"  # the KiCad 9 API cannot carry these footprints
 kicad = "demo/demo.kicad_pcb"
 
 [[scenario.step]]
@@ -1673,6 +1678,7 @@ expect.present = ["deleted"]
 id = "HX-PCB-004"
 title = "Place on the back of a live board"
 fixture = "F-DIVIDER"
+min_kicad = "10"  # flip needs KiCad 10.0.6
 kicad = "demo/demo.kicad_pcb"
 
 [[scenario.step]]

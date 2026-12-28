@@ -7,12 +7,14 @@ How open-kicad-mcp is put together, how to add a tool, and how it is tested. The
 ```sh
 uv sync --all-extras
 make test                         # tests that need no KiCad, in parallel (about 2 minutes)
-make test-kicad                   # KiCad-backed tests; they start their own sandboxed KiCad
+make test-kicad                   # KiCad-backed tests; they start their own sandboxed KiCad (WORKERS=4 for parallel)
 uv run ruff check . && uv run ruff format --check . && uv run pyright
 uv run python scripts/check_coverage.py
 ```
 
 `make help` lists every target. `make test` runs the unit tests on every CPU core (pytest-xdist; `WORKERS=4` to limit) and logs each test as it starts and finishes to `test-logs/unit.log`; it prints the `tail -f` command to watch it. `make test-running` lists the tests that have started but not finished, which shows a hang at once. Any pytest run logs the same way when `OKM_TEST_LOG` names a file. Tests taking 5 s or more are marked `SLOW` in the log.
+
+`make test-kicad` runs serially by default. `WORKERS=4` runs it on four workers (`--dist loadfile`, so each test file stays on one worker), each starting its own sandboxed KiCad; starts take turns under a lock, and every instance has its own config folder and socket. That takes about 15 minutes instead of 26 on the development Mac, but only on a quiet machine: with another KiCad test suite running alongside, KiCads starved of CPU stopped answering and 2 to 9 tests failed per run.
 
 ## Repository layout
 
@@ -88,9 +90,9 @@ Every source file starts with `# SPDX-License-Identifier: Apache-2.0`.
 
 Each tool has:
 1. **Unit tests** that need no KiCad, using generated fixtures (`tests/fixtures/generator.py`) and file-level assertions. `tests/helpers.py` runs tools through the server's own dispatch.
-2. **KiCad-backed tests** (`@pytest.mark.kicad`), which use the `kicad_sandbox` fixture. They check results with KiCad's own oracles: `kicad-cli` ERC, DRC and netlist export must accept the files the server writes, and live edits are read back from KiCad. `OKM_TEST_KICADS` picks the KiCad majors to test (default `10`; `all` or a list such as `9,10`). `OKM_REQUIRE_KICAD=1` turns a skip for a missing or unstartable KiCad into a failure.
+2. **KiCad-backed tests** (`@pytest.mark.kicad`), which use the `kicad_sandbox` fixture. They check results with KiCad's own oracles: `kicad-cli` ERC, DRC and netlist export must accept the files the server writes, and live edits are read back from KiCad. `OKM_TEST_KICADS` picks the KiCad majors to test (default `all`, every installed KiCad; or a list such as `10` or `9,10`; a `10.99.x` nightly counts as `11`; a full version such as `9.0.9` picks one of two installs of a major). `OKM_TEST_SHARD=i/n` keeps share i of n of the selected tests, whole test files at a time (CI splits the KiCad tests this way). `OKM_REQUIRE_KICAD=1` turns a skip for a missing or unstartable KiCad into a failure.
 3. **Acceptance scenarios** from `docs/spec/04-acceptance-scenarios.md`, implemented as tests named `test_scn_<id>`.
-4. **Harness scenarios** in `harness/scenarios/`, run with `uv run python -m harness.runner` (see `harness/README.md`).
+4. **Harness scenarios** in `harness/scenarios/`, run with `uv run python -m harness.runner` (see `harness/README.md`). `--kicad 9` runs the scenarios that name no KiCad release on KiCad 9. `--kicad 11` runs them on a KiCad 11 nightly build (version `10.99.x`), with fixtures in the KiCad 10 format.
 
 5. **Prompt evaluation** (`harness/prompt_eval/`): end-to-end runs where Claude Code builds a whole design from a written brief, using only this server. See "Prompt evaluation" below.
 

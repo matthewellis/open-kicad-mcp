@@ -19,9 +19,9 @@ from xml.etree import ElementTree
 from ...errors import ErrorKind, OkmError
 from ...handles import plan_revision
 from ...settings import resolve_path
-from ..cli import CliRunner, Output
+from ..cli import CliRunner
 from ..libraries import Libraries
-from ..netlist import Netlist, natural_key, parse_netlist
+from ..netlist import NETLIST_OUTPUT, Netlist, natural_key, parse_netlist, run_netlist_export
 from ..sexpr import Node, build, parse_file
 from .access import BoardEdit, edit_board
 from .contact import PlacedPad, pads_of
@@ -106,12 +106,8 @@ async def read_schematic_netlist(
     runner: CliRunner, root: Path, *, timeout_s: float | None = None
 ) -> SchematicNetlist:
     """KiCad's netlist of the saved root schematic. Without kicad-cli there is no sync."""
-    output = Output("netlist.xml")
-    result = await runner.run(
-        ["sch", "export", "netlist", "--format", "kicadxml", "-o", output, root],
-        timeout_s=timeout_s,
-    )
-    data = result.contents[output.name]
+    result = await run_netlist_export(runner, root, timeout_s=timeout_s)
+    data = result.contents[NETLIST_OUTPUT]
     return schematic_netlist(parse_netlist(data, warnings=result.warnings), data)
 
 

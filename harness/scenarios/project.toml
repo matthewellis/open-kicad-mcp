@@ -4,6 +4,7 @@
 id = "SC-PRJ-001"
 title = "Create"
 fixture = "F-EMPTY"
+min_kicad = "10"  # new projects are written in KiCad 10 format
 
 [[scenario.step]]
 tool = "create_project"
@@ -72,6 +73,7 @@ expect.unchanged = true
 id = "SC-PRJ-006"
 title = "Descriptor offline"
 fixture = "F-HIER"
+min_kicad = "10"  # expects KiCad 10 files
 
 [[scenario.step]]
 tool = "open_project"
@@ -302,6 +304,7 @@ expect.unchanged = true
 id = "SC-INV-PRJ-009"
 title = "Expand text and undo a settings change"
 fixture = "F-DEMO-R1"
+min_kicad = "10"  # @{} expressions
 
 [[scenario.step]]
 tool = "set_kicad_project_settings"
@@ -374,6 +377,7 @@ expect.files = ["eagle/demo/demo.kicad_sch", "eagle/demo/demo_1.kicad_sch", "eag
 id = "SC-PRJ-043"
 title = "Eagle import without a schematic adds no table entry"
 fixture = "F-EAGLE-BRD"
+min_kicad = "10"  # kicad-cli Eagle import
 
 [[scenario.step]]
 write.file = "eagle/demo/sym-lib-table"
@@ -418,6 +422,7 @@ expect.files = ["eagle/my_board/my_board.kicad_pro"]
 id = "SC-PRJ-045"
 title = "Vendor board import"
 fixture = "F-EAGLE-BRD"
+min_kicad = "10"  # kicad-cli board import
 
 [[scenario.step]]
 tool = "import_board"

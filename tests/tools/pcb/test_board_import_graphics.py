@@ -388,24 +388,34 @@ def _outline(readiness: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.mark.kicad
-async def test_scn_inv_pcb_012_live_import(live: Tools, live_board: Path, tmp_path: Path) -> None:
+async def test_scn_inv_pcb_012_live_import(
+    live: Tools, live_board: Path, tmp_path: Path, major: int
+) -> None:
     """Into the board KiCad has open, grouped, and KiCad then sees the rectangular outline."""
     board = str(live_board)
-    body = await live.ok(
-        "import_graphics",
-        target=board,
-        source=str(_rectangle_dxf(tmp_path)),
-        layer="Edge.Cuts",
-        origin={"x": 100, "y": 100},
-    )
+    args: dict[str, Any] = {
+        "target": board,
+        "source": str(_rectangle_dxf(tmp_path)),
+        "layer": "Edge.Cuts",
+        "origin": {"x": 100, "y": 100},
+    }
+    if major < 10:
+        # KiCad 9's API cannot make groups; without one the import goes through.
+        error = await live.fail("import_graphics", **args)
+        assert (error["kind"], error["capability"]) == ("unsupported_capability", "ipc_groups")
+        args["group"] = False
+    body = await live.ok("import_graphics", **args)
     assert body["source"] == "live"
-    assert body["undo"] == {"steps": 2}
     assert body["counts"] == {"lines": 4, "arcs": 0, "circles": 1, "polygons": 0, "beziers": 0}
     assert body["bbox"] == {"x": 100, "y": 61.9, "width": 50.8, "height": 38.1}
-    assert body["group_uuid"]
     assert len(body["uuids"]) == 5
     info = await live.ok("get_board_info", board=board)
     assert info["source"] == "live"
     assert info["outline_shape"] != "missing"
     assert info["outline_bbox"]["width"] == pytest.approx(50.8)
+    if major < 10:
+        assert body["group_uuid"] is None
+        return
+    assert body["undo"] == {"steps": 2}
+    assert body["group_uuid"]
     await live.ok("edit_board_group", board=board, action="ungroup", group=body["group_uuid"])

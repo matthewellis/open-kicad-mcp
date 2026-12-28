@@ -888,6 +888,7 @@ expect.values = { "imported_pins.0.name" = "OUT", "imported_pins.0.pin_type" = "
 id = "SC-SCH-552"
 title = "Variants"
 fixture = "F-DEMO-R1"
+min_kicad = "10"  # variants
 
 [[scenario.step]]
 tool = "create_variant"
@@ -1340,6 +1341,7 @@ expect.unchanged = true
 id = "SC-INV-SCH-012"
 title = "Schematic group"
 fixture = "F-DEMO-R1"
+min_kicad = "10"  # schematic groups
 
 [[scenario.step]]
 tool = "set_schematic_group"
@@ -1464,6 +1466,7 @@ expect.unchanged = true
 id = "SC-INV-SCH-019"
 title = "Multiple top-level sheets"
 fixture = "F-DEMO"
+min_kicad = "10"  # top-level sheets
 
 [[scenario.step]]
 tool = "set_top_level_sheets"
@@ -1496,6 +1499,7 @@ expect.unchanged = true
 id = "SC-INV-SCH-021"
 title = "Variant rename, copy, delete"
 fixture = "F-DEMO-R1"
+min_kicad = "10"  # variants
 
 [[scenario.step]]
 tool = "create_variant"
@@ -1682,6 +1686,7 @@ expect.unchanged = true
 id = "SC-INV-SCH-026"
 title = "Design blocks: place linked with the block's board"
 fixture = "F-BLOCKS"
+min_kicad = "10"  # design blocks
 
 [[scenario.step]]
 tool = "place_design_block"
@@ -1700,6 +1705,7 @@ expect.count = { "board_changes" = 3 }
 id = "SC-INV-SCH-027"
 title = "Design blocks: update linked placements from the library"
 fixture = "F-BLOCKS"
+min_kicad = "10"  # design blocks
 
 [[scenario.step]]
 tool = "place_design_block"

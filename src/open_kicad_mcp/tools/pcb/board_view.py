@@ -270,6 +270,11 @@ class _View:
         self.applied.append("highlight_nets")
 
     async def focus(self, ids: list[str]) -> None:
+        footprints = {item_id(f) for f in self.board.footprints()}
+        if not footprints.issuperset(ids) and (await self.live.ipc.version()).major < 10:
+            # Selecting anything but a footprint leaves KiCad 9 busy for good (kinds_unsafe_on).
+            self.skip("focus_items", "ipc_focus_items")
+            return
         header = self.live.document.specifier
         clear = editor_commands_pb2.ClearSelection()
         clear.header.document.CopyFrom(header)

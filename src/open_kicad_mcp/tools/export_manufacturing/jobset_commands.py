@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Which commands a jobset may run (spec E12).
 
-KiCad hands the command of an ``execute_command`` job to a shell. A project may come from anyone,
+KiCad hands the command of an ``execute_command`` job to a shell, or (KiCad 9.0.9 on Linux) splits
+it with shell quoting and runs the first word itself. A project may come from anyone,
 so a command runs only when the person who runs this server allowed its program, and it is passed
 on as a program with literal arguments.
 """
@@ -29,11 +30,15 @@ def command_problem(command: str, settings: Settings, project: Path | None) -> s
 
 
 def safe_command(command: str, settings: Settings, project: Path) -> str:
-    """The command as a shell line that runs exactly the allowed program, in the project folder."""
+    """The command as a line that runs exactly the allowed program, in the project folder.
+
+    Handed to sh -c as one quoted word, so a shell and KiCad's own splitting agree on it.
+    """
     problem, argv = _parse(command, settings, project)
     if problem is not None:
         raise ValueError(problem)
-    return f"cd {shlex.quote(str(project))} && exec {shlex.join(argv)}"
+    line = f"cd {shlex.quote(str(project))} && exec {shlex.join(argv)}"
+    return shlex.join(["/bin/sh", "-c", line])
 
 
 def _parse(command: str, settings: Settings, project: Path | None) -> tuple[str | None, list[str]]:

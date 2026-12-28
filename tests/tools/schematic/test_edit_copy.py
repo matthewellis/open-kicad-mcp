@@ -212,3 +212,25 @@ async def test_copied_wiring_connects(kicad_tools: KiCadTools, tmp_path: Path) -
     netlist = await export_netlist(runner, root)
     mid = next(n for n in netlist.nets if n.name == "/MID")
     assert sorted(f"{n.reference}.{n.pin}" for n in mid.nodes) == ["R1.2", "R2.2"]
+
+
+async def test_copy_into_a_kicad_9_sheet(tools: Tools, tmp_path: Path) -> None:
+    """A KiCad 10 project that still has a sheet in the KiCad 9 format."""
+    _, root = divider(tmp_path / "p")
+    child = tmp_path / "p" / "ch.kicad_sch"
+    child.write_text(child.read_text().replace("(version 20260306)", "(version 20250114)", 1))
+    before = child.read_bytes()
+    error = await tools.fail(
+        "copy_schematic_items",
+        schematic=str(root),
+        references=["R1"],
+        target=str(child),
+        dx=0,
+        dy=0,
+    )
+    assert (error["kind"], error["capability"]) == (
+        "unsupported_capability",
+        "fmt_schematic_version",
+    )
+    assert error["required_version"] == "10.0"
+    assert child.read_bytes() == before

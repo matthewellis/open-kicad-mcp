@@ -12,22 +12,23 @@ Thanks for helping. [docs/development.md](docs/development.md) explains how the 
 Setup, the test commands and the KiCad sandbox are in [docs/development.md](docs/development.md#setup). Tests never connect to a KiCad they did not start. Don't change that.
 
 ## Continuous integration
-`.github/workflows/tests.yml` runs `lint` and `unit` on every push and pull request. The two KiCad jobs take over an hour, so they run only when the workflow is started by hand (Actions, tests, Run workflow, or `gh workflow run tests --ref <branch>`); start them before merging a change that touches the KiCad layer or the tools. The workflow has read-only access to the repository, cancels runs that a newer push replaces, and caches uv's downloads by `uv.lock`.
+`.github/workflows/tests.yml` runs `lint`, `unit` and the KiCad 10 and KiCad 9 jobs on every push and pull request. The KiCad tests and the harness are each split over three jobs (`kicad 9 (tests 1/3)` and so on): unsplit, each took over an hour. The KiCad 11 nightly jobs run daily and when the workflow is started by hand (Actions, tests, Run workflow, or `gh workflow run tests --ref <branch>`). The workflow has read-only access to the repository, cancels runs that a newer push replaces (a push and its pull request's run count as one), and caches uv's downloads by `uv.lock`.
 
 | Job | Runs on | What it does |
 |---|---|---|
 | `lint` | ubuntu-latest | `uv sync --all-extras --locked`, `ruff check`, `ruff format --check`, `pyright`, `scripts/check_coverage.py` |
 | `unit` | ubuntu-latest, Python 3.11 to 3.14 | `pytest -m "not kicad"` |
-| `kicad 10 (tests)` | ubuntu-24.04 | installs KiCad 10 and its stock libraries from `ppa:kicad/kicad-10.0-releases`, then runs `pytest -m kicad` under `xvfb-run` |
-| `kicad 10 (harness)` | ubuntu-24.04 | the same install, then the harness for every domain |
+| `kicad 10 (tests i/3)`, `kicad 9 (tests i/3)` | ubuntu-24.04 | installs that KiCad and its stock libraries from `ppa:kicad/kicad-<major>.0-releases`, then runs one third of `pytest -m kicad` (`OKM_TEST_SHARD=i/3`, whole test files) under `xvfb-run` |
+| `kicad 10 (harness i/3)`, `kicad 9 (harness i/3)` | ubuntu-24.04 | the same install, then one third of the harness's scenarios (`--shard i/3`) with `--kicad <major>` |
+| `kicad 11 (tests i/3)`, `kicad 11 (harness i/3)` (by hand, and daily) | ubuntu-24.04 | the same two jobs on `kicad-nightly` from `ppa:kicad/kicad-dev-nightly`, whose `-nightly` programs are linked as `kicad-cli` and `pcbnew`; failures do not fail the workflow |
 
-CI runs on Linux only. macOS is covered by local runs (the full suite and the harness, as in [docs/development.md](docs/development.md)). The PPA carries the latest KiCad 10 release, which can be newer than a local install, so tests that depend on a KiCad release check the installed version.
+CI runs on Linux only. macOS is covered by local runs (the full suite and the harness, as in [docs/development.md](docs/development.md)). Each PPA carries the latest release of its KiCad, which can be newer than a local install, so tests that depend on a KiCad release check the installed version.
 
-The harness job uploads the harness's JSON and Markdown reports as the `harness-reports` artifact.
+The harness job uploads the harness's JSON and Markdown reports as the `harness-reports-kicad-<major>-<share>` artifacts.
 
 Notes:
 - **Private KiCads only.** Each KiCad test starts its own private KiCad, with its own home, config folder and `TMPDIR`. On Linux, KiCad's API socket is in its temporary folder, so it stays in the sandbox's folder. Xvfb gives KiCad a display.
-- **No silent skips.** The `kicad 10` jobs set `OKM_REQUIRE_KICAD=1`. A KiCad test that would skip because a KiCad major in `OKM_TEST_KICADS` is missing or would not start fails instead. Every other skip reason is listed with `-rs`.
+- **No silent skips.** The `kicad` jobs set `OKM_REQUIRE_KICAD=1`. A KiCad test that would skip because a KiCad major in `OKM_TEST_KICADS` is missing or would not start fails instead. Every other skip reason is listed with `-rs`.
 - **Harness isolation on Linux.** The harness runs each server under bubblewrap (`bwrap`): a read-only file system, an empty home, `/tmp` and `/run`, and no network. The job allows the user namespaces that bubblewrap needs, which Ubuntu 24.04 limits by default. The harness proves the isolation before it starts any server, as it does with `sandbox-exec` on macOS.
 - **Never in CI:**
   - the `real_world` suite, which reads designs fetched by hand (`tests/real_world` is ignored; see [docs/real-world-testing.md](docs/real-world-testing.md));

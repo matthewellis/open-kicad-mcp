@@ -18,7 +18,7 @@ from .drivers import HARNESS, okm_config
 from .engine import Engine
 from .isolation import IsolationError, base_env, new_root, prove, remove_root
 from .oracles import Oracles
-from .scenarios import load_scenarios
+from .scenarios import KICAD_VERSIONS, NIGHTLY, load_scenarios, on_release
 
 
 async def run(options: argparse.Namespace) -> int:
@@ -29,6 +29,13 @@ async def run(options: argparse.Namespace) -> int:
             print(f"unknown scenarios: {', '.join(sorted(unknown))}", file=sys.stderr)
             return 2
         scenarios = [s for s in scenarios if s.id in options.scenario]
+    if options.shard:
+        # CI splits the scenarios over jobs: every n-th one, so each job gets every domain.
+        index, count = options.shard
+        scenarios = scenarios[index - 1 :: count]
+    if options.kicad in KICAD_VERSIONS:
+        # KiCad 11 has no file format of its own yet, so there they keep the newest one.
+        scenarios = on_release(scenarios, options.kicad)
 
     try:
         proof = prove()
@@ -38,6 +45,13 @@ async def run(options: argparse.Namespace) -> int:
     print("isolation proven: " + ", ".join(f"{k} {v}" for k, v in proof.verdicts.items()))
 
     installs = find_sandbox_installs()
+    if options.kicad:
+        # The oracles and report follow the release asked for.
+        chosen = [i for i in installs if str(i.series) == options.kicad]
+        if not chosen:
+            print(f"KiCad {options.kicad} is not installed", file=sys.stderr)
+            return 2
+        installs = chosen + [i for i in installs if i not in chosen]
     root = new_root("oracle")
     oracles = Oracles(installs[0].cli, base_env(root)) if installs else None
     engine = Engine(okm_config(), oracles, installs)
@@ -59,6 +73,13 @@ async def run(options: argparse.Namespace) -> int:
     return 1 if any(step.verdict not in ("pass", "skipped") for step in engine.results.okm) else 0
 
 
+def _shard(text: str) -> tuple[int, int]:
+    index, _, count = text.partition("/")
+    if not (index.isdigit() and count.isdigit() and 1 <= int(index) <= int(count)):
+        raise argparse.ArgumentTypeError(f"expected I/N with 1 <= I <= N, not {text!r}")
+    return int(index), int(count)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m harness.runner", description=__doc__)
     parser.add_argument("--scenario", action="append", metavar="ID", help="run only this one")
@@ -67,6 +88,18 @@ def main() -> int:
         action="append",
         choices=sorted(path.stem for path in (HARNESS / "scenarios").glob("*.toml")),
         help="run only the scenarios of this domain's file",
+    )
+    parser.add_argument(
+        "--kicad",
+        choices=[*KICAD_VERSIONS, NIGHTLY],
+        help=f"run every scenario that names no KiCad release on this one (default: the newest);"
+        f" {NIGHTLY} is a nightly build, given fixtures in the newest known format",
+    )
+    parser.add_argument(
+        "--shard",
+        type=_shard,
+        metavar="I/N",
+        help="run only share I of N of the scenarios (every N-th, starting at the I-th)",
     )
     parser.add_argument("--output", default=str(HARNESS / "runs"), metavar="DIR")
     return asyncio.run(run(parser.parse_args()))
