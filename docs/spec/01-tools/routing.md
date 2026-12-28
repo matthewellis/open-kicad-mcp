@@ -275,6 +275,38 @@ These add to `README.md`, `../02-behaviours.md` and the PCB conventions at the t
 - **Aliases:** none.
 - **Scenarios:** SC-RTE-016.
 
+### `solve_copper_current`
+- **Toolset:** routing · **Access:** read · **Board access class:** live_preferred
+- **Annotations:** readOnlyHint true, destructiveHint false, idempotentHint true, openWorldHint false
+- **Purpose:** The DC resistance of high-current paths through a net's zone fills, pad to pad, and how densely the current packs into the copper on the way: the share of current per layer, the peak A/mm per layer and where it is, and the power and voltage drop at a chosen current. For shunts, FETs, bus and phase pours. One call takes many paths.
+- **Input:**
+  | Field | Type | Req | Default | Notes |
+  |---|---|---|---|---|
+  | `board` | string | yes | | |
+  | `board_source` | enum | no | `auto` | As every board read (P6) |
+  | `paths` | array, 1–32 | yes | | |
+  | `paths[].net` | string | yes | | Must exist (A-RTE-01) |
+  | `paths[].source`, `paths[].sink` | string | yes | | `REF.NUMBER`, such as `Q2.3`; on the net; different pads. Pads with the same number in one footprint are one terminal |
+  | `paths[].grid_mm` | number | no | 0.1 | 0.05–0.5; cell size of the solver grid |
+  | `paths[].label` | string | no | | Echoed back |
+  | `amps` | number | no | 30 | > 0; for density, power and drop |
+  | `copper_um` | object layer → µm | no | stackup | Per copper layer; layers left out come from the stackup, else 35 outer / 17.5 inner with warning `copper_thickness_default` |
+  | `dielectric_mm` | array of number | no | stackup | One per pair of neighbouring copper layers, top to bottom; via barrel length. Without stackup values the board thickness is split evenly, with warning `dielectric_default` |
+  | `via_plating_um` | number | no | 20 | |
+  | `include_tracks` | bool | no | false | Let the net's tracks and arcs carry current too |
+  | `refill_zones` | bool | no | false | Refill a private copy with kicad-cli (KiCad 10) and solve that; the board itself is never refilled |
+  | `heatmap` | `{path_index, layer, output, region?, max_a_per_mm?}` | no | | One PNG of one path's density on one copper layer; `output` ends in `.png`; `region` `{x1, y1, x2, y2}` mm (default the net's extent); red at `max_a_per_mm` (default the layer's peak) |
+  | `timeout_seconds` | int | no | 300 | 1–3600, for the whole call |
+- **Output:** `amps`; `outcome` (`status` `complete` \| `partial`, `requested`, `completed`); `solver` (`scipy` \| `python`); `fills` (`stored` \| `refilled_copy`); `stack` (`layers[]` `{name, copper_um, source}`, `dielectric_mm[]`, `dielectric_source`, `via_plating_um`); `paths[]` (`index`, `label`, `net`, `source`, `sink`, `grid_mm`, `status` `solved` \| `timed_out` \| `skipped`, and when solved `resistance_mohm`, `voltage_drop_mv`, `power_w`, `share` layer → fraction of the current leaving the source on that layer, `peaks[]` `{layer, a_per_mm, a_per_mm2, x, y}` away from the net's pads, `cells`, `nodes`, `vias` (vias joining layers in the model), `solver`, `iterations`, `seconds`); `heatmap` (`output`, `path_index`, `layer`, `region`, `max_a_per_mm`) or null; `limits[]` (the model's assumptions in words); `source`, `revision`, `warnings`.
+- **Model:** each copper layer of the net is rasterised on a square grid and solved as a resistor sheet (conductance t/ρ per square, ρ = 1.72e-8 Ω·m at 20 °C) with 1 V between source and sink. Layers are joined only by vias, each a thin plated barrel of conductance π·drill·plating/(ρ·length) between the copper layers of its span that have copper at its centre cell, and by pads with a hole, which are one node on every layer. Every pad of the net is one equipotential node at its true shape (discs, stadiums, rounded and chamfered rectangles, custom primitives). Only zone fills (holes included) carry current unless `include_tracks`. Results move with the grid: compare runs at one `grid_mm`.
+- **Side effects:** none on the board. `refill_zones` writes only a private temporary copy. `heatmap.output` is written atomically, like any export.
+- **Errors:** `not_found` (net, with candidates that ignore a leading `/`; pad, with the footprint's pad numbers); `invalid_argument` with `field` naming the path: `pad_not_on_net` (with `pad_nets`), `same_pad`, `no_zone_fill` (the net has no fill, and no tracks with `include_tracks`), `pad_outside_copper`, `not_connected` (no copper joins the pads), `too_many_cells` (grid too fine for the net's extent: 20 million cells × layers with scipy, 1.5 million without); `not_copper`, `not_positive` (`copper_um`), `wrong_count` (`dielectric_mm`), `out_of_range` / `not_copper` / `extension` (`heatmap`); `unsupported_capability` (`cli_zone_fill_save`) for `refill_zones` without a matching kicad-cli. A path that runs past `timeout_seconds` is `timed_out`, later ones `skipped`, and `outcome.status` is `partial` with warning `timed_out`.
+- **Warnings:** `zones_not_filled` (a zone of the net lacks fill on a layer), `fills_as_stored` (stored fills were used and none were missing), `tracks_under_grid`, `copper_thickness_default`, `dielectric_default`, `solver_slow` (numpy/scipy missing), `heatmap_not_drawn`, `net_resolved`.
+- **KiCad versions:** 9 and 10 identical (file and IPC snapshot); `refill_zones` needs kicad-cli 10.
+- **Dependencies:** the `solver` extra (numpy, scipy) assembles the sheet with arrays and solves it with a sparse direct solver; without it a pure-Python conjugate gradient runs, tens of seconds per path at 0.1 mm.
+- **Aliases:** none.
+- **Scenarios:** SC-RTE-052.
+
 ### `add_via`
 - **Toolset:** routing · **Access:** write-live · **Board access class:** live_preferred
 - **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint false, openWorldHint false

@@ -11,6 +11,7 @@ from . import (
     cleanup,
     component_classes,
     connected,
+    copper_current,
     copying,
     net_edit,
     net_lengths,
@@ -194,6 +195,13 @@ ROUTING = Toolset(
             "Summarise the copper of one net: numbers of tracks, vias and zones, track length, "
             "layers and extent.",
             nets,
+        ),
+        _spec(
+            "solve_copper_current",
+            "Solve the DC resistance of high-current paths through a net's zone fills and vias, "
+            "pad to pad, with the current share per layer, the peak A/mm per layer, power at a "
+            "chosen current, and an optional density heat map PNG. Never changes the board.",
+            copper_current,
         ),
         _live(
             "add_via",

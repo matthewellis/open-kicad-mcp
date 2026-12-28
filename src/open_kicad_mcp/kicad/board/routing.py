@@ -59,7 +59,9 @@ def resolve_net(board: BoardDoc, name: str, warn: Warn | None = None, *, field: 
         if warn is not None:
             warn("net_resolved", f"There is no net {name}; {local} was used.")
         return local
-    close = sorted(n for n in known if name and name.lower() in n.lower())[:5]
+    # A leading "/" comes and goes when a schematic is split into sheets, so it is not compared.
+    bare = name.lower().lstrip("/")
+    close = sorted(n for n in known if bare and bare in n.lower().lstrip("/"))[:5]
     raise OkmError(
         ErrorKind.NOT_FOUND,
         f"The board has no net {name!r}.",
@@ -67,6 +69,7 @@ def resolve_net(board: BoardDoc, name: str, warn: Warn | None = None, *, field: 
         name=name,
         field=field,
         candidates=close or None,
+        hint=f"Did you mean {' or '.join(close[:3])}?" if close else None,
     )
 
 

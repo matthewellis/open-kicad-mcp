@@ -1215,3 +1215,52 @@ args = { board = "{work}/demo/demo.kicad_pcb", routes = [{ net = "N1", layer = "
 expect.error = "plan_blocked"
 expect.error_reason = "other_net_contact"
 expect.unchanged = true
+
+[[scenario]]
+id = "SC-RTE-052"
+title = "DC resistance and current density of a pour"
+fixture = "F-RECT"
+
+[[scenario.step]]
+edit = { file = "demo/demo.kicad_pcb", find = '''\)\s*\Z''', replace = '''
+(footprint "okm:A1" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000521") (at 6 11) (property "Reference" "A1" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000522") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu" "F.Mask" "F.Paste") (net "N1") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000523")))
+(footprint "okm:B1" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000524") (at 34 11) (property "Reference" "B1" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000525") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu" "F.Mask" "F.Paste") (net "N1") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000526")))
+(footprint "okm:C1" (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000527") (at 20 30) (property "Reference" "C1" (at 0 -3 0) (layer "F.Fab") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000528") (effects (font (size 1 1) (thickness 0.15)))) (attr smd) (pad "1" smd rect (at -0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "GND") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000529")) (pad "2" smd rect (at 0.775 0) (size 0.8 0.95) (layers "F.Cu" "F.Mask" "F.Paste") (net "GND") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000530")))
+(zone (net "N1") (layer "F.Cu") (uuid "7d1c4e52-90ab-4c1e-8f00-000000000531") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts (xy 5 10) (xy 35 10) (xy 35 12) (xy 5 12))) (filled_polygon (layer "F.Cu") (pts (xy 5 10) (xy 35 10) (xy 35 12) (xy 5 12))))
+)
+''' }
+
+[[scenario.step]]
+tool = "solve_copper_current"
+args = { board = "{work}/demo/demo.kicad_pcb", paths = [{ net = "N1", source = "A1.1", sink = "B1.1", label = "strip" }], amps = 10 }
+expect.values = { "outcome.status" = "complete", "paths.0.status" = "solved", "paths.0.label" = "strip", "fills" = "stored", "amps" = 10.0 }
+expect.present = ["paths.0.resistance_mohm", "paths.0.power_w", "paths.0.share", "limits"]
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "solve_copper_current"
+args = { board = "{work}/demo/demo.kicad_pcb", paths = [{ net = "N1", source = "A1.1", sink = "B1.1", grid_mm = 0.2 }], heatmap = { layer = "F.Cu", output = "{work}/maps/n1.png" } }
+expect.values = { "heatmap.layer" = "F.Cu", "heatmap.path_index" = 0 }
+expect.path_exists = ["heatmap.output"]
+expect.files = ["maps/n1.png"]
+
+[[scenario.step]]
+tool = "solve_copper_current"
+args = { board = "{work}/demo/demo.kicad_pcb", paths = [{ net = "NOPE", source = "A1.1", sink = "B1.1" }] }
+expect.error = "not_found"
+expect.error_field = "paths[0].net"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "solve_copper_current"
+args = { board = "{work}/demo/demo.kicad_pcb", paths = [{ net = "N1", source = "A1.1", sink = "C1.1" }] }
+expect.error = "invalid_argument"
+expect.error_reason = "pad_not_on_net"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "solve_copper_current"
+args = { board = "{work}/demo/demo.kicad_pcb", paths = [{ net = "GND", source = "C1.1", sink = "C1.2" }] }
+expect.error = "invalid_argument"
+expect.error_reason = "no_zone_fill"
+expect.unchanged = true

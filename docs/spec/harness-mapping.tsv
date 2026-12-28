@@ -162,6 +162,7 @@ modify_trace	routing	routing	active	in place, UUID kept
 delete_trace	routing	routing	active	uuid/position/net selectors; net needs confirm
 query_traces	routing	routing	active	bbox_match option; arcs included
 summarize_net_copper	routing	routing	active	
+solve_copper_current	routing	routing	active	file-level; refill_zones needs kicad-cli 10
 add_via	routing	routing	active	free via default; through only
 query_vias	routing	routing	active	
 summarize_vias	routing	routing	active	

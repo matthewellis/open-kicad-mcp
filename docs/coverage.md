@@ -557,7 +557,7 @@ Tool names are those of the tool catalogue in `spec/01-tools/`. `[new]` marks a 
 | F-CALC-CC-001 | Resistor colour code | `calc_resistor` [new] | calculators | done |  |
 | F-CALC-TL-001 | Transmission lines: microstrip, CPW, grounded CPW, rectangular waveguide, coax, coupled microstrip, stripline, twisted pair | `calc_transmission_line` [new] | calculators | done |  |
 | F-CALC-VIA-001 | Via size (electrical and thermal properties) | `calc_via` [new] | calculators | done |  |
-| F-CALC-TW-001 | Track width from current and temperature rise (IPC-2221) | `calc_track_current` [new] | calculators | done |  |
+| F-CALC-TW-001 | Track width from current and temperature rise (IPC-2221) | `calc_track_current` [new], `solve_copper_current` [new] (DC resistance and density of the real pours) | calculators, routing | done |  |
 | F-CALC-SP-001 | Electrical spacing table by voltage | `lookup_reference_table` [new] | calculators | done |  |
 | F-CALC-BC-001 | Board classes reference (IPC-6011/6012) | `lookup_reference_table` [new] | calculators | done |  |
 | F-CALC-FUSE-001 | Fusing current *(not in manual)* | `calc_fusing_current` [new] | calculators | done |  |
