@@ -141,6 +141,15 @@ PCB_BOARD = Toolset(
             "dielectric its material, epsilon_r and loss tangent.",
             setup,
         ),
+        _file(
+            "set_board_stackup",
+            "Set the whole physical stackup of a board that is closed in KiCad in one call: copper "
+            "weights, each dielectric's type, thickness, material, epsilon_r, loss tangent and "
+            "plies, solder mask thickness, finish, impedance control and edge options, checked "
+            "against a board thickness. Plans first; pass dry_run false with the plan_revision "
+            "to apply.",
+            setup,
+        ),
         _live("set_board_origin", "Set the drill/place origin, the grid origin, or both.", setup),
         _read("get_board_origin", "Read the drill/place origin and the grid origin.", info),
         _read(

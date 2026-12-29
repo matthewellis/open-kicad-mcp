@@ -11,7 +11,7 @@ from typing import Any
 from kipy.proto.board import board_pb2
 
 from ...errors import ErrorKind, OkmError
-from ..sexpr import Node, build, sym
+from ..sexpr import AtomValue, Node, build, sym
 from .layers import LAYER_IDS, LAYER_ORDER, LayerTable, is_copper, layer_from_ipc
 
 #: KiCad's own values for a new copper layer and a new dielectric.
@@ -43,6 +43,8 @@ class Row:
     user_name: str | None = None
     enabled: bool = True
     node: Node | None = field(default=None, repr=False, compare=False)
+    #: core or prepreg, for a dielectric whose file says so.
+    dielectric_type: str | None = None
 
     @property
     def thickness(self) -> float | None:
@@ -64,6 +66,7 @@ class Row:
             "name": self.name,
             "user_name": self.user_name,
             "type": self.type,
+            "dielectric_type": self.dielectric_type,
             "enabled": self.enabled,
             **ply(self.plies[0]),
             "thickness": self.thickness,
@@ -126,6 +129,9 @@ class Stackup:
 # Reading ----------------------------------------------------------------------------------------
 
 
+_DIELECTRIC_TYPES = ("core", "prepreg")
+
+
 def _row_type(token: str, name: str) -> str:
     text = token.lower()
     if text == "copper":
@@ -165,12 +171,15 @@ def read_stackup(root: Node) -> Stackup | None:
         return None
     layers, rows = LayerTable(root), list[Row]()
     for node in section.find_all("layer"):
-        name = node.get(0) or ""
-        kind = _row_type(node.value_of("type") or "", name)
+        name, token = node.get(0) or "", node.value_of("type") or ""
+        kind = _row_type(token, name)
         known = layers.get(name)
         user_name = known.user_name if known else None
         enabled = known is not None or kind == "dielectric"
-        rows.append(Row(len(rows), name, kind, _plies(node), user_name, enabled, node))
+        sort = (
+            token.lower() if kind == "dielectric" and token.lower() in _DIELECTRIC_TYPES else None
+        )
+        rows.append(Row(len(rows), name, kind, _plies(node), user_name, enabled, node, sort))
     constrained = section.value_of("dielectric_constraints")
     return Stackup(
         rows,
@@ -340,24 +349,7 @@ def require_stackup(root: Node) -> Stackup:
 
 def set_row(root: Node, row: Row, sublayer: int, values: Mapping[str, Any]) -> None:
     """Change the given values of one sub-layer, and nothing else in the section."""
-    ply = row.plies[sublayer]
-    assert row.node is not None
-    for name in ("thickness", "material", "epsilon_r", "loss_tangent"):
-        if name not in values:
-            continue
-        if (old := ply.nodes.get(name)) is not None:
-            old.set(0, values[name])
-            continue
-        new = build(name, values[name])
-        if ply.last is None:
-            row.node.append(new)
-        elif name == "thickness":
-            row.node.insert_before(next(iter(ply.nodes.values())), new)
-        else:
-            row.node.insert_after(ply.last, new)
-        ply.nodes[name] = new
-        if name != "thickness" or ply.last is None:
-            ply.last = new
+    set_row_values(row, sublayer, values)
     if "thickness" in values:
         update_general_thickness(root)
 
@@ -547,3 +539,281 @@ def _add_stackup_rows(root: Node, copper: list[str]) -> list[str]:
             added.append(row.get(0) or "")
     update_general_thickness(root)
     return added
+
+
+# Setting the whole stackup ----------------------------------------------------------------------
+
+#: One ounce of copper per square foot, as KiCad and fabricators round it.
+OZ_MM = 0.035
+#: How far a stated board thickness may differ from the sum of the rows, mm.
+THICKNESS_TOLERANCE = 0.001
+_SECTION_ORDER = ("copper_finish", "dielectric_constraints", "edge_connector", "edge_plating")
+_PLY_TOKENS = ("thickness", "material", "epsilon_r", "loss_tangent")
+
+
+@dataclass
+class DielectricChange:
+    """What to change in one dielectric row; None keeps the value. ``plies`` replaces them all."""
+
+    type: str | None = None
+    thickness: float | str | None = None  # a number, or "remainder"
+    material: str | None = None
+    epsilon_r: float | None = None
+    loss_tangent: float | None = None
+    plies: list[Ply] | None = None
+
+
+@dataclass
+class StackupChange:
+    copper: dict[str, float] = field(default_factory=dict[str, float])  # key → mm
+    dielectrics: list[DielectricChange] | None = None
+    soldermask: float | None = None
+    finish: str | None = None
+    impedance_controlled: bool | None = None
+    edge_connector: str | None = None
+    edge_plating: bool | None = None
+    board_thickness: float | None = None
+
+
+def _refuse(field_name: str, reason: str, message: str, **details: Any) -> OkmError:
+    return OkmError(ErrorKind.INVALID_ARGUMENT, message, field=field_name, reason=reason, **details)
+
+
+def _copper_targets(stackup: Stackup, copper: Mapping[str, float]) -> dict[int, float]:
+    """Row index → mm. A layer named outright beats outer/inner, which beat all."""
+    rows = [r for r in stackup.rows if r.type == "copper"]
+    groups = {
+        "all": rows,
+        "outer": [rows[0], rows[-1]] if rows else [],
+        "inner": rows[1:-1],
+    }
+    chosen: dict[int, tuple[int, float]] = {}
+    for key, mm in copper.items():
+        if key in groups:
+            rank, targets = (0 if key == "all" else 1), groups[key]
+            if not targets:
+                raise _refuse(
+                    "copper", "no_such_layers", f"The board has no {key} copper layers.", key=key
+                )
+        else:
+            row = stackup.find(None, key)
+            if row is None or row.type != "copper":
+                raise _refuse(
+                    "copper",
+                    "not_a_copper_layer",
+                    f"{key!r} is not a copper layer of the stackup.",
+                    key=key,
+                    hint="Use a copper layer's name, or outer, inner or all.",
+                )
+            rank, targets = 2, [row]
+        for row in targets:
+            if row.index not in chosen or chosen[row.index][0] <= rank:
+                chosen[row.index] = (rank, mm)
+    return {index: mm for index, (_, mm) in chosen.items()}
+
+
+def _check_dielectrics(stackup: Stackup, change: StackupChange) -> list[Row]:
+    rows = [r for r in stackup.rows if r.type == "dielectric"]
+    wanted = change.dielectrics or []
+    if change.dielectrics is not None and len(wanted) != len(rows):
+        raise _refuse(
+            "dielectrics",
+            "wrong_count",
+            f"The stackup has {len(rows)} dielectric(s); give one entry for each, top to bottom "
+            "({} keeps one as it is).",
+            expected=len(rows),
+            given=len(wanted),
+        )
+    remainders = [i for i, d in enumerate(wanted) if d.thickness == "remainder"]
+    if remainders and change.board_thickness is None:
+        raise _refuse(
+            "dielectrics",
+            "remainder_needs_board_thickness",
+            "A dielectric can take the remainder only of a given board_thickness.",
+        )
+    if len(remainders) > 1:
+        raise _refuse(
+            "dielectrics", "several_remainders", "Only one dielectric can take the remainder."
+        )
+    for i, (row, d) in enumerate(zip(rows, wanted, strict=False)):
+        scalar = [n for n in _PLY_TOKENS if getattr(d, n) is not None]
+        if d.plies is not None and scalar:
+            raise _refuse(
+                f"dielectrics[{i}].plies",
+                "plies_and_values",
+                f"Give {row.name} either plies or {', '.join(scalar)}, not both.",
+            )
+        if d.plies is None and len(row.plies) > 1 and d.thickness is not None:
+            raise _refuse(
+                f"dielectrics[{i}].thickness",
+                "several_plies",
+                f"{row.name} has {len(row.plies)} plies; give their thicknesses as plies.",
+            )
+    return rows
+
+
+def _write_plies(row: Row, plies: list[Ply]) -> None:
+    """Replace a dielectric's plies. A value a new ply leaves out comes from the first old one."""
+    assert row.node is not None
+    first = row.plies[0]
+    if len(plies) == len(row.plies):
+        for i, new in enumerate(plies):
+            values = {n: getattr(new, n) for n in _PLY_TOKENS if getattr(new, n) is not None}
+            set_row_values(row, i, values)
+        return
+    for child in list(row.node.nodes()):
+        if child.head in _PLY_TOKENS:
+            row.node.remove(child)
+    for new in plies:
+        for name in _PLY_TOKENS:
+            value = getattr(new, name)
+            value = getattr(first, name) if value is None and name != "thickness" else value
+            if value is not None:
+                row.node.append(build(name, value))
+
+
+def set_row_values(row: Row, sublayer: int, values: Mapping[str, Any]) -> None:
+    """:func:`set_row` without the board thickness update."""
+    ply = row.plies[sublayer]
+    assert row.node is not None
+    for name in _PLY_TOKENS:
+        if name not in values:
+            continue
+        if (old := ply.nodes.get(name)) is not None:
+            old.set(0, values[name])
+            continue
+        new = build(name, values[name])
+        if ply.last is None:
+            row.node.append(new)
+        elif name == "thickness":
+            row.node.insert_before(next(iter(ply.nodes.values())), new)
+        else:
+            row.node.insert_after(ply.last, new)
+        ply.nodes[name] = new
+        if name != "thickness" or ply.last is None:
+            ply.last = new
+
+
+def _set_section(section: Node, head: str, value: AtomValue | None) -> None:
+    """Set a token of the stackup section; None removes it. New tokens go in KiCad's order."""
+    old = section.find(head)
+    if value is None:
+        if old is not None:
+            section.remove(old)
+        return
+    if old is not None:
+        old.set(0, value)
+        return
+    before = _SECTION_ORDER[: _SECTION_ORDER.index(head)]
+    anchors = [n for n in section.nodes() if n.head in before]
+    if anchors:
+        section.insert_after(anchors[-1], build(head, value))
+    else:
+        section.append(build(head, value))
+
+
+def _planned_thickness(
+    stackup: Stackup, copper: Mapping[int, float], change: StackupChange, dielectrics: list[Row]
+) -> float:
+    """The sum of every row except the remainder dielectric, after the change."""
+    total = 0.0
+    wanted = change.dielectrics or []
+    by_row = {row.index: d for row, d in zip(dielectrics, wanted, strict=False)}
+    for row in stackup.rows:
+        if row.index in copper:
+            total += copper[row.index]
+        elif row.type == "soldermask" and change.soldermask is not None:
+            total += change.soldermask
+        elif (d := by_row.get(row.index)) is not None and d.thickness == "remainder":
+            continue
+        elif d is not None and d.plies is not None:
+            total += sum(p.thickness or 0 for p in d.plies)
+        elif d is not None and isinstance(d.thickness, float | int):
+            total += d.thickness
+        else:
+            total += row.thickness or 0
+    return total
+
+
+def apply_stackup(root: Node, change: StackupChange) -> None:
+    """Set the stackup as ``change`` says, in one go, and the board thickness to its sum.
+
+    Raises before changing anything when ``change`` does not fit the board.
+    """
+    stackup = require_stackup(root)
+    setup = root.find("setup")
+    section = setup.find("stackup") if setup is not None else None
+    assert section is not None
+    copper = _copper_targets(stackup, change.copper)
+    dielectrics = _check_dielectrics(stackup, change)
+    masks = [r for r in stackup.rows if r.type == "soldermask"]
+    if change.soldermask is not None and not masks:
+        raise _refuse("soldermask_thickness", "no_soldermask", "The stackup has no solder mask.")
+    remainder: float | None = None
+    wanted = change.dielectrics or []
+    if any(d.thickness == "remainder" for d in wanted):
+        assert change.board_thickness is not None
+        remainder = round(
+            change.board_thickness - _planned_thickness(stackup, copper, change, dielectrics), 6
+        )
+        if remainder <= 0:
+            raise OkmError(
+                ErrorKind.PLAN_BLOCKED,
+                f"The other rows already add up to {change.board_thickness - remainder:.4f} mm, "
+                f"which leaves no room in {change.board_thickness} mm.",
+                reason="no_room_for_remainder",
+                operation="set_board_stackup",
+            )
+    for row in stackup.rows:
+        if row.index in copper:
+            set_row_values(row, 0, {"thickness": round(copper[row.index], 6)})
+        elif row.type == "soldermask" and change.soldermask is not None:
+            set_row_values(row, 0, {"thickness": change.soldermask})
+    for row, d in zip(dielectrics, wanted, strict=False):
+        assert row.node is not None
+        if d.type is not None and (kind := row.node.find("type")) is not None:
+            kind.set(0, d.type)
+        if d.plies is not None:
+            _write_plies(row, d.plies)
+            continue
+        values = {
+            n: getattr(d, n)
+            for n in ("material", "epsilon_r", "loss_tangent")
+            if getattr(d, n) is not None
+        }
+        thickness = remainder if d.thickness == "remainder" else d.thickness
+        if thickness is not None:
+            values["thickness"] = thickness
+        for i in range(len(row.plies)):
+            # Material and constants go to every ply; thickness only reaches a single one.
+            set_row_values(
+                row, i, values if i == 0 else {k: v for k, v in values.items() if k != "thickness"}
+            )
+    if change.finish is not None:
+        _set_section(section, "copper_finish", change.finish)
+    if change.impedance_controlled is not None:
+        _set_section(section, "dielectric_constraints", change.impedance_controlled)
+    if change.edge_connector is not None:
+        _set_section(
+            section,
+            "edge_connector",
+            None if change.edge_connector == "no" else sym(change.edge_connector),
+        )
+    if change.edge_plating is not None:
+        _set_section(section, "edge_plating", True if change.edge_plating else None)
+    update_general_thickness(root)
+    after = read_stackup(root)
+    assert after is not None
+    if change.board_thickness is not None and (
+        after.thickness is None
+        or abs(after.thickness - change.board_thickness) > THICKNESS_TOLERANCE
+    ):
+        raise OkmError(
+            ErrorKind.PLAN_BLOCKED,
+            f"The rows add up to {after.thickness} mm, not the board_thickness of "
+            f"{change.board_thickness} mm.",
+            reason="thickness_mismatch",
+            hint='Change a dielectric, or give one dielectric thickness: "remainder".',
+            operation="set_board_stackup",
+            board_thickness=after.thickness,
+        )

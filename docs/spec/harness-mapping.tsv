@@ -106,6 +106,7 @@ add_layer	pcb	pcb_board	active	file_only; copper in pairs
 set_active_layer	pcb	pcb_board	active	live_only, capability-probed
 get_board_stackup	pcb	pcb_board	active	board_source live|saved
 set_stackup_layer	pcb	pcb_board	active	file_only
+set_board_stackup	pcb	pcb_board	active	file_only
 set_board_origin	pcb	pcb_board	active	live and file paths
 get_board_origin	pcb	pcb_board	active	
 list_board_graphics	pcb	pcb_board	active	

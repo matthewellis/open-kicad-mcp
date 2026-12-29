@@ -362,6 +362,41 @@ async def test_created_stackup_is_read_by_kicad(tools: Tools, tmp_path: Path) ->
     assert report.violations is not None
 
 
+async def test_set_board_stackup_is_read_by_kicad(tools: Tools, tmp_path: Path) -> None:
+    import re
+
+    from open_kicad_mcp.kicad.documents import blank_board
+
+    path = tmp_path / "new.kicad_pcb"
+    path.write_bytes(blank_board(major=10, copper_layers=4).to_bytes())
+    prepreg = {"type": "prepreg", "thickness": 0.2104, "material": "7628", "epsilon_r": 4.4}
+    await apply(
+        tools,
+        "set_board_stackup",
+        board=str(path),
+        copper_oz={"outer": 2, "inner": 1},
+        dielectrics=[prepreg, {"type": "core", "thickness": "remainder"}, prepreg],
+        finish="ENIG",
+        board_thickness=1.6,
+    )
+    out = tmp_path / "new.xml"
+    await tools.ok("export_ipc2581", board=str(path), output=str(out))
+    text = out.read_text()
+    found = dict(re.findall(r'layerOrGroupRef="([^"]+)" thickness="([0-9.]+)"', text))
+    assert float(found["F.Cu"]) == float(found["B.Cu"]) == pytest.approx(0.07)
+    assert float(found["In1.Cu"]) == pytest.approx(0.035)
+    assert float(found["DIELECTRIC_1"]) == pytest.approx(0.2104)
+    assert float(found["DIELECTRIC_2"]) == pytest.approx(0.9492)
+    kinds = dict(re.findall(r'<Layer name="(DIELECTRIC_\d)" layerFunction="(\w+)"', text))
+    assert kinds == {
+        "DIELECTRIC_1": "DIELPREG",
+        "DIELECTRIC_2": "DIELCORE",
+        "DIELECTRIC_3": "DIELPREG",
+    }
+    assert 'overallThickness="1.60"' in text
+    assert "ENIG" in text
+
+
 async def test_live_copy(live: Tools, live_board: Path) -> None:
     board = str(live_board)
     line = {"kind": "line", "start": at(0, 0), "end": at(5, 0), "layer": "F.Cu"}
