@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 from kipy.board import Board
 from kipy.geometry import Vector2
 from kipy.proto.board.board_commands_pb2 import BoardOriginType
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from open_kicad_mcp.errors import ErrorKind, OkmError
 from open_kicad_mcp.kicad.board import (
@@ -30,6 +30,7 @@ from open_kicad_mcp.kicad.board.layers import (
     live_layers_refused,
     send_layers,
 )
+from open_kicad_mcp.kicad.board.planned import PlannedInput, PlannedOutput, edit_planned
 from open_kicad_mcp.kicad.board.schemas import (
     BoardEditInput,
     BoardEditOutput,
@@ -38,7 +39,14 @@ from open_kicad_mcp.kicad.board.schemas import (
     PositiveMm,
 )
 from open_kicad_mcp.kicad.board.stackup import (
+    OZ_MM,
+    DielectricChange,
+    Ply,
+    Row,
+    Stackup,
+    StackupChange,
     add_default_stackup,
+    apply_stackup,
     enable_layer,
     general_thickness,
     read_stackup,
@@ -47,7 +55,7 @@ from open_kicad_mcp.kicad.board.stackup import (
 )
 from open_kicad_mcp.kicad.sexpr import build
 from open_kicad_mcp.server import ToolContext
-from open_kicad_mcp.toolsets import ToolInput, ToolOutput
+from open_kicad_mcp.toolsets import Record, ToolInput, ToolOutput
 
 from .board_info import LayerRow, StackupRow, layer_row, origins
 
@@ -237,6 +245,213 @@ async def set_stackup_layer(args: SetStackupLayerInput, ctx: ToolContext) -> Set
         layer=StackupRow(**row.to_dict()),
         general_thickness=general_thickness(result.board.root),
         **result.fields(),
+    )
+
+
+# set_board_stackup ------------------------------------------------------------------------------
+
+
+class _Closed(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+Constant = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+Loss = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Material = Annotated[str, Field(min_length=1)]
+
+
+class StackupPly(_Closed):
+    thickness: PositiveMm
+    material: Annotated[Material | None, Field(description="Default: the row's first ply.")] = None
+    epsilon_r: Annotated[Constant | None, Field(description="Default: the row's first ply.")] = None
+    loss_tangent: Annotated[Loss | None, Field(description="Default: the row's first ply.")] = None
+
+
+class StackupDielectric(_Closed):
+    type: Literal["core", "prepreg"] | None = None
+    thickness: Annotated[
+        PositiveMm | Literal["remainder"] | None,
+        Field(
+            description='mm. "remainder" (one dielectric, with board_thickness) takes what the '
+            "other rows leave."
+        ),
+    ] = None
+    material: Material | None = None
+    epsilon_r: Constant | None = None
+    loss_tangent: Loss | None = None
+    plies: Annotated[
+        list[StackupPly] | None,
+        Field(min_length=1, max_length=10, description="Replaces the row's plies."),
+    ] = None
+
+
+class SetBoardStackupInput(PlannedInput):
+    copper_oz: Annotated[
+        dict[str, Constant] | None,
+        Field(
+            description="Copper weight per layer in oz (1 oz = 0.035 mm). Keys: a copper layer, "
+            "or outer, inner or all; a named layer beats outer/inner, which beat all."
+        ),
+    ] = None
+    copper_thickness: Annotated[
+        dict[str, PositiveMm] | None,
+        Field(description="Copper thickness per layer in mm, keyed like copper_oz."),
+    ] = None
+    dielectrics: Annotated[
+        list[StackupDielectric] | None,
+        Field(description="One per dielectric, top to bottom; {} keeps one as it is."),
+    ] = None
+    soldermask_thickness: Annotated[
+        PositiveMm | None, Field(description="Both solder masks, mm.")
+    ] = None
+    finish: Annotated[
+        str | None, Field(min_length=1, description="Copper finish, such as ENIG or HAL lead-free.")
+    ] = None
+    impedance_controlled: bool | None = None
+    edge_connector: Literal["no", "yes", "bevelled"] | None = None
+    edge_plating: bool | None = None
+    board_thickness: Annotated[
+        PositiveMm | None,
+        Field(description="mm. The rows must add up to it, or one dielectric takes the remainder."),
+    ] = None
+
+
+class StackupPlanChange(Record):
+    index: int | None
+    name: str | None
+    field: str
+    before: Any
+    after: Any
+
+
+class StackupPlan(Record):
+    stackup_created: bool
+    changes: list[StackupPlanChange]
+    board_thickness_before: float | None
+    board_thickness_after: float | None
+
+
+class SetBoardStackupOutput(PlannedOutput):
+    plan: StackupPlan
+    layers: Annotated[list[StackupRow], Field(description="The stackup after the change.")]
+    finish: str | None
+    impedance_controlled: bool | None
+    edge_connector: str | None
+    edge_plating: bool | None
+    board_thickness: float | None
+
+
+_SETTINGS = ("finish", "impedance_controlled", "edge_connector", "edge_plating")
+_COMPARED = ("dielectric_type", "thickness", "material", "epsilon_r", "loss_tangent", "sublayers")
+
+
+def _stackup_change(args: SetBoardStackupInput) -> StackupChange:
+    copper: dict[str, float] = {}
+    for key, oz in (args.copper_oz or {}).items():
+        copper[key] = oz * OZ_MM
+    for key, mm in (args.copper_thickness or {}).items():
+        if key in copper:
+            raise _bad(
+                "copper_thickness",
+                "given_twice",
+                f"{key} is in both copper_oz and copper_thickness.",
+            )
+        copper[key] = mm
+    dielectrics = None
+    if args.dielectrics is not None:
+        dielectrics = [
+            DielectricChange(
+                d.type,
+                d.thickness,
+                d.material,
+                d.epsilon_r,
+                d.loss_tangent,
+                None
+                if d.plies is None
+                else [
+                    Ply(p.thickness, False, p.material, p.epsilon_r, p.loss_tangent)
+                    for p in d.plies
+                ],
+            )
+            for d in args.dielectrics
+        ]
+    return StackupChange(
+        copper,
+        dielectrics,
+        args.soldermask_thickness,
+        args.finish,
+        args.impedance_controlled,
+        args.edge_connector,
+        args.edge_plating,
+        args.board_thickness,
+    )
+
+
+def _differences(before: Stackup, after: Stackup) -> list[dict[str, Any]]:
+    def change(row: Row | None, name: str, old: Any, new: Any) -> dict[str, Any]:
+        index, label = (row.index, row.name) if row else (None, None)
+        return {"index": index, "name": label, "field": name, "before": old, "after": new}
+
+    found = [
+        change(new, name, a[name], b[name])
+        for old, new in zip(before.rows, after.rows, strict=True)
+        for a, b in [(old.to_dict(), new.to_dict())]
+        for name in _COMPARED
+        if a[name] != b[name]
+    ]
+    found += [
+        change(None, name, getattr(before, name), getattr(after, name))
+        for name in _SETTINGS
+        if getattr(before, name) != getattr(after, name)
+    ]
+    return found
+
+
+async def set_board_stackup(args: SetBoardStackupInput, ctx: ToolContext) -> SetBoardStackupOutput:
+    given = args.model_fields_set - PlannedInput.model_fields.keys()
+    if not given:
+        raise _bad("copper_oz", "no_value", "Give at least one change to the stackup.")
+    change = _stackup_change(args)
+
+    def plan(edit: BoardEdit) -> dict[str, Any]:
+        root = edit.board.root
+        created = read_stackup(root) is None
+        if created:
+            edit.set(lambda board: add_default_stackup(board.root), read=_stackup_rows)
+        before = require_stackup(root)
+        thickness_before = general_thickness(root) if not created else None
+        edit.set(
+            lambda board: apply_stackup(board.root, change),
+            read=lambda board: (
+                _stackup_rows(board),
+                [getattr(read_stackup(board.root), n) for n in _SETTINGS],
+                general_thickness(board.root),
+            ),
+        )
+        after = require_stackup(root)
+        return {
+            "stackup_created": created,
+            "changes": _differences(before, after),
+            "board_thickness_before": thickness_before,
+            "board_thickness_after": general_thickness(root),
+        }
+
+    done = await edit_planned(ctx, args, plan, operation="set_board_stackup", file_only=True)
+    if done.plan["stackup_created"]:
+        ctx.warn(
+            "stackup_created",
+            "The board had no stackup, so KiCad's default one was written first and then changed.",
+        )
+    stackup = require_stackup(done.board.root)
+    return SetBoardStackupOutput(
+        plan=StackupPlan(**done.plan),
+        layers=[StackupRow(**r.to_dict()) for r in stackup.rows],
+        finish=stackup.finish,
+        impedance_controlled=stackup.impedance_controlled,
+        edge_connector=stackup.edge_connector,
+        edge_plating=stackup.edge_plating,
+        board_thickness=general_thickness(done.board.root),
+        **done.fields(),
     )
 
 

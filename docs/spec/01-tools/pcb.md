@@ -8,7 +8,7 @@ This file covers editing and inspecting a `.kicad_pcb`: the outline, layers, sta
 
 | Toolset | Active | Deferred | Notes |
 |---|---|---|---|
-| `pcb_board` | 18 | 0 | outline, layers, stackup, origins, board graphics and text, SVG artwork, mounting holes, render |
+| `pcb_board` | 19 | 0 | outline, layers, stackup, origins, board graphics and text, SVG artwork, mounting holes, render |
 | `pcb_footprints` | 28 | 0 | footprint placement and editing, pad queries, footprint graphics and models, library refresh, schematic sync and back-annotation |
 
 Clearing the board outline is `delete_board_graphics` with a layer filter.
@@ -313,7 +313,7 @@ OKM keeps no in-memory board between calls and never pins a session to one trans
   | `epsilon_tolerance` | number ≥ 0 | no | 0.01 | absolute, for εr |
   | `loss_tangent_tolerance` | number ≥ 0 | no | 0.0001 | absolute |
 
-- **Output:** `copper_layer_count`, `board_thickness` (computed from the rows; `general_thickness` as stored in the file if present), `finish`, `impedance_controlled`, `edge_connector`, `edge_plating`, `layers[]` in stackup order, each `{index, name (canonical or dielectric label), user_name, type, enabled, thickness, thickness_locked, material, epsilon_r, loss_tangent, sublayers[] (dielectric only, when more than one)}`, `findings[]` each `{index, name, field, kind: missing | mismatch | not_reported | not_found, expected, actual, delta}`, `finding_count`, `ok` (no `mismatch`/`not_found` findings), `hint` (stackup is edited in Board Setup or with `set_stackup_layer`), P6 fields.
+- **Output:** `copper_layer_count`, `board_thickness` (computed from the rows; `general_thickness` as stored in the file if present), `finish`, `impedance_controlled`, `edge_connector`, `edge_plating`, `layers[]` in stackup order, each `{index, name (canonical or dielectric label), user_name, type, dielectric_type (`core`/`prepreg` when the file says, else null), enabled, thickness, thickness_locked, material, epsilon_r, loss_tangent, sublayers[] (dielectric only, when more than one)}`, `findings[]` each `{index, name, field, kind: missing | mismatch | not_reported | not_found, expected, actual, delta}`, `finding_count`, `ok` (no `mismatch`/`not_found` findings), `hint` (stackup is edited in Board Setup, with `set_stackup_layer` or with `set_board_stackup`), P6 fields.
 - **Side effects:** none.
 - **Errors:** `not_found` (no stackup section on the saved path; the live path reports KiCad's default stackup); `invalid_argument` (an expected row with neither `index` nor `layer`, `index` and `layer` disagreeing, a name matching several rows, negative tolerance); P6 refusals.
 - **KiCad versions:** KiCad's default finish "None" is indistinguishable from an explicit choice of none; reported as is.
@@ -332,6 +332,32 @@ OKM keeps no in-memory board between calls and never pins a session to one trans
 - **KiCad versions:** KiCad's stackup is not writable over IPC in 9/10; if a later version adds it, this tool may become `live_preferred` (capability-probed).
 - **Aliases:** none
 - **Scenarios:** SC-PCB-024
+
+### `set_board_stackup`
+- **Toolset:** `pcb_board` · **Access:** write-file · **Board access class:** `file_only`
+- **Annotations:** readOnlyHint false, destructiveHint false, idempotentHint true, openWorldHint false
+- **Purpose:** Set the whole physical stackup of a closed board in one planned call: copper weights, every dielectric, solder mask thickness, finish, impedance control and edge options, checked against a board thickness.
+- **Input:** planned edit (`dry_run`, default true; `expected_plan_revision` to apply).
+
+  | Field | Type | Req | Default | Notes |
+  |---|---|---|---|---|
+  | `board` | string | yes | | |
+  | `copper_oz` | object key → oz > 0 | no | | 1 oz = 0.035 mm. Keys: a copper layer (canonical or user name), or `outer`, `inner`, `all`; a named layer beats `outer`/`inner`, which beat `all` |
+  | `copper_thickness` | object key → mm > 0 | no | | keyed like `copper_oz`; a key in both is `invalid_argument` |
+  | `dielectrics[]` | array | no | | exactly one entry per dielectric, top to bottom; `{}` keeps a row. Each: `type` (`core`/`prepreg`), `thickness` (mm, or `"remainder"`), `material`, `epsilon_r` (> 0), `loss_tangent` (≥ 0), or `plies[]` (1–10 of `{thickness, material?, epsilon_r?, loss_tangent?}`) which replaces the row's sub-layers; a value a new ply leaves out comes from the row's first old ply |
+  | `soldermask_thickness` | mm > 0 | no | | both masks |
+  | `finish` | string | no | | stored as given, e.g. `ENIG`, `HAL lead-free`, `None` |
+  | `impedance_controlled` | bool | no | | |
+  | `edge_connector` | enum `no`/`yes`/`bevelled` | no | | |
+  | `edge_plating` | bool | no | | |
+  | `board_thickness` | mm > 0 | no | | the rows (masks included) must add up to it within 0.001 mm, or one dielectric with `thickness: "remainder"` takes what the others leave |
+
+- **Output:** `plan {stackup_created, changes[{index, name, field, before, after}], board_thickness_before, board_thickness_after}` (section fields have null `index` and `name`), `layers[]` (the stackup after the change, or as planned on a dry run, in the `get_board_stackup` row format), `finish`, `impedance_controlled`, `edge_connector`, `edge_plating`, `board_thickness`, plus planned-edit and P14 fields.
+- **Side effects:** One atomic board write. Rows are changed in place: tokens not named are kept, `locked` markers stay on rows whose plies are kept, and a dielectric's `plies` with a new count rewrites only its ply tokens. New section tokens go in KiCad's order. The general board thickness is set to the sum of the rows. A board with no stackup first gets KiCad's default one (as `set_stackup_layer`'s `create_stackup`), with warning `stackup_created`.
+- **Errors:** `invalid_argument` (`no_value`, `not_a_copper_layer`, `no_such_layers`, `given_twice`, `wrong_count`, `remainder_needs_board_thickness`, `several_remainders`, `plies_and_values`, `several_plies` for a scalar thickness on a row with several plies, `no_soldermask`); `plan_blocked` (`thickness_mismatch` with the rows' sum, `no_room_for_remainder`); `not_permitted` (`file_open_in_kicad`); `conflict` (revision, plan revision).
+- **KiCad versions:** 9 and 10 by file. KiCad's stackup is not writable over IPC in 9 or 10 (`UpdateBoardStackup` unhandled on 10.0.9); 11: re-probe.
+- **Aliases:** none
+- **Scenarios:** SC-PCB-068
 
 ### `set_board_origin`
 - **Toolset:** `pcb_board` · **Access:** write-live · **Board access class:** `live_preferred`

@@ -223,6 +223,9 @@ class StackupRow(Record):
     name: str
     user_name: str | None
     type: str
+    dielectric_type: Annotated[
+        str | None, Field(description="core or prepreg, for a dielectric that says which.")
+    ] = None
     enabled: bool
     thickness: float | None
     thickness_locked: bool

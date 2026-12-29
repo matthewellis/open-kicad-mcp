@@ -1528,6 +1528,8 @@ All fixtures are generated fresh by the harness (KiCad 10 format unless stated).
 
 **SC-PCB-067 Live reads include unsaved edits.** Tools: `move_footprint`, `get_footprint_pads`, `list_footprints`. F-live: move R1 live; reads with `auto` show new pad positions without saving; `saved` shows old ones.
 
+**SC-PCB-068 Whole stackup.** Tools: `set_board_stackup`, `get_board_stackup`. F-4L closed: dry run with `copper_oz {outer: 2, inner: 1}`, three dielectrics (prepreg 7628 as its two plies, the first staying locked; core taking the remainder; prepreg), `finish` ENIG, `board_thickness` 1.6 → plan lists the changes, file unchanged; apply with the plan revision → rows read back, the core is 1.6 minus the other rows, general thickness 1.6, kicad-cli's IPC-2581 export shows the same thicknesses, DIELPREG/DIELCORE and the finish. Two dielectric entries on a 4-layer board → `invalid_argument`; rows that do not add up to `board_thickness` → `plan_blocked`; board open → `not_permitted`.
+
 ---
 
 ## Placement

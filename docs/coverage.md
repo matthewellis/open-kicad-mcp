@@ -263,7 +263,7 @@ Tool names are those of the tool catalogue in `spec/01-tools/`. `[new]` marks a 
 | F-PCB-LAYER-003 | User layers, including front/back paired user layers | `set_board_layers` [new], `add_layer` | pcb | done |  |
 | F-PCB-LAYER-004 | Off-board front/back user layers | `set_board_layers` [new] | pcb | done |  |
 | F-PCB-LAYER-005 | Swap layers tool | `swap_board_layers` [new] | pcb | done |  |
-| F-PCB-STACK-001 | Physical stackup: dielectric thickness, material, Er, loss tangent, colours | `get_board_stackup`, `set_stackup_layer` | pcb | in-progress |  |
+| F-PCB-STACK-001 | Physical stackup: dielectric thickness, material, Er, loss tangent, colours | `get_board_stackup`, `set_stackup_layer`, `set_board_stackup` [new] (whole stackup in one planned call) | pcb | in-progress |  |
 | F-PCB-STACK-002 | Board finish: copper finish, plated edge, edge connectors, castellated | `set_board_setup` [new] | pcb | done |  |
 | F-PCB-STACK-003 | Stackup table and board characteristics table graphics | `set_board_table` [new] | pcb | done |  |
 | F-PCB-STACK-004 | Frequency-dependent dielectric models | — | pcb | excluded | KiCad 11 watchlist (frequency-dependent dielectric models unconfirmed) |

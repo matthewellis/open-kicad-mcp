@@ -314,6 +314,37 @@ expect.error = "invalid_argument"
 expect.unchanged = true
 
 [[scenario]]
+id = "SC-PCB-068"
+title = "Set the whole stackup"
+fixture = "F-4L"
+
+[[scenario.step]]
+tool = "set_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", copper_oz = { outer = 2, inner = 1 }, finish = "ENIG", board_thickness = 1.6, dielectrics = [{ type = "prepreg", plies = [{ thickness = 0.1052, material = "7628", epsilon_r = 4.4 }, { thickness = 0.1052, material = "7628", epsilon_r = 4.4 }] }, { type = "core", thickness = "remainder" }, { type = "prepreg", thickness = 0.2104, material = "7628", epsilon_r = 4.4 }] }
+expect.values = { "dry_run" = true, "changed" = false, "board_thickness" = 1.6, "finish" = "ENIG" }
+expect.present = ["plan_revision"]
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", dry_run = false, copper_oz = { outer = 2, inner = 1 }, finish = "ENIG", board_thickness = 1.6, dielectrics = [{ type = "prepreg", plies = [{ thickness = 0.1052, material = "7628", epsilon_r = 4.4 }, { thickness = 0.1052, material = "7628", epsilon_r = 4.4 }] }, { type = "core", thickness = "remainder" }, { type = "prepreg", thickness = 0.2104, material = "7628", epsilon_r = 4.4 }] }
+from_reply = { expected_plan_revision = "plan_revision" }
+expect.values = { "changed" = true, "board_thickness" = 1.6, "finish" = "ENIG" }
+expect.exports = ["demo/demo.kicad_pcb"]
+
+[[scenario.step]]
+tool = "set_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", dielectrics = [{}, {}] }
+expect.error = "invalid_argument"
+expect.unchanged = true
+
+[[scenario.step]]
+tool = "set_board_stackup"
+args = { board = "{work}/demo/demo.kicad_pcb", board_thickness = 1.0 }
+expect.error = "plan_blocked"
+expect.unchanged = true
+
+[[scenario]]
 id = "SC-PCB-025"
 title = "Origins"
 fixture = "F-RECT"
